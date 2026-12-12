@@ -96,6 +96,31 @@
         <button class="secondary wide" id="flashManualButton" type="button" disabled>Gravar arquivos selecionados</button>
       </section>
 
+      <section class="panel wifi-panel">
+        <div class="panel-heading">
+          <div>
+            <span class="section-label">Depois de gravar</span>
+            <h2>Configurar Wi-Fi</h2>
+          </div>
+          <span class="release-tag neutral">Console USB</span>
+        </div>
+        <p class="release-summary">
+          Envia a rede para a T-Embed AI pelo cabo USB, sem passar por nenhum servidor. A senha fica
+          guardada na memória NVS da placa, nunca no MicroSD. Com a imagem já gravada e a placa
+          ligada, clique em <strong>Desconectar</strong> acima (se estiver conectado) e use os botões abaixo.
+        </p>
+        <form class="wifi-form" id="wifiForm" autocomplete="off">
+          <label>Nome da rede (SSID)<input id="wifiSsid" maxlength="32" required spellcheck="false" /></label>
+          <label>Senha<input id="wifiPassword" type="password" maxlength="64" spellcheck="false" placeholder="vazio para rede aberta" /></label>
+          <div class="actions">
+            <button class="primary" id="wifiSendButton" type="submit">Enviar para a placa</button>
+            <button class="secondary" id="wifiScanButton" type="button">Buscar redes</button>
+            <button class="secondary" id="wifiStatusButton" type="button">Ver status</button>
+          </div>
+        </form>
+        <p class="fine-print">As respostas da placa aparecem no registro abaixo. A senha nunca é exibida.</p>
+      </section>
+
       <section class="panel log-panel">
         <div class="panel-heading">
           <div><span class="section-label">Diagnóstico</span><h2>Registro da operação</h2></div>

@@ -14,7 +14,9 @@ O repositório começou pela Fase 0 e pela fundação verificável da Fase 1. A 
 | LEDs WS2812 | Serviço centralizado de estado implementado |
 | MicroSD e diretórios | Implementado; informa ausência ou erro de montagem |
 | Descoberta PN532 / BQ27220 / BQ25896 | Implementada por I2C; não altera o carregador |
-| Wi-Fi / IA / voz / USB HID | Não implementados; sem credenciais e sem respostas simuladas |
+| Bateria (BQ27220 + status do BQ25896) | Telemetria somente leitura; tela própria |
+| Wi-Fi | Redes salvas na NVS, busca, reconexão automática; configuração pelo Web Flasher ou console USB |
+| IA / voz / USB HID | Não implementados; sem respostas simuladas |
 | CC1101 / nRF24 / IR | Não inicializados nesta etapa; nenhuma transmissão é feita |
 
 ## Compilar
@@ -33,6 +35,16 @@ Leia [docs/BUILD.md](docs/BUILD.md) antes da primeira gravação e [docs/HARDWAR
 
 Após o workflow **Build firmware and publish Web Flasher** concluir com sucesso, abra o [Web Flasher](https://gianbello2007.github.io/t-embed-IA/) no Chrome ou Edge, conecte a placa por USB-C e clique em **Gravar imagem oficial**. O pacote publicado contém os binários e hashes gerados pelo próprio build; nenhuma imagem é disponibilizada manualmente sem uma compilação aprovada.
 
+## Configurar o Wi-Fi
+
+Com a imagem gravada e a placa ligada, abra o painel **Configurar Wi-Fi** do Web Flasher, informe a rede e a senha e clique em **Enviar para a placa**. Também é possível usar qualquer monitor serial a 115200 baud:
+
+```text
+wifi add "Minha Rede" "minha senha"
+wifi scan
+status
+```
+
 ## Navegação da imagem atual
 
 - Gire o encoder: muda a seleção no launcher.
@@ -40,7 +52,7 @@ Após o workflow **Build firmware and publish Web Flasher** concluir com sucesso
 - Botão de usuário: retorna ao launcher.
 - Pressionamento longo do encoder ou do botão de usuário: retorna ao launcher.
 
-Os painéis `Sistema`, `Arquivos`, `Rede` e `Hardware` são diagnósticos reais da fundação; eles não anunciam IA, rádio ou editor como prontos.
+Os painéis `Sistema`, `Arquivos`, `Rede`, `Bateria` e `Hardware` mostram estado real; eles não anunciam IA, rádio ou editor como prontos. Na tela `Rede`, pressione o encoder para buscar redes e gire para rolar a lista.
 
 ## Documentação
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0 — 2026-12-12
+
+### Adicionado
+
+- `WiFiService`: até 5 redes conhecidas na NVS (namespace `tembed-wifi`), busca assíncrona, conexão à rede conhecida mais forte, reconexão automática com espera crescente (5 s a 60 s) e desligamento manual. O driver não guarda cópia própria das credenciais (`WiFi.persistent(false)`).
+- `Battery`: telemetria somente leitura do BQ27220 (percentual, tensão, corrente, temperatura, capacidade, saúde, autonomia) e do status do BQ25896 (carga e USB). Nenhum registro é escrito.
+- `SerialConsole`: console USB a 115200 baud com `help`, `status`, `battery` e `wifi list|scan|add|forget|connect|disconnect`. A senha nunca é exibida e o buffer é apagado após cada comando.
+- Telas **Rede** (status, IP, sinal e lista de redes com rolagem) e **Bateria**; indicador de bateria no cabeçalho.
+- Quadro inteiro desenhado em um sprite na PSRAM e enviado de uma vez: as atualizações periódicas não piscam mais.
+- Web Flasher: painel **Configurar Wi-Fi**, que envia a rede pela porta USB para o firmware em execução, busca redes e mostra o status.
+- Workflow: compila também em pull requests; o GitHub Pages só é publicado a partir de `main`.
+
+### Conhecidas / pendentes
+
+- A NVS não está criptografada: a senha do Wi-Fi pode ser extraída por quem tiver acesso físico à flash. Criptografia de flash/NVS fica para a fase de segurança.
+- A entrada de senha pelo teclado virtual na própria placa chega com a Fase 2.
+- O deploy do Web Flasher falhava porque o GitHub Pages não estava ativado no repositório (Settings → Pages → Source: GitHub Actions).
+- Nenhum item desta versão foi validado na placa física ainda.
+
 ## 0.1.0 — 2026-11-25
 
 ### Adicionado

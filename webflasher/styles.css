@@ -58,7 +58,12 @@ button:not(:disabled):hover { transform: translateY(-1px); filter: brightness(1.
 .file-list { min-height: 78px; margin: 16px 0 0; padding: 0; list-style: none; }
 .file-list li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cdd4cd; font-size: 11px; }
 .file-list span:last-child { color: var(--muted); }
-.manual-panel, .log-panel { margin-top: 16px; }
+.manual-panel, .log-panel, .wifi-panel { margin-top: 16px; }
+.wifi-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 16px; }
+.wifi-form label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.wifi-form input { width: 100%; color: var(--ink); background: #111611; border: 1px solid #394139; border-radius: 8px; padding: 10px; font-size: 13px; }
+.wifi-form input:focus { outline: 2px solid #4c6429; border-color: #52772d; }
+.wifi-form .actions { grid-column: 1 / -1; flex-wrap: wrap; }
 .manual-table { margin-top: 18px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .manual-row { display: grid; grid-template-columns: 112px 1fr 106px; align-items: center; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 12px; }
 .manual-row:first-child { border-top: 0; }
@@ -77,4 +82,4 @@ pre { min-height: 150px; max-height: 290px; overflow: auto; margin: 0; padding: 
 footer { display: flex; justify-content: space-between; gap: 20px; padding: 25px 4px 0; color: #788275; font-size: 12px; }
 footer a { color: var(--accent); }
 
-@media (max-width: 720px) { .shell { padding-top: 28px; } .grid { grid-template-columns: 1fr; } .workflow { overflow-x: auto; } .step { min-width: 160px; } .manual-row { grid-template-columns: 84px 1fr; } .manual-row > span { grid-column: 2; } .manual-head span:last-child { display: none; } .checkbox-row { align-items: flex-start; flex-wrap: wrap; } footer { flex-direction: column; gap: 8px; } }
+@media (max-width: 720px) { .shell { padding-top: 28px; } .grid { grid-template-columns: 1fr; } .workflow { overflow-x: auto; } .step { min-width: 160px; } .manual-row { grid-template-columns: 84px 1fr; } .manual-row > span { grid-column: 2; } .wifi-form { grid-template-columns: 1fr; } .manual-head span:last-child { display: none; } .checkbox-row { align-items: flex-start; flex-wrap: wrap; } footer { flex-direction: column; gap: 8px; } }
