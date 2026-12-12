@@ -28,10 +28,17 @@ boot
   -> RGB + Display ST7789 + backlight AW9364
   -> MicroSD + diretórios /T-EMBED-AI
   -> I2C passivo (PN532 / BQ27220 / BQ25896)
-  -> Wi-Fi desligado até provisionamento seguro
-  -> HomeScreen
+  -> Battery: leitura do BQ27220 e status do BQ25896, sem escrita
+  -> WiFiService: carrega redes da NVS; rádio ligado só se houver rede salva
+  -> SerialConsole (USB CDC, 115200)
+  -> HomeScreen (quadro em sprite na PSRAM)
 
-encoder/botões -> Queue<InputEvent> -> System::tick -> HomeScreen
+System::tick (loop principal, sem bloqueio):
+  encoder/botões -> Queue<InputEvent> -> HomeScreen
+  WiFiService::tick   máquina de estados: busca -> conecta -> conectado -> espera crescente
+  Battery::tick       leitura I2C a cada 2 s
+  SerialConsole::tick comandos de linha (Web Flasher / monitor serial)
+  HomeScreen::refresh a cada 1 s
 ```
 
 ## Concorrência planejada
@@ -50,9 +57,9 @@ O detalhe de stacks, prioridades e afinidade será fechado depois da medição d
 ## Dados persistentes
 
 - MicroSD: conversas JSONL, documentos, projetos, scripts, cache, logs, temporários e backups dentro de `/T-EMBED-AI`.
-- NVS: rede e configurações não secretas; credenciais/API só depois de definir a estratégia de proteção e, preferencialmente, um proxy remoto.
+- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5). A NVS ainda não é criptografada; chaves de API seguirão a mesma regra e a criptografia de flash/NVS será avaliada antes da Fase 3 terminar.
 - Flash interna: apenas NVS e armazenamento técnico do firmware; não contém chats nem chaves em texto simples.
 
 ## Próximo marco
 
-Encapsular a tela inicial atrás do futuro `AppManager`, introduzir uma camada de arquivo com operações atômicas e criar o fluxo de provisionamento Wi-Fi para NVS. LVGL será avaliado como substituto do renderer da Fase 1 após confirmação da taxa de atualização e do consumo de PSRAM do ST7789.
+Fase 2: encapsular a tela inicial atrás do futuro `AppManager`, criar o tema e os componentes visuais e o teclado virtual (que também servirá para digitar a senha do Wi-Fi na própria placa). LVGL será avaliado como substituto do renderer da Fase 1 após confirmação da taxa de atualização e do consumo de PSRAM do ST7789.

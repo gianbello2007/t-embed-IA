@@ -6,7 +6,7 @@
 
 void System::begin() {
   board_.begin();
-  Serial.println("\nT-Embed AI: Fase 1 foundation booting");
+  Serial.println("\nT-Embed AI: Fase 1 booting");
   Serial.printf("PSRAM: %s, %u KB free\n", psramFound() ? "found" : "not found",
                 heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
 
@@ -19,10 +19,11 @@ void System::begin() {
 
   const bool storageAvailable = storage_.begin();
   diagnostics_.begin();
+  battery_.begin(diagnostics_.i2c().bq27220, diagnostics_.i2c().bq25896);
   wifi_.begin();
+  console_.begin(wifi_, battery_);
 
-  home_.begin(display_);
-  home_.refresh(storage_, diagnostics_, wifi_);
+  home_.begin(display_, {&storage_, &diagnostics_, &wifi_, &battery_});
   rgb_.setStatus(storageAvailable ? LedStatus::kReady : LedStatus::kWarning);
 
   Serial.printf("microSD: %s\n", storageAvailable ? "mounted" : storage_.lastError());
@@ -38,12 +39,16 @@ void System::tick() {
     home_.handle(event);
   }
 
-  // Rendering is event-driven.  A modest refresh keeps the real heap/SD/Wi-Fi
-  // information current without blocking input or running a busy redraw loop.
+  wifi_.tick();
+  battery_.tick();
+  console_.tick();
+
+  // Rendering is event-driven.  A modest refresh keeps the real heap, SD, Wi-Fi
+  // and battery information current without a busy redraw loop.
   static uint32_t lastRefresh = 0;
   if (millis() - lastRefresh >= 1000) {
     lastRefresh = millis();
-    home_.refresh(storage_, diagnostics_, wifi_);
+    home_.refresh();
   }
   delay(4);
 }

@@ -22,6 +22,10 @@ const elements = {
   progress: document.querySelector("#progressValue"),
   progressText: document.querySelector("#progressText"),
   workflow: [...document.querySelectorAll(".step")],
+  wifiForm: document.querySelector("#wifiForm"),
+  wifiSsid: document.querySelector("#wifiSsid"),
+  wifiPassword: document.querySelector("#wifiPassword"),
+  wifiButtons: [...document.querySelectorAll("#wifiForm button")],
 };
 
 const state = {
@@ -273,6 +277,133 @@ elements.flashManual.addEventListener("click", async () => {
     log(`Arquivos locais não gravados: ${error.message || error}`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Firmware console (Wi-Fi provisioning).  Talks to the running T-Embed AI
+// image over USB CDC at 115200 baud; see src/services/SerialConsole.cpp.
+
+function quoteArgument(value) {
+  return `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+async function withFirmwareConsole(task) {
+  if (!navigator.serial) {
+    elements.browserNotice.hidden = false;
+    return;
+  }
+  if (state.busy) return;
+  if (state.connected) {
+    log("Fechando a conexão de gravação para falar com o firmware…");
+    await disconnect();
+  }
+  elements.wifiButtons.forEach((button) => { button.disabled = true; });
+  let port;
+  let reader;
+  try {
+    log("Escolha a porta da T-Embed AI (o firmware precisa estar rodando).");
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const writer = port.writable.getWriter();
+    reader = port.readable.getReader();
+    let buffer = "";
+    const lines = [];
+
+    const pump = (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let index;
+          while ((index = buffer.indexOf("\n")) >= 0) {
+            const line = buffer.slice(0, index).replace(/\r$/, "");
+            buffer = buffer.slice(index + 1);
+            lines.push(line);
+          }
+        }
+      } catch { /* reader cancelled */ }
+    })();
+
+    const send = async (command) => {
+      lines.length = 0;
+      await writer.write(encoder.encode(`${command}\n`));
+    };
+    // Waits until a line matches `done` (or the timeout), logging every line.
+    const collect = async (done, timeoutMs) => {
+      const started = Date.now();
+      let logged = 0;
+      while (Date.now() - started < timeoutMs) {
+        while (logged < lines.length) {
+          const line = lines[logged++];
+          log(`placa › ${line}`);
+          if (done(line)) return true;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      }
+      while (logged < lines.length) log(`placa › ${lines[logged++]}`);
+      return false;
+    };
+
+    // Let the firmware's boot messages drain, then start from a clean line.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await writer.write(encoder.encode("\n"));
+    await task({ send, collect });
+
+    writer.releaseLock();
+    await reader.cancel();
+    await pump;
+  } catch (error) {
+    log(`Console da placa: ${error.message || error}`);
+  } finally {
+    try { reader?.releaseLock(); } catch { /* already released */ }
+    try { await port?.close(); } catch { /* already closed */ }
+    elements.wifiButtons.forEach((button) => { button.disabled = false; });
+  }
+}
+
+const isFinalReply = (line) => /^(OK|ERR)\b/.test(line);
+
+elements.wifiForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const ssid = elements.wifiSsid.value;
+  const password = elements.wifiPassword.value;
+  if (!ssid || ssid.length > 32) {
+    log("Informe um SSID de 1 a 32 caracteres.");
+    return;
+  }
+  if (password && (password.length < 8 || password.length > 64)) {
+    log("A senha Wi-Fi deve ter de 8 a 64 caracteres, ou ficar vazia para rede aberta.");
+    return;
+  }
+  log(`Enviando a rede ${quoteArgument(ssid)} para a placa…`);
+  await withFirmwareConsole(async ({ send, collect }) => {
+    await send(`wifi add ${quoteArgument(ssid)} ${quoteArgument(password)}`);
+    const answered = await collect((line) => /^(OK rede|ERR)/.test(line), 4000);
+    if (!answered) {
+      log("A placa não respondeu. Confirme que a imagem T-Embed AI está rodando e tente de novo.");
+      return;
+    }
+    // Watch the connection attempt for a few seconds.
+    await collect((line) => /Wi-Fi: (conectado|falha)/.test(line), 20000);
+  });
+  elements.wifiPassword.value = "";
+});
+
+elements.wifiForm.querySelector("#wifiScanButton").addEventListener("click", () =>
+  withFirmwareConsole(async ({ send, collect }) => {
+    await send("wifi scan");
+    await collect((line) => /rede\(s\) encontrada/.test(line), 20000);
+    await collect(() => false, 400);  // the list lines that follow
+  }));
+
+elements.wifiForm.querySelector("#wifiStatusButton").addEventListener("click", () =>
+  withFirmwareConsole(async ({ send, collect }) => {
+    await send("status");
+    await collect(isFinalReply, 3000);
+    await collect(() => false, 400);
+  }));
 
 elements.connect.disabled = true;
 if (!navigator.serial || !window.isSecureContext) {

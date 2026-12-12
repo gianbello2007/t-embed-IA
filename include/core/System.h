@@ -3,6 +3,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
+#include "hardware/Battery.h"
 #include "hardware/Board.h"
 #include "hardware/Diagnostics.h"
 #include "hardware/Display.h"
@@ -10,6 +11,7 @@
 #include "hardware/Rgb.h"
 #include "hardware/SpiBus.h"
 #include "hardware/Storage.h"
+#include "services/SerialConsole.h"
 #include "services/WiFiService.h"
 #include "ui/HomeScreen.h"
 
@@ -28,5 +30,7 @@ class System {
   Storage storage_;
   Diagnostics diagnostics_;
   WiFiService wifi_;
+  Battery battery_;
+  SerialConsole console_;
   HomeScreen home_;
 };
