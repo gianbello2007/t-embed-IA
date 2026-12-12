@@ -15,9 +15,9 @@ constexpr const char* kDirectories[] = {
     "/T-EMBED-AI/TEMP",     "/T-EMBED-AI/BACKUPS"};
 }
 
-bool Storage::begin() {
+bool Storage::begin(SPIClass& spi) {
   digitalWrite(pins::kSdCs, HIGH);
-  if (!SD.begin(pins::kSdCs, SPI, 25000000)) {
+  if (!SD.begin(pins::kSdCs, spi, 25000000)) {
     mounted_ = false;
     lastError_ = "microSD not mounted";
     return false;

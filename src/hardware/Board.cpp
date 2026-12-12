@@ -1,6 +1,5 @@
 #include "hardware/Board.h"
 
-#include <SPI.h>
 #include <Wire.h>
 
 #include "BoardPins.h"
@@ -35,8 +34,11 @@ void Board::begin() {
   Serial.begin(115200);
   delay(20);
 
+  // Every CS high before any SPI device is touched.  The bus itself is started
+  // by TFT_eSPI on HSPI (see TftSetup.h); the MicroSD reuses that SPIClass.
+  // Starting the global FSPI `SPI` here would route the same pins to a second
+  // host and silently cut the display off.
   initializeSharedSpiChipSelects();
-  SPI.begin(pins::kSpiSck, pins::kSpiMiso, pins::kSpiMosi);
   deselectSharedSpiDevices();
 
   // This powers CC1101, WS2812 and MAX98357A together.  It is deliberately
