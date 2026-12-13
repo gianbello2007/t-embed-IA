@@ -6,3 +6,4 @@ compile_commands.json
 *.map
 secrets.local.*
 credentials.local.*
+!data/cert/x509_crt_bundle.bin

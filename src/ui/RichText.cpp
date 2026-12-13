@@ -453,7 +453,7 @@ void RichText::parseInline(Gfx& gfx, const char* s, size_t n, uint8_t base) {
   bool bold = false;
   auto style = [&]() -> uint8_t {
     if (base == kHeading) return kHeading;
-    return bold ? kBold : base;
+    return bold ? static_cast<uint8_t>(kBold) : base;
   };
   size_t literal = 0;
   size_t i = 0;
@@ -651,7 +651,7 @@ void RichText::addBlock(Gfx& gfx, Kind kind, int16_t indent, const char* marker)
   int32_t x = 0;
   while (pos < end) {
     while (styleIndex < spans_.size() && pos >= spans_[styleIndex].end) ++styleIndex;
-    const uint8_t style = styleIndex < spans_.size() ? spans_[styleIndex].style : kPlain;
+    const uint8_t style = styleIndex < spans_.size() ? spans_[styleIndex].style : static_cast<uint8_t>(kPlain);
     size_t next = pos;
     const uint32_t cp = utf8::decode(text_.data(), end, next);
     const int16_t advance = gfx.advance(fontFor(style), cp);
