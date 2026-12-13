@@ -23,7 +23,7 @@ A imagem atual (Fase 5, v0.6.0) traz chat com **Claude** e **Gemini** por API (r
 | Chaves de API | NVS (não criptografada), configuráveis na placa, no console USB ou no Web Flasher |
 | Arquivos (Fase 4) | Navegar, copiar, mover, renomear, apagar, buscar e enviar ao chat, com progresso e cancelamento |
 | Editor (Fase 4) | Arquivos até 8 MB, destaque de sintaxe, desfazer, buscar e substituir, salvamento atômico, alteração pela IA com revisão das diferenças |
-| Terminal (Fase 5) | 49 comandos (sistema, rede, arquivos, apps, IA, código), modo IA, blocos de código para ver, salvar, editar, copiar e alterar |
+| Terminal (Fase 5) | 48 comandos (sistema, rede, arquivos, apps, IA, código), modo IA, blocos de código para ver, salvar, editar, copiar e alterar |
 | USB HID, interpretadores | Ainda não implementados |
 | CC1101 / nRF24 / IR | Não inicializados nesta etapa; nenhuma transmissão é feita |
 

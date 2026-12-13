@@ -5,7 +5,7 @@
 ### Adicionado
 
 - **Terminal** (app no Início, logo depois do Chat): interpretador de comandos próprio do firmware, com histórico de saída rolável, cores por tipo de mensagem, barra com a pasta atual, indicador de processamento e barra de progresso. Não é um shell de sistema operacional e não acessa o computador conectado.
-- 49 comandos em seis módulos:
+- 48 comandos em seis módulos:
   - **sistema**: `help`, `clear`, `status`, `battery`, `mem`, `version`, `uptime`, `date`, `history`.
   - **rede**: `wifi` (sem argumento abre as configurações de Wi-Fi; `status`, `scan`, `list`, `connect`, `disconnect`), `ip`.
   - **arquivos**: `pwd`, `cd`, `ls`, `tree`, `cat`, `mkdir`, `touch`, `rm` (com confirmação; `-r` para pastas), `mv`, `cp`, `du`, `df`, `find`, `open`. Caminhos relativos à pasta atual, `~` é `/T-EMBED-AI`, nomes com espaço entre aspas. Pastas do sistema protegidas.
