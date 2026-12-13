@@ -1,6 +1,9 @@
 #pragma once
 
+#include "ai/CodeBlocks.h"
 #include "ai/Conversation.h"
+#include "apps/CodeActions.h"
+#include "apps/CodeViewer.h"
 #include "apps/VoiceApp.h"
 #include "core/App.h"
 #include "core/Psram.h"
@@ -8,6 +11,7 @@
 #include "ui/Keyboard.h"
 #include "ui/ListView.h"
 #include "ui/RichText.h"
+#include "ui/Sheet.h"
 
 class AiConfig;
 class AiService;
@@ -18,6 +22,7 @@ class Microphone;
 //
 // List:  rotate select · press open · hold delete (press again to confirm)
 // Chat:  rotate scroll · press write · hold menu · button back / cancel reply
+// The menu lists the code blocks of the conversation (view, save, edit, copy).
 class ChatApp : public App {
  public:
   void begin(AiConfig& config, AiService& ai, ConversationStore& store, Microphone& mic);
@@ -43,6 +48,7 @@ class ChatApp : public App {
   enum class Page : uint8_t { kList, kChat };
   enum MenuItem : uint8_t {
     kWrite,
+    kCodeBlocks,
     kDictate,
     kAttach,
     kClearAttachments,
@@ -96,6 +102,8 @@ class ChatApp : public App {
   void attachFile();
   void dictate();
   void renameConversation();
+  void collectBlocks();
+  void openBlocks();
 
   AiConfig* config_{nullptr};
   AiService* ai_{nullptr};
@@ -129,6 +137,12 @@ class ChatApp : public App {
     ChatAttachment attachment;
     PString suggestion;
   } pendingStart_;
+
+  // Code blocks of the open conversation, numbered in order of appearance.
+  PVector<CodeBlock> blocks_;
+  Sheet blockSheet_;
+  CodeActions actions_;
+  CodeViewer viewer_;
 
   Keyboard keyboard_;
   FilePicker picker_;

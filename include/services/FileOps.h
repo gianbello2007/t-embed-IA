@@ -56,6 +56,7 @@ class FileOps {
   // "name.ext" if free in `directory`, else "name (2).ext", "name (3).ext"…
   PString uniqueName(const char* directory, const char* name);
   uint64_t freeBytes() const;
+  uint64_t totalBytes() const;
   // The root and the T-EMBED-AI system folders cannot be renamed, moved or deleted.
   bool isProtected(const char* path) const;
 
@@ -68,6 +69,8 @@ class FileOps {
 
   // Small text files (config, recents).  writeText is atomic.
   bool readText(const char* path, PString& out, size_t maxBytes = 16384);
+  // Up to `maxBytes` starting at `offset` (the tail of a log, for example).
+  bool readRange(const char* path, uint32_t offset, size_t maxBytes, PString& out);
   bool writeText(const char* path, const char* data, size_t length);
 
  private:

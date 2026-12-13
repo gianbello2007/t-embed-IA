@@ -15,10 +15,11 @@ src/
   hardware/   placa, SPI, display, entrada (encoder por interrupção), LEDs, MicroSD, bateria, sondagem I2C, microfone PDM
   services/   Wi-Fi, console USB, configurações (NVS), relógio (NTP), FileOps (operações no MicroSD, diário, jobs em fatias)
   net/        HttpsClient (TLS com pacote de CAs embutido, corpo em streaming, SSE/chunked)
-  ai/         AiConfig (preferências e chaves na NVS), AiService (tarefa de rede), ClaudeProvider, GeminiProvider, histórico JSONL
+  ai/         AiConfig (preferências e chaves na NVS), AiService (tarefa de rede), ClaudeProvider, GeminiProvider, histórico JSONL, CodeBlocks (blocos de código das respostas)
+  terminal/   CommandLine (separação de argumentos, resolução de caminhos)
   editor/     TextBuffer (documento por linhas sobre o MicroSD), Syntax (destaque), LineDiff (diferenças linha a linha)
   ui/         tema, Gfx (fontes suaves, ícones, componentes, animações), ListView, teclado virtual, RichText (Markdown e TeX), FilePicker, Sheet (folha de ações e cartão de progresso)
-  apps/       Início, Chat, Ditado, IA (configurações), Arquivos, Editor, Sistema, Configurações
+  apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, Sistema, Configurações
   main.cpp    ponto de entrada Arduino mínimo
 include/      contratos públicos dos módulos
 data/cert/    pacote de autoridades raiz embutido no firmware
@@ -50,7 +51,7 @@ boot
 System::tick (sem bloqueio):
   Input::poll -> AppManager::handle (app do topo; clique não tratado do botão de usuário volta)
   WiFiService / Battery / SerialConsole / TimeService / Rgb::tick
-  ChatApp::service (guarda a resposta da IA que terminou, mesmo com outro app na tela)
+  ChatApp::service e TerminalApp::service (guardam a resposta da IA que terminou e avançam jobs de arquivo, mesmo com outro app na tela)
   AppManager::tick -> desenha somente quando o app pede (16 ms em animação, 1 s parado)
 ```
 
@@ -81,6 +82,15 @@ System::tick (sem bloqueio):
 - Edições são operações de substituição de intervalos de linhas, agrupáveis, com 64 passos de desfazer. Salvar escreve no `.tmp`, troca pelo diário e reancora as linhas no arquivo novo.
 - `Syntax` colore uma linha por vez (até 2048 bytes) para 7 linguagens; `LineDiff` usa o algoritmo de Myers com hash de linhas e, acima de 800 edições, recai em uma troca do bloco do meio.
 - A alteração pela IA usa o mesmo `AiService` do chat, com prompt de sistema próprio, e nunca grava sozinha: a proposta vira uma revisão de diferenças e só entra no buffer quando o usuário escolhe "Aplicar".
+
+### Terminal
+
+- `TerminalApp` mantém uma lista de entradas (comando, saída, erro, sucesso, nota, bloco, resposta da IA). Saídas são quebradas em linhas na fonte mono; respostas da IA usam o `RichText`. Até 160 entradas.
+- Os comandos ficam numa tabela (`TerminalCommands.cpp`) com nome, módulo, uso, ajuda e método. Acrescentar um comando é uma linha na tabela e um método. `help` é gerado da tabela.
+- `CommandLine` separa argumentos (aspas simples e duplas, `\"`), devolve o resto da linha para textos livres (`ai …`, `change 1 …`) e resolve caminhos (`~`, `.`, `..`). É testado no computador.
+- A sessão de IA do terminal é uma `Conversation` com prompt de sistema próprio, salva no `ConversationStore`. `CodeBlocks` extrai os blocos de cada resposta; eles recebem números que valem para a sessão inteira.
+- `CodeActions` (salvar com nome e pasta, abrir no editor, copiar) e `CodeViewer` são compartilhados entre terminal e chat. Nada é sobrescrito: `FileOps::uniqueName` escolhe " (2)".
+- Operações longas (`cp`, `rm -r`, `du`, `find`) usam o mesmo `FileJob` do gerenciador de arquivos, avançado por `service()`.
 
 ### Texto rico
 
@@ -115,4 +125,4 @@ A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um s
 
 ## Próximo marco
 
-Fase 5: terminal de IA com comandos internos e blocos de código salváveis.
+Fase 6: USB HID (digitar código no computador, com confirmação) e transferência de arquivos pela USB.

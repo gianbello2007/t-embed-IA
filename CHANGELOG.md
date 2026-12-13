@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.6.0 — 2026-12-13
+
+### Adicionado
+
+- **Terminal** (app no Início, logo depois do Chat): interpretador de comandos próprio do firmware, com histórico de saída rolável, cores por tipo de mensagem, barra com a pasta atual, indicador de processamento e barra de progresso. Não é um shell de sistema operacional e não acessa o computador conectado.
+- 49 comandos em seis módulos:
+  - **sistema**: `help`, `clear`, `status`, `battery`, `mem`, `version`, `uptime`, `date`, `history`.
+  - **rede**: `wifi` (sem argumento abre as configurações de Wi-Fi; `status`, `scan`, `list`, `connect`, `disconnect`), `ip`.
+  - **arquivos**: `pwd`, `cd`, `ls`, `tree`, `cat`, `mkdir`, `touch`, `rm` (com confirmação; `-r` para pastas), `mv`, `cp`, `du`, `df`, `find`, `open`. Caminhos relativos à pasta atual, `~` é `/T-EMBED-AI`, nomes com espaço entre aspas. Pastas do sistema protegidas.
+  - **apps**: `chat`, `files`, `editor`, `scripts`, `settings`, `system`.
+  - **ia**: `ai <pergunta>` (sem texto liga o modo IA, em que tudo vai para a IA e `/comando` roda um comando), `explain`, `fix`, `refactor`, `optimize` e `review` sobre um arquivo, `log` (analisa um log; acima de 64 KB envia os últimos 32 KB), `organize` (a IA sugere como organizar uma pasta e quais comandos digitar), `new`, `provider`, `model`.
+  - **código**: `blocks`, `view`, `save`, `edit`, `copy` e `change` sobre os blocos de código das respostas.
+- Blocos de código das respostas numerados na sessão, com linguagem e nome de arquivo tirados da linha de abertura (```` ```python ola.py ````). Salvar pergunta nome e pasta (padrão por linguagem: `SCRIPTS/PYTHON`, `SCRIPTS/JAVASCRIPT`, `SCRIPTS/CPP`, `DOCUMENTS` ou `PROJECTS`) e nunca sobrescreve um arquivo: um nome repetido ganha " (2)".
+- **Visualizador de código** com destaque de sintaxe, numeração e quebra de linhas, e as ações abrir no editor, salvar, copiar e pedir alteração.
+- Chat: item **Blocos de código** no menu, com as mesmas ações.
+- Menu do terminal (segurar): digitar comando, perguntar à IA, blocos de código, comandos rápidos, recentes, modo IA, abrir a pasta atual em Arquivos, nova sessão, limpar e ajuda.
+- A sessão de IA do terminal é salva com as conversas (`Terminal · …`) e pode ser continuada no Chat; os comandos recentes ficam em `/T-EMBED-AI/CONFIG/terminal-history.txt`.
+- Testes no computador para a extração de blocos de código, o separador de argumentos e a resolução de caminhos.
+
+### Alterado
+
+- O Início passou a ter Chat, Terminal, Arquivos, Editor, Sistema e Configurações.
+- Cores de sintaxe e quebra de linhas de código foram centralizadas (`ui/CodeStyle`) e são as mesmas no editor e no visualizador.
+
+### Conhecidas / pendentes
+
+- Nada desta versão foi validado na placa física ainda; a compilação no CI não prova o funcionamento.
+- "Enviar ao computador" e a execução de scripts chegam nas fases 6 (USB) e 7 (interpretadores).
+- O terminal mostra até 160 entradas; as mais antigas saem da tela (a sessão de IA continua salva).
+
 ## 0.5.0 — 2026-12-13
 
 ### Adicionado

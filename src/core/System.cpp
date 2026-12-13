@@ -57,6 +57,9 @@ void System::begin() {
   services_.chatApp = &chatApp_;
   services_.filesApp = &filesApp_;
   services_.editorApp = &editorApp_;
+  services_.terminalApp = &terminalApp_;
+  services_.settingsApp = &settingsApp_;
+  services_.systemApp = &systemApp_;
 
   if (!gfx_.begin(display_.tft())) {
     TFT_eSPI& tft = display_.tft();
@@ -72,7 +75,9 @@ void System::begin() {
   settingsApp_.setAiPage(&aiSettingsApp_);
   filesApp_.begin(files_);
   editorApp_.begin(ai_);
+  terminalApp_.begin(aiConfig_, ai_, chats_, files_);
   home_.add(&chatApp_);
+  home_.add(&terminalApp_);
   home_.add(&filesApp_);
   home_.add(&editorApp_);
   home_.add(&systemApp_);
@@ -101,6 +106,7 @@ void System::tick() {
   rgb_.tick();
   if (gfx_.ready()) {
     chatApp_.service();
+    terminalApp_.service();
     apps_.tick();
   }
   vTaskDelay(1);

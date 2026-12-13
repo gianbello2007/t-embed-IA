@@ -15,3 +15,7 @@ g++ "${FLAGS[@]}" tests/host/test_editor.cpp src/editor/TextBuffer.cpp src/edito
 g++ "${FLAGS[@]}" tests/host/test_richtext.cpp src/ui/RichText.cpp tests/host/stubs/utf8.cpp \
     -o "$OUT/test_richtext"
 "$OUT/test_richtext"
+
+g++ "${FLAGS[@]}" tests/host/test_terminal.cpp src/ai/CodeBlocks.cpp src/terminal/CommandLine.cpp \
+    -o "$OUT/test_terminal"
+"$OUT/test_terminal"

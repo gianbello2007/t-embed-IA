@@ -9,6 +9,7 @@
 #include "hardware/Rgb.h"
 #include "hardware/SpiBus.h"
 #include "services/FileOps.h"
+#include "ui/CodeStyle.h"
 
 namespace {
 
@@ -28,62 +29,12 @@ constexpr const char* kEditorSystem =
     "reticências no lugar de código. Depois do bloco, explique as mudanças em no máximo três "
     "linhas curtas, em português do Brasil.";
 
-// Syntax colours.
-constexpr uint16_t kColorKeyword = theme::kAccent;
-constexpr uint16_t kColorType = theme::kInfo;
-constexpr uint16_t kColorString = theme::kGood;
-constexpr uint16_t kColorNumber = theme::kWarning;
-constexpr uint16_t kColorComment = theme::rgb(0x78, 0x78, 0x84);
-constexpr uint16_t kColorPunct = theme::kTextMuted;
 constexpr uint16_t kDeletedBg = theme::rgb(0x3A, 0x18, 0x18);
 constexpr uint16_t kInsertedBg = theme::rgb(0x14, 0x32, 0x20);
 
-uint16_t colorFor(syntax::Kind kind) {
-  switch (kind) {
-    case syntax::Kind::kKeyword:
-    case syntax::Kind::kHeading:
-      return kColorKeyword;
-    case syntax::Kind::kType:
-    case syntax::Kind::kTag:
-      return kColorType;
-    case syntax::Kind::kString:
-      return kColorString;
-    case syntax::Kind::kNumber:
-      return kColorNumber;
-    case syntax::Kind::kComment:
-      return kColorComment;
-    case syntax::Kind::kPunct:
-      return kColorPunct;
-    default:
-      return theme::kText;
-  }
-}
-
-// Tabs become spaces (4 columns) for display.
-void expandTabs(const PString& in, PString& out) {
-  out.clear();
-  size_t column = 0;
-  for (char c : in) {
-    if (c == '\t') {
-      const size_t spaces = 4 - column % 4;
-      out.append(spaces, ' ');
-      column += spaces;
-    } else {
-      out += c;
-      if ((static_cast<uint8_t>(c) & 0xC0) != 0x80) ++column;
-    }
-  }
-}
-
-// Byte offset after `columns` characters starting at `from`.
-size_t advanceColumns(const PString& text, size_t from, size_t columns) {
-  size_t i = from;
-  while (i < text.size() && columns > 0) {
-    i += utf8::length(static_cast<uint8_t>(text[i]));
-    --columns;
-  }
-  return i > text.size() ? text.size() : i;
-}
+using codestyle::advanceColumns;
+using codestyle::expandTabs;
+inline uint16_t colorFor(syntax::Kind kind) { return codestyle::color(kind); }
 
 class SdTextSink : public TextSink {
  public:

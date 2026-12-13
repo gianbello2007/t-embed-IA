@@ -71,7 +71,7 @@ jobs:
       - name: Determine release version
         id: version
         shell: bash
-        run: echo "value=0.5.0+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "value=0.6.0+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Create Web Flasher release package
         shell: bash
