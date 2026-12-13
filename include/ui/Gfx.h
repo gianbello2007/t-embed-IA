@@ -5,7 +5,8 @@
 
 #include "ui/Theme.h"
 
-enum class Font : uint8_t { kSmall, kBody, kTitle, kMono, kClock };
+enum class Font : uint8_t { kSmall, kBody, kTitle, kMono, kBold, kClock };
+constexpr uint8_t kFontCount = 6;
 
 enum class Icon : uint8_t {
   kChat,
@@ -58,6 +59,15 @@ class Gfx {
   // the number of bytes consumed from `text` (including a trailing space).
   size_t wrapLine(const char* text, Font font, int16_t maxWidth, char* out, size_t outSize);
 
+  // Fast metrics read straight from the font tables: no font switch, safe to
+  // call from layout code on long texts.  Matches what drawString() advances.
+  bool hasGlyph(Font font, uint32_t codepoint);
+  int16_t advance(Font font, uint32_t codepoint);
+  int16_t measure(const char* text, size_t length, Font font);
+  int16_t height(Font font);  // line box height (cached fontHeight())
+  // Draws `length` bytes of `text` (top-left at x, y).
+  void textN(const char* text, size_t length, int16_t x, int16_t y, Font font, uint16_t color);
+
   // Shapes.
   void card(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t fill, uint16_t border,
             int16_t radius = theme::kRadius);
@@ -92,6 +102,11 @@ float progress(uint32_t startMs, uint16_t durationMs);
 namespace utf8 {
 // Number of bytes of the UTF-8 sequence starting with `lead`.
 uint8_t length(uint8_t lead);
+// Decodes the character at `text[index]` and advances `index` past it.
+// Malformed bytes decode as U+FFFD and advance by one byte.
+uint32_t decode(const char* text, size_t length, size_t& index);
+// Appends the UTF-8 encoding of `codepoint` to `out` (up to 4 bytes); returns the byte count.
+uint8_t encode(uint32_t codepoint, char* out);
 // Index of the start of the character before `index`.
 size_t previous(const char* text, size_t index);
 size_t count(const char* text);

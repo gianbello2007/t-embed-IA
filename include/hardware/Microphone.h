@@ -1,0 +1,41 @@
+#pragma once
+
+#include <Arduino.h>
+
+// PDM microphone (SPM1423, data GPIO42, clock GPIO39) on I2S0 in PDM RX mode,
+// 16 kHz, 16-bit mono.  Records into a PSRAM buffer that already starts with
+// a 44-byte WAV header, so the result can be sent as audio/wav as is.
+// The driver is installed only while recording.
+class Microphone {
+ public:
+  static constexpr uint32_t kSampleRate = 16000;
+  static constexpr uint32_t kMaxSeconds = 30;
+  static constexpr size_t kHeaderBytes = 44;
+
+  bool start();          // false (see error()) if the driver or buffer fails
+  void poll();           // drain DMA buffers; call every frame while recording
+  void stop();           // finalize the WAV (normalized) and free the driver
+  void release();        // free the recording buffer
+
+  bool recording() const { return recording_; }
+  bool full() const;
+  uint32_t elapsedMs() const;
+  float level() const { return level_; }  // 0..1, smoothed
+  const uint8_t* wav() const { return buffer_; }
+  size_t wavBytes() const { return buffer_ != nullptr ? kHeaderBytes + samples_ * 2 : 0; }
+  uint32_t durationMs() const { return samples_ * 1000 / kSampleRate; }
+  const char* error() const { return error_; }
+
+ private:
+  void writeHeader();
+
+  uint8_t* buffer_{nullptr};
+  size_t capacity_{0};  // samples
+  size_t samples_{0};
+  bool recording_{false};
+  bool installed_{false};
+  uint32_t startedAt_{0};
+  float level_{0};
+  int32_t dc_{0};
+  const char* error_{""};
+};

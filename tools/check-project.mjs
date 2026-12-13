@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 
 const required = [
   "platformio.ini",
@@ -13,6 +14,13 @@ const required = [
   "docs/HARDWARE_AUDIT.md",
   "docs/ARCHITECTURE.md",
   "docs/BUILD.md",
+  "docs/API_INTEGRATION.md",
+  "data/cert/x509_crt_bundle.bin",
+  "src/net/HttpsClient.cpp",
+  "src/ai/AiService.cpp",
+  "src/ai/ClaudeProvider.cpp",
+  "src/ai/GeminiProvider.cpp",
+  "src/apps/ChatApp.cpp",
 ];
 
 const absent = required.filter((file) => !existsSync(file));
@@ -36,10 +44,39 @@ for (const value of expected) {
 }
 
 const config = readFileSync("platformio.ini", "utf8");
-for (const value of ["board = t_embed_ai", "memory_type = qio_opi", "ARDUINO_USB_CDC_ON_BOOT=1"]) {
+for (const value of [
+  "board = t_embed_ai",
+  "memory_type = qio_opi",
+  "ARDUINO_USB_CDC_ON_BOOT=1",
+  "board_build.embed_files = data/cert/x509_crt_bundle.bin",
+]) {
   if (!config.includes(value)) {
     throw new Error(`Build configuration does not include ${value}`);
   }
 }
+
+// The root CA bundle must hold certificates (ESP-IDF bundle: big-endian count first).
+const bundle = readFileSync("data/cert/x509_crt_bundle.bin");
+if (bundle.length < 1000 || bundle.readUInt16BE(0) < 50) {
+  throw new Error("data/cert/x509_crt_bundle.bin looks empty; run tools/gen_ca_bundle.py");
+}
+
+// API keys must never be committed.
+const keyPatterns = [/sk-ant-[A-Za-z0-9_-]{20,}/, /AIza[0-9A-Za-z_-]{35}/];
+const scan = (dir) => {
+  for (const name of readdirSync(dir)) {
+    if (name.startsWith(".") || name === "node_modules" || name === "fonts") continue;
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) {
+      scan(path);
+    } else if (/\.(c|cpp|h|hpp|ino|ini|json|js|mjs|md|html|py|yml|csv|txt)$/.test(name)) {
+      const text = readFileSync(path, "utf8");
+      for (const pattern of keyPatterns) {
+        if (pattern.test(text)) throw new Error(`Possible API key committed in ${path}`);
+      }
+    }
+  }
+};
+scan(".");  // dot folders (.git, .pio, .github) are skipped
 
 console.log("Project contract checks passed.");

@@ -2,6 +2,8 @@
 
 #include <esp_heap_caps.h>
 
+#include "ai/AiConfig.h"
+
 namespace {
 // Splits `line` in place.  Returns the number of arguments, or -1 on an
 // unterminated quote.
@@ -42,9 +44,10 @@ void printQuoted(const char* text) {
 }
 }  // namespace
 
-void SerialConsole::begin(WiFiService& wifi, Battery& battery) {
+void SerialConsole::begin(WiFiService& wifi, Battery& battery, AiConfig& ai) {
   wifi_ = &wifi;
   battery_ = &battery;
+  ai_ = &ai;
   Serial.println("Console: digite 'help' para ver os comandos");
 }
 
@@ -91,7 +94,13 @@ void SerialConsole::execute(char* line) {
   const char* command = argv[0];
   if (strcmp(command, "help") == 0) {
     Serial.println("OK comandos: status | battery | wifi list | wifi scan | wifi connect |");
-    Serial.println("   wifi disconnect | wifi add \"ssid\" \"senha\" | wifi forget \"ssid\"");
+    Serial.println("   wifi disconnect | wifi add \"ssid\" \"senha\" | wifi forget \"ssid\" |");
+    Serial.println("   ai status | ai provider claude|gemini | ai model claude|gemini \"id\" |");
+    Serial.println("   ai key claude|gemini \"chave\" | ai forget claude|gemini");
+    return;
+  }
+  if (strcmp(command, "ai") == 0) {
+    executeAi(argc, argv);
     return;
   }
   if (strcmp(command, "status") == 0) {
@@ -159,6 +168,63 @@ void SerialConsole::execute(char* line) {
     Serial.println(wifi_->forgetNetwork(argv[2]) ? "OK rede removida" : "ERR rede nao encontrada");
   } else {
     Serial.println("ERR subcomando de wifi desconhecido; digite 'help'");
+  }
+}
+
+void SerialConsole::executeAi(int argc, char* argv[]) {
+  const char* sub = argc >= 2 ? argv[1] : "status";
+  AiProviderId provider = AiProviderId::kClaude;
+  const bool hasProvider = argc >= 3 && AiConfig::parseProvider(argv[2], provider);
+
+  if (strcmp(sub, "status") == 0) {
+    const AiPreferences& prefs = ai_->prefs();
+    Serial.printf("OK IA: provedor %s\n", AiConfig::providerName(prefs.provider));
+    for (uint8_t i = 0; i < kAiProviderCount; ++i) {
+      const AiProviderId id = static_cast<AiProviderId>(i);
+      char hint[24];
+      ai_->keyHint(id, hint, sizeof(hint));
+      Serial.printf("  %s: modelo %s, chave %s\n", AiConfig::providerName(id), ai_->model(id), hint);
+    }
+    Serial.printf("  esforco %s, max %u tokens, estilo %s, fallback %s\n",
+                  AiConfig::effortLabel(prefs.effort), prefs.maxTokens,
+                  prefs.style == 1 ? "detalhado" : "conciso", prefs.fallback ? "sim" : "nao");
+    return;
+  }
+  if (!hasProvider) {
+    Serial.println("ERR informe o provedor: claude ou gemini");
+    return;
+  }
+  if (strcmp(sub, "provider") == 0) {
+    ai_->prefs().provider = provider;
+    Serial.println(ai_->save() ? "OK provedor definido" : "ERR falha ao gravar na NVS");
+  } else if (strcmp(sub, "model") == 0) {
+    if (argc < 4 || strlen(argv[3]) == 0 || strlen(argv[3]) > 63) {
+      Serial.println("ERR uso: ai model claude|gemini \"id-do-modelo\"");
+      return;
+    }
+    ai_->setModel(provider, argv[3]);
+    Serial.println(ai_->save() ? "OK modelo definido" : "ERR falha ao gravar na NVS");
+  } else if (strcmp(sub, "key") == 0) {
+    if (argc < 4) {
+      Serial.println("ERR uso: ai key claude|gemini \"chave\"");
+      return;
+    }
+    switch (ai_->setKey(provider, argv[3])) {
+      case AiConfig::KeyResult::kSaved:
+        Serial.println("OK chave salva");
+        break;
+      case AiConfig::KeyResult::kInvalid:
+        Serial.println("ERR chave invalida (20 a 220 caracteres, sem espacos)");
+        break;
+      case AiConfig::KeyResult::kStorageError:
+        Serial.println("ERR falha ao gravar na NVS");
+        break;
+    }
+    memset(argv[3], 0, strlen(argv[3]));
+  } else if (strcmp(sub, "forget") == 0) {
+    Serial.println(ai_->clearKey(provider) ? "OK chave apagada" : "ERR falha ao apagar");
+  } else {
+    Serial.println("ERR subcomando de ai desconhecido; digite 'help'");
   }
 }
 
