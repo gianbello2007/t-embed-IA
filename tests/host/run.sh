@@ -35,6 +35,12 @@ g++ "${FLAGS[@]}" tests/host/test_lab.cpp src/lab/IrCodec.cpp src/lab/Pn532Proto
     src/lab/AudioTools.cpp src/lab/PowerStatus.cpp src/lab/SdPattern.cpp -o "$OUT/test_lab"
 "$OUT/test_lab"
 
+# Stability and power policy (boot record, safe mode, memory levels, screen
+# stages) and the diagnostic report.
+g++ "${FLAGS[@]}" tests/host/test_health.cpp src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp \
+    src/core/DiagReport.cpp -o "$OUT/test_health"
+"$OUT/test_health"
+
 # Script runner: the file sandbox (always) and the real MicroPython and
 # QuickJS engines (when tools/runtimes/fetch.sh has put them in lib/; CI sets
 # REQUIRE_RUNTIMES=1 so they can never be skipped there).

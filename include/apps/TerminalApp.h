@@ -164,6 +164,7 @@ class TerminalApp : public App {
   void cmdEditor(int argc, char* argv[], const char* line);
   void cmdScripts(int argc, char* argv[], const char* line);
   void cmdLab(int argc, char* argv[], const char* line);
+  void cmdDiag(int argc, char* argv[], const char* line);
   void cmdRun(int argc, char* argv[], const char* line);
   void cmdSettings(int argc, char* argv[], const char* line);
   void cmdSystem(int argc, char* argv[], const char* line);

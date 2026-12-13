@@ -2,6 +2,7 @@
 
 #include <SD.h>
 #include <esp_random.h>
+#include <esp_task_wdt.h>
 #include <time.h>
 
 #include <algorithm>
@@ -177,6 +178,7 @@ bool ConversationStore::load(const char* id, Conversation& out) {
       message.attachments.push_back(std::move(attachment));
     }
     out.messages.push_back(std::move(message));
+    esp_task_wdt_reset();  // long histories load inside one loop pass (HealthMonitor watchdog)
   }
   in.close();
   return true;

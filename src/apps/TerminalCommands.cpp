@@ -14,6 +14,7 @@
 #include "apps/TerminalApp.h"
 #include "apps/UsbApp.h"
 #include "core/AppManager.h"
+#include "core/HealthMonitor.h"
 #include "hardware/Battery.h"
 #include "services/TimeService.h"
 #include "services/WiFiService.h"
@@ -32,6 +33,7 @@ const TerminalApp::Command TerminalApp::kCommands[] = {
   {"uptime",   "sistema",  "uptime",                    "tempo desde que a placa ligou", &TerminalApp::cmdUptime},
   {"date",     "sistema",  "date",                      "data e hora (NTP)", &TerminalApp::cmdDate},
   {"history",  "sistema",  "history",                   "comandos recentes", &TerminalApp::cmdHistory},
+  {"diag",     "sistema",  "diag [salvar]",             "relatório de diagnóstico (salvar: grava em LOGS no MicroSD)", &TerminalApp::cmdDiag},
   // rede
   {"wifi",     "rede",     "wifi [status|scan|list|connect|disconnect]", "sem argumento abre as configurações de Wi-Fi", &TerminalApp::cmdWifi},
   {"ip",       "rede",     "ip",                        "endereço IP da placa", &TerminalApp::cmdIp},
@@ -743,6 +745,25 @@ void TerminalApp::cmdEditor(int argc, char* argv[], const char* line) {
   }
   services_->editorApp->openStart();
   services_->apps->push(services_->editorApp);
+}
+
+void TerminalApp::cmdDiag(int argc, char* argv[], const char*) {
+  HealthMonitor* health = services_->health;
+  if (health == nullptr) {
+    print(Kind::kError, "monitor de saúde indisponível");
+    return;
+  }
+  if (argc >= 2 && (strcmp(argv[1], "salvar") == 0 || strcmp(argv[1], "save") == 0)) {
+    PString path;
+    if (!health->saveReport(path)) {
+      print(Kind::kError, "MicroSD indisponível");
+      return;
+    }
+    printFormat(Kind::kOutput, "relatório salvo em %s", path.c_str());
+    return;
+  }
+  const PString text = health->report();
+  print(Kind::kOutput, text.c_str());
 }
 
 void TerminalApp::cmdLab(int, char**, const char*) {

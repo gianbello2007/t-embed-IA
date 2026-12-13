@@ -21,6 +21,8 @@ class Speaker;
 class Diagnostics;
 class Display;
 class Gfx;
+class HealthMonitor;
+class PowerManager;
 class Input;
 class Rgb;
 class ScriptRunner;
@@ -57,6 +59,8 @@ struct Services {
   Clipboard* clipboard{nullptr};
   UsbService* usb{nullptr};
   ScriptRunner* scripts{nullptr};
+  HealthMonitor* health{nullptr};
+  PowerManager* power{nullptr};
   // Hardware Lab drivers (used only by the Lab screens).
   Speaker* speaker{nullptr};
   IrTransceiver* ir{nullptr};

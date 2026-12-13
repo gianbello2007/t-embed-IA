@@ -4,12 +4,15 @@
 
 #include "core/Event.h"
 #include "core/Version.h"
+#include "ui/Theme.h"
 
 void System::begin() {
   board_.begin();
   Serial.printf("\nT-Embed AI v%s iniciando\n", kFirmwareVersion);
   Serial.printf("PSRAM: %s, %u KB livres\n", psramFound() ? "encontrada" : "ausente",
                 heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
+  health_.begin();
+  const bool safeMode = health_.safeMode();
 
   settings_.begin();
   const SettingsData& cfg = settings_.data();
@@ -26,21 +29,26 @@ void System::begin() {
 
   const bool storageAvailable = storage_.begin(display_.spi());
   files_.begin(storage_, spiBus_);
-  if (storageAvailable) files_.recover();
+  if (storageAvailable && !safeMode) files_.recover();  // safe mode leaves the journal for a normal boot
   diagnostics_.begin();
   battery_.begin(diagnostics_.i2c().bq27220, diagnostics_.i2c().bq25896);
   clock_.begin(settings_.timezonePosix());
-  wifi_.begin();
+  wifi_.begin(!safeMode);
   aiConfig_.begin();
   chats_.begin(storage_, spiBus_);
   ai_.begin(aiConfig_, wifi_, spiBus_);
   console_.begin(wifi_, battery_, aiConfig_);
+  console_.setHealth(&health_);
   usb_.begin(spiBus_);
   scripts_.begin(files_, rgb_);
   cc1101_.begin(display_.spi(), spiBus_);
+  health_.noteCc1101(cc1101_.powerDown());  // idle CC1101 draws ~1.7 mA; asleep, ~200 nA
   nrf24_.begin(display_.spi(), spiBus_);
   sdBench_.begin(storage_, spiBus_);
 
+  power_.begin(display_, rgb_, settings_, spiBus_);
+  services_.health = &health_;
+  services_.power = &power_;
   services_.apps = &apps_;
   services_.gfx = &gfx_;
   services_.display = &display_;
@@ -76,6 +84,7 @@ void System::begin() {
   services_.scriptsApp = &scriptsApp_;
   services_.systemApp = &systemApp_;
   services_.labApp = &labApp_;
+  health_.attach(services_);
 
   if (!gfx_.begin(display_.tft())) {
     TFT_eSPI& tft = display_.tft();
@@ -83,6 +92,7 @@ void System::begin() {
     tft.setTextColor(TFT_RED, TFT_BLACK);
     tft.drawString("Sem memoria para a interface (PSRAM?)", 8, 70, 2);
     rgb_.setStatus(LedStatus::kError);
+    health_.startWatchdog();
     return;
   }
 
@@ -107,12 +117,16 @@ void System::begin() {
   home_.add(&settingsApp_);
   apps_.begin(services_, &home_);
   display_.setBacklight(cfg.brightness);
-  rgb_.setStatus(storageAvailable ? LedStatus::kReady : LedStatus::kWarning);
+  rgb_.setStatus(storageAvailable && !safeMode ? LedStatus::kReady : LedStatus::kWarning);
+  if (safeMode) {
+    apps_.toast("Modo de segurança: veja Sistema", theme::kWarning, 6000);
+  }
 
   Serial.printf("microSD: %s\n", storageAvailable ? "montado" : storage_.lastError());
   const I2cDiagnostics& i2c = diagnostics_.i2c();
   Serial.printf("I2C: %u dispositivos; PN532=%d BQ27220=%d BQ25896=%d\n", i2c.deviceCount,
                 i2c.pn532, i2c.bq27220, i2c.bq25896);
+  health_.startWatchdog();
 }
 
 void System::tick() {
@@ -132,5 +146,8 @@ void System::tick() {
     terminalApp_.service();
     apps_.tick();
   }
-  vTaskDelay(1);
+  health_.tick();
+  // With the screen off nothing is drawn: a slower loop saves power and
+  // still catches a button press (the encoder is interrupt driven).
+  vTaskDelay(power_.screenOff() ? pdMS_TO_TICKS(20) : 1);
 }

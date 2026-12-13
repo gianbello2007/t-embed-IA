@@ -205,6 +205,18 @@ bool Cc1101::readRssi(float& dbm, uint8_t& marcState) {
   return true;
 }
 
+bool Cc1101::powerDown() {
+  if (spi_ == nullptr) return false;
+  BusLock lock(bus_);
+  if (!lock.ok()) return false;
+  receiving_ = false;
+  if (!resetLocked()) return false;  // absent or not powered: nothing to put to sleep
+  const uint8_t partnum = readStatus(kPartnum);
+  const uint8_t version = readStatus(kVersion);
+  strobe(kSpwd);  // valid from IDLE, where SRES leaves the chip
+  return radio::cc1101Plausible(partnum, version);
+}
+
 void Cc1101::sleep() {
   if (spi_ == nullptr) return;
   BusLock lock(bus_);

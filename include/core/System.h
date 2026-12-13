@@ -19,6 +19,8 @@
 #include "apps/UsbApp.h"
 #include "core/AppManager.h"
 #include "core/Clipboard.h"
+#include "core/HealthMonitor.h"
+#include "core/PowerManager.h"
 #include "core/Services.h"
 #include "hardware/Battery.h"
 #include "hardware/Board.h"
@@ -52,6 +54,8 @@ class System {
  private:
   QueueHandle_t events_{nullptr};
   Board board_;
+  HealthMonitor health_;
+  PowerManager power_;
   SpiBus spiBus_;
   Display display_;
   Input input_;
