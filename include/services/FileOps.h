@@ -147,8 +147,8 @@ class FileJob {
   const char* error_{""};
 
   // Copy in progress.
-  File in_;
-  File out_;
+  fs::File in_;
+  fs::File out_;
   bool copying_{false};
   uint8_t* buffer_{nullptr};
 };

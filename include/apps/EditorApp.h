@@ -28,7 +28,7 @@ class SdTextSource : public TextSource {
 
  private:
   SpiBus* bus_{nullptr};
-  File file_;
+  fs::File file_;
   bool open_{false};
   uint32_t size_{0};
 };
