@@ -154,6 +154,8 @@ void System::begin() {
   const I2cDiagnostics& i2c = diagnostics_.i2c();
   Serial.printf("I2C: %u dispositivos; PN532=%d BQ27220=%d BQ25896=%d\n", i2c.deviceCount,
                 i2c.pn532, i2c.bq27220, i2c.bq25896);
+  // Turns and presses made while booting are not meant for the interface.
+  if (events_ != nullptr) xQueueReset(events_);
   health_.finishBoot();
   health_.startWatchdog();
 }
@@ -180,7 +182,7 @@ bool System::createApps() {
 }
 
 void System::tick() {
-  input_.poll();
+  // Input events come from the input task (Input::begin).
   InputEvent event{};
   while (events_ != nullptr && xQueueReceive(events_, &event, 0) == pdTRUE) {
     if (gfx_.ready()) apps_.handle(event);
@@ -197,7 +199,7 @@ void System::tick() {
     apps_.tick();
   }
   health_.tick();
-  // With the screen off nothing is drawn: a slower loop saves power and
-  // still catches a button press (the encoder is interrupt driven).
+  // With the screen off nothing is drawn: a slower loop saves power; the
+  // input task keeps reading the encoder and buttons.
   vTaskDelay(power_.screenOff() ? pdMS_TO_TICKS(20) : 1);
 }
