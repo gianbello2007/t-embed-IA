@@ -32,6 +32,9 @@ class App {
   // True while the screen must not dim (so the first press acts instead of
   // only waking the screen): typing on the computer, sending a file.
   virtual bool keepAwake() const { return false; }
+  // True while the screen sets the backlight itself (Hardware Lab brightness
+  // test): no dimming, and input does not restore the configured level.
+  virtual bool ownsBacklight() const { return false; }
 
   void attach(Services* services) { services_ = services; }
   void invalidate() { dirty_ = true; }

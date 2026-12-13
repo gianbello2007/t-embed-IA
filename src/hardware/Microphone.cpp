@@ -63,6 +63,7 @@ bool Microphone::start() {
   samples_ = 0;
   level_ = 0;
   dc_ = 0;
+  meter_.reset();
   startedAt_ = millis();
   recording_ = true;
   return true;
@@ -92,6 +93,7 @@ void Microphone::poll() {
       pcm[samples_ + i] = static_cast<int16_t>(constrain(s, -32768, 32767));
       peak = max<int32_t>(peak, abs(s));
     }
+    meter_.add(pcm + samples_, count);
     samples_ += count;
   }
   const float instant = min(1.0f, peak / 8000.0f);

@@ -29,6 +29,12 @@ g++ "${FLAGS[@]}" tests/host/test_usb.cpp src/usb/KeyLayout.cpp src/usb/Transfer
 g++ "${FLAGS[@]}" tests/host/cdc_sim.cpp src/usb/TransferProtocol.cpp -o "$OUT/cdc_sim"
 python3 tests/host/test_transfer.py "$OUT/cdc_sim"
 
+# Hardware Lab logic: IR frames, PN532 frames, radio math, charger and gauge
+# decoding, test tones, level meter, MicroSD pattern.
+g++ "${FLAGS[@]}" tests/host/test_lab.cpp src/lab/IrCodec.cpp src/lab/Pn532Protocol.cpp src/lab/RadioMath.cpp \
+    src/lab/AudioTools.cpp src/lab/PowerStatus.cpp src/lab/SdPattern.cpp -o "$OUT/test_lab"
+"$OUT/test_lab"
+
 # Script runner: the file sandbox (always) and the real MicroPython and
 # QuickJS engines (when tools/runtimes/fetch.sh has put them in lib/; CI sets
 # REQUIRE_RUNTIMES=1 so they can never be skipped there).

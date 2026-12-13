@@ -10,6 +10,7 @@
 #include "apps/ChatApp.h"
 #include "apps/EditorApp.h"
 #include "apps/FilesApp.h"
+#include "apps/HardwareLabApp.h"
 #include "apps/HomeApp.h"
 #include "apps/ScriptsApp.h"
 #include "apps/SettingsApp.h"
@@ -21,11 +22,17 @@
 #include "core/Services.h"
 #include "hardware/Battery.h"
 #include "hardware/Board.h"
+#include "hardware/Cc1101.h"
 #include "hardware/Diagnostics.h"
 #include "hardware/Display.h"
 #include "hardware/Input.h"
+#include "hardware/IrTransceiver.h"
 #include "hardware/Microphone.h"
+#include "hardware/Nrf24.h"
+#include "hardware/Pn532.h"
 #include "hardware/Rgb.h"
+#include "hardware/SdBench.h"
+#include "hardware/Speaker.h"
 #include "hardware/SpiBus.h"
 #include "hardware/Storage.h"
 #include "script/ScriptRunner.h"
@@ -59,6 +66,12 @@ class System {
   AiService ai_;
   ConversationStore chats_;
   Microphone mic_;
+  Speaker speaker_;
+  IrTransceiver ir_;
+  Pn532 nfc_;
+  Cc1101 cc1101_;
+  Nrf24 nrf24_;
+  SdBench sdBench_;
   FileOps files_;
   Clipboard clipboard_;
   SerialConsole console_;
@@ -78,4 +91,5 @@ class System {
   SettingsApp settingsApp_;
   AiSettingsApp aiSettingsApp_;
   SystemApp systemApp_;
+  HardwareLabApp labApp_;
 };

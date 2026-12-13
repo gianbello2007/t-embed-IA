@@ -12,6 +12,12 @@ class FileOps;
 class FilesApp;
 class Microphone;
 class Battery;
+class Cc1101;
+class IrTransceiver;
+class Nrf24;
+class Pn532;
+class SdBench;
+class Speaker;
 class Diagnostics;
 class Display;
 class Gfx;
@@ -51,6 +57,13 @@ struct Services {
   Clipboard* clipboard{nullptr};
   UsbService* usb{nullptr};
   ScriptRunner* scripts{nullptr};
+  // Hardware Lab drivers (used only by the Lab screens).
+  Speaker* speaker{nullptr};
+  IrTransceiver* ir{nullptr};
+  Pn532* nfc{nullptr};
+  Cc1101* cc1101{nullptr};
+  Nrf24* nrf24{nullptr};
+  SdBench* sdBench{nullptr};
   // Apps that other apps open directly (editor from files, chat from editor…).
   ChatApp* chatApp{nullptr};
   FilesApp* filesApp{nullptr};
@@ -60,4 +73,5 @@ struct Services {
   UsbApp* usbApp{nullptr};
   ScriptsApp* scriptsApp{nullptr};
   App* systemApp{nullptr};
+  App* labApp{nullptr};
 };

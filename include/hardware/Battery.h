@@ -30,7 +30,25 @@ class Battery {
     uint32_t updatedAt{0};
   };
 
+  // Everything the Hardware Lab shows, read on demand (about 20 I2C reads).
+  struct Details {
+    bool gaugeOk{false};
+    bool chargerOk{false};
+    int16_t averageMilliamps{0};   // AverageCurrent
+    int16_t averageMilliwatts{0};  // AveragePower
+    uint16_t cycleCount{0};
+    uint16_t designMah{0};
+    uint16_t flags{0};             // BatteryStatus
+    float internalTemperatureC{0};
+    uint16_t chargeMillivolts{0};  // ChargingVoltage requested by the gauge
+    uint16_t chargeMilliamps{0};   // ChargingCurrent requested by the gauge
+    uint8_t reg0b{0};              // BQ25896 status
+    uint8_t reg0c{0};              // BQ25896 faults (reading clears latched faults)
+    uint8_t reg14{0};              // BQ25896 part number / revision
+  };
+
   void begin(bool gaugePresent, bool chargerPresent);
+  bool readDetails(Details& out);
   // Polls at most every kPollMs; cheap to call from the main loop.
   void tick();
   const Reading& reading() const;

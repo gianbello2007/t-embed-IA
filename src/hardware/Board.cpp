@@ -45,6 +45,10 @@ void Board::begin() {
   // owned here so no application can claim to switch one device independently.
   enableSharedPeripheralRail();
 
+  // IR LED off until the Hardware Lab sends a frame.
+  pinMode(pins::kIrTx, OUTPUT);
+  digitalWrite(pins::kIrTx, LOW);
+
   pinMode(pins::kPn532Reset, OUTPUT);
   digitalWrite(pins::kPn532Reset, HIGH);
   pinMode(pins::kPn532Irq, INPUT_PULLUP);

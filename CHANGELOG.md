@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.9.0 — 2026-12-13
+
+### Adicionado
+
+- **Hardware Lab** (Início, entre USB e Sistema; `lab` no terminal): banco de testes com 11 seções, descritas em [docs/HARDWARE_LAB.md](docs/HARDWARE_LAB.md).
+  - **Display**: 9 cores sólidas, gradientes R/G/B/cinza e arco-íris, xadrez de 1 pixel, linhas, grade com borda, orientação pelos quatro cantos, brilho 1–16 do AW9364 e animação com contador de quadros por segundo.
+  - **Encoder e botões**: mostrador que acompanha o encoder e contadores de cada evento (segurar voltar para sair).
+  - **LEDs**: um por vez para conferir a ordem, cores puras, arco-íris e apagados, com o desenho do que deve aparecer.
+  - **Microfone**: gravação de 5 s com pico, RMS, ruído de fundo, offset DC e cortes, veredito, ouvir no alto-falante e salvar WAV.
+  - **Alto-falante**: driver novo do MAX98357A (I2S1) com tons de 440 Hz e 1 kHz, varredura, escala, a última gravação e volume perceptivo.
+  - **NFC**: driver não bloqueante do PN532 (I²C), versão do chip e identificação de cartões ISO 14443-A (UID, ATQA, SAK, tipo provável), reinício pelo pino de reset.
+  - **CC1101**: identificação após reset e medição contínua do nível de RF em 315, 433,92, 868,35 e 915 MHz com a chave de antena da placa (só recepção).
+  - **nRF24**: sonda do módulo externo opcional, sob confirmação, com CE sempre desligado.
+  - **Infravermelho**: receptor com decodificação de NEC, NEC estendido, Samsung32 e Sony SIRC e linha do tempo dos pulsos; reenvio de um código decodificado do seu controle, uma vez, com duas confirmações.
+  - **Bateria**: todos os dados de leitura do BQ27220 (inclui corrente e potência médias, ciclos, capacidade de projeto, estado) e do BQ25896 (entrada USB, estado da carga, alimentação, VSYS, falhas, identificação).
+  - **MicroSD**: tipo e tamanho do cartão, espaço, conferência das 16 pastas do sistema, teste de gravação e leitura de 512 KB com verificação byte a byte e velocidade, criar pastas, remontar.
+- Testes no computador da lógica do Lab (`tests/host/test_lab.cpp`, no CI): IR com distorção de receptor e quadros corrompidos, quadros e checksums do PN532, contas do CC1101, veredito do nRF24, decodificação dos chips de energia, gerador de tons, medidor de nível e padrão do teste do MicroSD.
+- Terminal: comando `lab` (53 comandos).
+
+### Segurança
+
+- Nenhum caminho de transmissão de rádio no firmware: o driver do CC1101 não tem STX/SFSTXON/SFTX nem escreve na PATABLE ou no FIFO de transmissão; o do nRF24 nunca liga o CE nem tem comandos de payload; o do PN532 só identifica (sem troca de dados, autenticação, gravação ou emulação). `tools/check-project.mjs` falha no CI se isso mudar, e também se o envio de IR aparecer fora da tela de confirmação do Lab.
+- Os chips de energia continuam só em leitura.
+- O LED IR fica desligado desde a inicialização; periféricos do Lab desligam ao sair de cada tela (campo NFC, receptor CC1101 em SPWD, receptor IR, I2S).
+
+### Alterado
+
+- O Início passou a ter Chat, Terminal, Arquivos, Editor, Scripts, USB, Hardware Lab, Sistema e Configurações.
+- `App::ownsBacklight()`: a tela de brilho do Lab controla o backlight sem o escurecimento automático.
+- Tamanho medido no CI: RAM estática 32,2% (105.396 de 327.680 bytes; era 29,5%), flash 32,6% (2.390.129 de 7.340.032 bytes; era 31,9%).
+
+### Conhecidas / pendentes
+
+- Nada desta versão foi validado na placa física ainda; o protocolo da Fase 8 está em [docs/VALIDATION.md](docs/VALIDATION.md).
+- A medição do CC1101 é um indicador de nível, não um analisador calibrado; a frequência da portadora IR não pode ser medida (o receptor entrega o sinal demodulado).
+
 ## 0.8.0 — 2026-12-13
 
 ### Adicionado

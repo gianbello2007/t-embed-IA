@@ -37,6 +37,9 @@ void System::begin() {
   console_.begin(wifi_, battery_, aiConfig_);
   usb_.begin(spiBus_);
   scripts_.begin(files_, rgb_);
+  cc1101_.begin(display_.spi(), spiBus_);
+  nrf24_.begin(display_.spi(), spiBus_);
+  sdBench_.begin(storage_, spiBus_);
 
   services_.apps = &apps_;
   services_.gfx = &gfx_;
@@ -58,6 +61,12 @@ void System::begin() {
   services_.clipboard = &clipboard_;
   services_.usb = &usb_;
   services_.scripts = &scripts_;
+  services_.speaker = &speaker_;
+  services_.ir = &ir_;
+  services_.nfc = &nfc_;
+  services_.cc1101 = &cc1101_;
+  services_.nrf24 = &nrf24_;
+  services_.sdBench = &sdBench_;
   services_.chatApp = &chatApp_;
   services_.filesApp = &filesApp_;
   services_.editorApp = &editorApp_;
@@ -66,6 +75,7 @@ void System::begin() {
   services_.usbApp = &usbApp_;
   services_.scriptsApp = &scriptsApp_;
   services_.systemApp = &systemApp_;
+  services_.labApp = &labApp_;
 
   if (!gfx_.begin(display_.tft())) {
     TFT_eSPI& tft = display_.tft();
@@ -92,6 +102,7 @@ void System::begin() {
   home_.add(&editorApp_);
   home_.add(&scriptsApp_);
   home_.add(&usbApp_);
+  home_.add(&labApp_);
   home_.add(&systemApp_);
   home_.add(&settingsApp_);
   apps_.begin(services_, &home_);

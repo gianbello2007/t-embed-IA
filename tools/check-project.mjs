@@ -50,6 +50,21 @@ const required = [
   "tools/runtimes/fetch.sh",
   "tests/host/test_scripts.cpp",
   "docs/SCRIPTS.md",
+  "src/lab/IrCodec.cpp",
+  "src/lab/Pn532Protocol.cpp",
+  "src/lab/RadioMath.cpp",
+  "src/lab/AudioTools.cpp",
+  "src/lab/PowerStatus.cpp",
+  "src/lab/SdPattern.cpp",
+  "src/hardware/Speaker.cpp",
+  "src/hardware/IrTransceiver.cpp",
+  "src/hardware/Pn532.cpp",
+  "src/hardware/Cc1101.cpp",
+  "src/hardware/Nrf24.cpp",
+  "src/hardware/SdBench.cpp",
+  "src/apps/lab/LabApp.cpp",
+  "tests/host/test_lab.cpp",
+  "docs/HARDWARE_LAB.md",
 ];
 
 const absent = required.filter((file) => !existsSync(file));
@@ -118,6 +133,47 @@ for (const file of ["src/script/PythonEngine.c", "src/script/JsEngine.c"]) {
   const text = readFileSync(file, "utf8");
   if (/#include\s*[<"](WiFi|esp_wifi|lwip|driver\/gpio|SD|FS)/.test(text)) {
     throw new Error(`${file} must reach the board only through script_host_t`);
+  }
+}
+
+// Hardware Lab: no radio transmission path may appear.
+//  - CC1101: no STX (0x35) or SFSTXON (0x31) strobe, no SFTX (0x3B); config
+//    registers only (no PATABLE 0x3E, no TX FIFO 0x3F/0x7F).
+//  - nRF24: CE never driven high, no TX payload commands (0xA0, 0xA8, 0xB0).
+//  - PN532: identification only (no InDataExchange 0x40, InCommunicateThru
+//    0x42, TgInitAsTarget 0x8C).
+//  - IR: frames are sent from the Lab's confirmation step only.
+{
+  const ccHeader = readFileSync("include/hardware/Cc1101.h", "utf8");
+  const strobes = ccHeader.match(/enum Strobe[^}]*}/);
+  if (!strobes) throw new Error("Cc1101.h must declare the allowed strobes in `enum Strobe`");
+  for (const forbidden of ["0x31", "0x35", "0x3B"]) {
+    if (strobes[0].includes(forbidden)) throw new Error(`Cc1101 must not have the ${forbidden} strobe (transmit path)`);
+  }
+  const cc = readFileSync("src/hardware/Cc1101.cpp", "utf8");
+  if (!cc.includes("if (address >= 0x30) return;")) {
+    throw new Error("Cc1101::writeRegister must refuse addresses >= 0x30 (PATABLE, FIFO)");
+  }
+  if (/0x3E|0x3F|0x7F|0x7E/i.test(cc)) throw new Error("Cc1101.cpp must not touch PATABLE or the TX FIFO");
+  const nrf = readFileSync("src/hardware/Nrf24.cpp", "utf8");
+  if (/kNrf24Ce,\s*HIGH/.test(nrf)) throw new Error("Nrf24.cpp must never drive CE high");
+  if (/0xA0|0xA8|0xB0/i.test(nrf)) throw new Error("Nrf24.cpp must not contain TX payload commands");
+  for (const file of ["src/hardware/Pn532.cpp", "include/lab/Pn532Protocol.h", "src/lab/Pn532Protocol.cpp"]) {
+    if (/0x40\b|0x42\b|0x8C\b/i.test(readFileSync(file, "utf8"))) {
+      throw new Error(`${file} must only identify cards (no data exchange or target mode)`);
+    }
+  }
+  const sendCalls = [];
+  const findSends = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) findSends(path);
+      else if (/\.(cpp|c|h)$/.test(name) && /ir->send\(|ir_\.send\(/.test(readFileSync(path, "utf8"))) sendCalls.push(path);
+    }
+  };
+  findSends("src");
+  if (sendCalls.length !== 1 || !sendCalls[0].endsWith("LabIr.cpp")) {
+    throw new Error(`Only the Lab's IR screen may send infrared frames (found in: ${sendCalls.join(", ")})`);
   }
 }
 

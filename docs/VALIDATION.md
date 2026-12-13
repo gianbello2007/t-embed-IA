@@ -12,6 +12,7 @@
 | Checagem estrutural | `node tools/check-project.mjs`, executada no CI a cada push e pull request |
 | Testes de lógica no computador | `bash tests/host/run.sh` (buffer do editor, desfazer, busca, substituição, salvamento, diff com 400 casos aleatórios, destaque de sintaxe, conversor de TeX, blocos de código, argumentos e caminhos do terminal, tabelas de teclado USB e protocolo de envio), com AddressSanitizer e UBSan; executados no CI |
 | Scripts (lógica e motores) | `tests/host/test_script_sandbox.cpp` (regras de caminho) e `tests/host/test_scripts.cpp`: MicroPython e QuickJS reais no computador, com saída, linha do erro, entrada, parada e tempo máximo não capturáveis, falta de memória, recursão, permissões de arquivos e LEDs, saída da pasta, imports, timers e Promises; executados no CI. Não substituem o teste na placa (Xtensa, pilha de 32 KB, PSRAM) |
+| Hardware Lab (lógica) | `tests/host/test_lab.cpp`: codificação e decodificação de IR (NEC, NEC estendido, Samsung32, Sony 12/15/20 bits) com distorção típica de receptor e quadros corrompidos, quadros do PN532 (checksums, ACK, versão, cartões com UID de 4 e 7 bytes, tipo provável), palavra de frequência e RSSI do CC1101, veredito da sonda nRF24, decodificação do BQ25896/BQ27220, gerador de tons (frequência, volume, fades, varredura, escala), medidor de nível e padrão do teste do MicroSD; executados no CI. Não substituem o teste na placa |
 | Envio USB ponta a ponta (lógica) | `tests/host/test_transfer.py`: o código de envio do firmware contra o receptor Python real por um pipe, com quadros perdidos e corrompidos, nomes perigosos e cancelamento; executado no CI. Não substitui o teste com o cabo |
 | Teste físico | Pendente: não há placa conectada a esta sessão |
 
@@ -193,6 +194,35 @@ Pré-requisitos: MicroSD inserido e Início → Scripts → Instalar exemplos.
 | Sair rodando | executar laço infinito e sair da tela com o botão | o script para; outro script roda logo depois |
 | Memória livre | Sistema antes e depois de 10 execuções | PSRAM e RAM interna voltam ao mesmo nível |
 
+## Protocolo de teste físico da Fase 8
+
+Abra Início → Hardware Lab (ou `lab` no terminal).
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Display: cores | Display → Cores sólidas, girar pelas 9 | cores corretas e uniformes; preto sem brilho nas bordas |
+| Display: pixels | Pixels e bordas, as 4 variações | xadrez sem moiré forte; a borda vermelha aparece inteira nos quatro lados |
+| Display: orientação | Orientação | texto na horizontal; cantos coral (sup. esq.), verde (sup. dir.), azul (inf. esq.), amarelo (inf. dir.) |
+| Display: brilho | Brilho, girar de 1 a 16 e apertar | brilho muda em 16 passos; ao sair volta ao valor das Configurações |
+| Display: FPS | Movimento e FPS por 10 s | animação contínua; anotar os quadros por segundo |
+| Encoder | Encoder e botões: 20 passos em cada sentido, 5 cliques, 2 pressões longas, 3 voltar | contadores batem com o que foi feito; segurar voltar sai |
+| LEDs | LEDs RGB → Um por vez | o LED aceso acompanha o número na tela (ordem 1 a 8); cores puras corretas; ao sair, os LEDs voltam ao estado normal |
+| Microfone | Microfone: falar a 20 cm por 3 s e ficar em silêncio | pico entre -30 e -3 dBFS, ruído de fundo pelo menos 20 dB abaixo do RMS, sem cortes; "Ouvir" reproduz a voz |
+| Microfone: WAV | Salvar WAV no MicroSD e abrir no PC | arquivo toca, 16 kHz mono |
+| Alto-falante | Volume 30%: tons de 440 Hz e 1 kHz, varredura, escala | som limpo, sem estalos no início e no fim; volume muda com o ajuste |
+| NFC | NFC: aproximar um cartão de transporte/crachá e uma etiqueta NTAG | versão do PN532 aparece; UID e tipo plausíveis; mesmo UID a cada leitura |
+| NFC: reset | NFC → apertar | o PN532 reinicia e volta a ler |
+| CC1101: identificação | CC1101 | "respondeu · versão 0x14" (ou 0x04/0x17) e estado "ocioso" |
+| CC1101: nível de RF | Faixa 433,92 MHz → Medir; apertar um controle de portão/alarme seu perto da placa | o nível sobe enquanto o botão está apertado; o pico registra |
+| CC1101: sem TX | Com um SDR ou outro receptor, observar 433 MHz durante todo o teste | nenhuma transmissão vinda da placa |
+| nRF24 | nRF24 → apertar → Sondar agora (com e sem o módulo, se houver) | sem módulo: "Nenhum módulo"; com módulo: valores padrão (CONFIG 0x08, SETUP_AW 0x03) e "respondeu e foi inicializado" |
+| IR: receber | Infravermelho: apertar botões de 2 ou 3 controles (TV, ar-condicionado) | NEC/Samsung/Sony decodificados com endereço e comando estáveis; outros mostram os pulsos |
+| IR: reenviar | Com o código de um aparelho seu: apertar → Reenviar → Enviar uma vez | o aparelho responde ao comando |
+| Bateria | Bateria com e sem USB | valores plausíveis; corrente e "Entrada" mudam ao ligar o USB; sem falhas do carregador |
+| MicroSD | MicroSD → Testar gravação e leitura | "dados conferem"; anotar KB/s de gravação e leitura; o arquivo de teste some de `TEMP` |
+| MicroSD: pastas | Apagar uma pasta vazia do sistema no PC, voltar e "Criar pastas que faltam" | 16 de 16 |
+| Sair de cada seção | Sair de cada tela com o botão voltar | microfone, alto-falante, campo NFC, receptor CC1101 e IR desligados (PSRAM volta ao nível de antes em Sistema) |
+
 ## Bloqueadores antes da próxima fase
 
 - Confirmar revisão física e a presença ou ausência de nRF24L01.
@@ -203,3 +233,4 @@ Pré-requisitos: MicroSD inserido e Início → Scripts → Instalar exemplos.
 - Executar o protocolo da Fase 5.
 - Executar o protocolo da Fase 6 em Windows e Linux, e registrar se o console volta sem desligar a placa.
 - Executar o protocolo da Fase 7 e anotar o tempo do `primos.py` e a profundidade de recursão alcançada com a pilha de 32 KB.
+- Executar o protocolo da Fase 8 e anotar os quadros por segundo do display, as velocidades do MicroSD, a versão do CC1101 e se o nRF24 existe na unidade.

@@ -12,7 +12,8 @@
 ```text
 src/
   core/       System (boot e laço principal), AppManager (pilha de apps, transições, barra de status, toasts)
-  hardware/   placa, SPI, display, entrada (encoder por interrupção), LEDs, MicroSD, bateria, sondagem I2C, microfone PDM
+  hardware/   placa, SPI, display, entrada (encoder por interrupção), LEDs, MicroSD, bateria, sondagem I2C, microfone PDM, alto-falante I2S, IR, PN532, CC1101 (só recepção), nRF24 (sonda), teste do MicroSD
+  lab/        lógica do Hardware Lab sem hardware: IrCodec, Pn532Protocol, RadioMath, PowerStatus, AudioTools (tons e medidor de nível), SdPattern
   services/   Wi-Fi, console USB, configurações (NVS), relógio (NTP), FileOps (operações no MicroSD, diário, jobs em fatias)
   net/        HttpsClient (TLS com pacote de CAs embutido, corpo em streaming, SSE/chunked)
   ai/         AiConfig (preferências e chaves na NVS), AiService (tarefa de rede), ClaudeProvider, GeminiProvider, histórico JSONL, CodeBlocks (blocos de código das respostas)
@@ -21,7 +22,7 @@ src/
   script/     ScriptApi (interface C dos motores), PythonEngine (MicroPython), JsEngine (QuickJS-ng), ScriptSandbox (caminhos permitidos), ScriptRunner (tarefa do script e host)
   editor/     TextBuffer (documento por linhas sobre o MicroSD), Syntax (destaque), LineDiff (diferenças linha a linha)
   ui/         tema, Gfx (fontes suaves, ícones, componentes, animações), ListView, teclado virtual, RichText (Markdown e TeX), FilePicker, Sheet (folha de ações e cartão de progresso)
-  apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, Scripts (+ ScriptRunApp), USB (+ HidTypeApp, CdcSendApp), Sistema, Configurações
+  apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, Scripts (+ ScriptRunApp), USB (+ HidTypeApp, CdcSendApp), Hardware Lab (apps/lab: 11 telas de teste), Sistema, Configurações
   main.cpp    ponto de entrada Arduino mínimo
 include/      contratos públicos dos módulos
 data/cert/    pacote de autoridades raiz embutido no firmware
@@ -113,6 +114,14 @@ System::tick (sem bloqueio):
 - `ScriptSandbox` resolve cada caminho: só a pasta do script e as subpastas (pastas do sistema e a raiz caem na pasta da linguagem), nomes válidos para FAT, leitura e gravação conforme a permissão. Os arquivos passam por `FileOps` (trava do `SpiBus`). Os LEDs ficam com o script só com permissão; o `Rgb` mostra as cores no laço da UI e restaura o estado no fim.
 - `ScriptRunApp` é a tela de confirmação, o console e o resultado; `ScriptsApp` reúne exemplos, novos scripts e permissões padrão (NVS `tembed-script`). Arquivos, Editor, Terminal e o visualizador de código abrem a mesma tela.
 
+### Hardware Lab
+
+- Menu com 11 seções (`apps/lab/`), cada uma uma tela empilhada. O que liga um periférico liga em `onEnter()` e desliga em `onExit()`: microfone, alto-falante (driver I2S instalado só enquanto toca), campo do PN532, receptor do CC1101 (SPWD ao sair), receptor IR (interrupção removida).
+- Tudo roda na tarefa da UI sem bloquear: o PN532 é uma máquina de estados que envia o comando e lê ACK e resposta em quadros seguintes; o alto-falante é alimentado com escritas I2S não bloqueantes; o teste do MicroSD faz um bloco de 8 KB por quadro com a trava do `SpiBus` só durante o bloco; o CC1101 e o nRF24 seguram a trava por poucos milissegundos (tempo de 200 ms para conseguir a trava).
+- IR sem RMT (o FastLED usa o RMT): recepção por interrupção de borda com `micros()`, transmissão por portadora LEDC; cada envio bloqueia só o tempo do quadro (cerca de 70 ms; 3 × 45 ms no Sony).
+- Sem caminho de transmissão de rádio no código, conferido por `tools/check-project.mjs`. Regras e seções em [HARDWARE_LAB.md](HARDWARE_LAB.md).
+- `App::ownsBacklight()` deixa a tela de brilho controlar o backlight sem o escurecimento automático nem o "acordar" do AppManager.
+
 ### Texto rico
 
 `RichText` diagrama a resposta em linhas: títulos, listas, citações, regras, blocos de código com fundo, tabelas em fonte mono, **negrito**, `código` e matemática (`$…$`, `\(…\)`, `$$…$$`), que é convertida de TeX para Unicode (frações, índices, raízes, letras gregas, ℝ, ∑, ∫…). Caracteres que as fontes não têm são trocados por equivalentes ou descartados, nunca viram quadrados.
@@ -129,7 +138,7 @@ App empilhável que devolve o texto por callback. Categorias `abc`, `àé`, `123
 | eventos de entrada | 1 | `Queue<InputEvent>` | debounce e repetição contextual |
 | rede/IA (`AiService`, implementada) | 0 | estado atômico + texto sob mutex | HTTPS, timeouts e cancelamento |
 | armazenamento (`FileJob`, implementado) | 1 (fatias de 25 ms) | `SpiBus` | leitura por streaming, escrita atômica, cancelável |
-| captura/reprodução de áudio | 0 | buffer PSRAM + fila | sem competir com renderização |
+| captura/reprodução de áudio (implementada na UI) | 1 | DMA do I2S lido/escrito sem bloquear a cada quadro | microfone no I2S0, alto-falante no I2S1, drivers instalados só durante o uso |
 | digitação USB (`usb-type`, implementada) | 1 | notificação + variáveis atômicas | só depois de "Digitar agora"; cancela ao sair da tela |
 | envio USB (`usb-xfer`, implementada) | 1 | pedido/estado sob `portMUX` + `SpiBus` | responde ao receptor; nunca grava sem ele |
 | script (`script`, implementada) | 0 | saída sob mutex, `input()` por semáforo, parada por variável | só depois de "Executar agora"; para ao sair da tela |
@@ -148,4 +157,4 @@ A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um s
 
 ## Próximo marco
 
-Fase 8: Laboratório de hardware (diagnósticos de display, bateria, MicroSD, LEDs, entrada, I2C e rádios só em leitura, sem transmissões inseguras).
+Fase 9: Refinamento (memória, consumo, tratamento de falhas, estabilidade, desempenho gráfico, documentação e plano de teste na placa).
