@@ -6,10 +6,18 @@
 // features a script may use come from the `tembed` module and from `open()`,
 // both provided by src/script/PythonEngine.c through the permission layer.
 //
-// After changing this file run tools/micropython/regen.sh: the generated
+// After changing this file run tools/runtimes/fetch.sh: the generated
 // headers in genhdr/ depend on these options.
 
 #include <port/mpconfigport_common.h>
+#include <limits.h>
+#include <sys/types.h>  // ssize_t and off_t for py/stream.h, as the esp32 port
+
+// newlib (ESP-IDF) has no SSIZE_MAX; ssize_t is 32 bits there (as the
+// official esp32 port sets it).
+#ifndef SSIZE_MAX
+#define MP_SSIZE_MAX (0x7fffffff)
+#endif
 
 #define MICROPY_CONFIG_ROM_LEVEL (MICROPY_CONFIG_ROM_LEVEL_EXTRA_FEATURES)
 
@@ -59,7 +67,7 @@
 #define MICROPY_PY_BUILTINS_HELP (0)
 #define MICROPY_PY_BUILTINS_STR_UNICODE (1)
 
-// Modules compiled in (core and the extmod files copied by regen.sh).
+// Modules compiled in (core and the extmod files copied by fetch.sh).
 #define MICROPY_PY_SYS (1)
 #define MICROPY_PY_SYS_EXIT (1)
 #define MICROPY_PY_SYS_PATH (1)
