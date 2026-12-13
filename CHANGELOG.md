@@ -29,6 +29,7 @@
 
 - O Início passou a ter Chat, Terminal, Arquivos, Editor, Scripts, USB, Hardware Lab, Sistema e Configurações.
 - `App::ownsBacklight()`: a tela de brilho do Lab controla o backlight sem o escurecimento automático.
+- Tamanho medido no CI: RAM estática 32,2% (105.396 de 327.680 bytes; era 29,5%), flash 32,6% (2.390.129 de 7.340.032 bytes; era 31,9%).
 
 ### Conhecidas / pendentes
 
