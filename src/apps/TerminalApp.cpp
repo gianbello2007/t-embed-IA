@@ -30,10 +30,14 @@ constexpr const char* kTerminalSystem =
     "curta; prefira listas curtas a parágrafos longos. Quando escrever código, coloque cada arquivo "
     "em um bloco cercado por crases com a linguagem e um nome de arquivo na linha de abertura, por "
     "exemplo ```python ola.py, e escreva o arquivo completo. O usuário pode ver, salvar no MicroSD, "
-    "abrir no editor e copiar esses blocos. Você não executa código, não acessa a internet, o "
-    "MicroSD nem o computador do usuário: só conhece o que ele enviar. Nunca diga que executou, "
-    "testou ou salvou algo. Para mexer em arquivos, sugira comandos do terminal do T-Embed: ls, cd, "
-    "cat, mkdir, touch, mv, cp, rm, open.";
+    "abrir no editor, copiar e executar esses blocos. Python roda no aparelho em MicroPython 1.29 "
+    "(sem pip, rede ou threads; módulos os, json, re, math, random, time, struct, collections e "
+    "tembed para os LEDs) e JavaScript em QuickJS (sem Node.js, npm, require ou rede; há console, "
+    "prompt, sleep, setTimeout, Promise e fs); scripts só leem e gravam a própria pasta. C++ não "
+    "roda no aparelho. Quem executa é o usuário, com run <n>, depois de revisar; você não executa "
+    "código, não acessa a internet, o MicroSD nem o computador do usuário: só conhece o que ele "
+    "enviar. Nunca diga que executou, testou ou salvou algo. Para mexer em arquivos, sugira "
+    "comandos do terminal do T-Embed: ls, cd, cat, mkdir, touch, mv, cp, rm, open, run.";
 
 uint32_t nowSeconds() {
   const time_t now = time(nullptr);
@@ -270,7 +274,8 @@ const TerminalApp::Command* TerminalApp::find(const char* name) const {
     const char* alias;
     const char* name;
   } kAliases[] = {{"?", "help"}, {"dir", "ls"}, {"ll", "ls"}, {"ask", "ai"}, {"type", "cat"},
-                  {"del", "rm"}, {"ren", "mv"}, {"cls", "clear"}, {"md", "mkdir"}};
+                  {"del", "rm"}, {"ren", "mv"}, {"cls", "clear"}, {"md", "mkdir"},
+                  {"py", "python"}, {"python3", "python"}, {"node", "js"}};
   for (const auto& alias : kAliases) {
     if (strcmp(alias.alias, name) == 0) {
       name = alias.name;
@@ -701,7 +706,7 @@ void TerminalApp::finishAi() {
     }
     if (blocks_.size() > first) {
       const unsigned n = static_cast<unsigned>(first + 1);
-      printFormat(Kind::kMuted, "view %u · save %u · edit %u · copy %u · change %u <pedido>", n, n, n, n, n);
+      printFormat(Kind::kMuted, "view %u · save %u · edit %u · run %u · copy %u · change %u <pedido>", n, n, n, n, n, n);
     }
     if (!reply.notice.empty()) printFormat(Kind::kMuted, "%s", reply.notice.c_str());
     printFormat(Kind::kMuted, "%s · %u+%u tokens", AiConfig::modelLabel(message.model.c_str()),

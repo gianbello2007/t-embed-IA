@@ -1,0 +1,14 @@
+{
+  "name": "micropython-embed",
+  "version": "1.29.0",
+  "description": "MicroPython core (embed port) for the script runner. Sources and generated tables come from tools/runtimes/fetch.sh; only mpconfigport.h and this file are kept in the repository.",
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "includeDir": ".",
+    "srcDir": ".",
+    "srcFilter": ["-<*>", "+<py/*.c>", "+<extmod/*.c>", "+<shared/runtime/gchelper_generic.c>"],
+    "flags": ["-std=gnu99", "-Wno-unused-parameter", "-Wno-missing-field-initializers", "-Wno-unused-variable"]
+  }
+}

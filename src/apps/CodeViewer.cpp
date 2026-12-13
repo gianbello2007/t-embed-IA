@@ -81,6 +81,10 @@ int16_t CodeViewer::visibleRows(Gfx& gfx) const {
 
 void CodeViewer::openActions() {
   sheet_.open(title());
+  ScriptRunner::Lang lang;
+  if (services_->scriptsApp != nullptr && CodeActions::runnable(block_, lang)) {
+    sheet_.add(kRun, Icon::kPlay, "Executar", "revisar antes", theme::kAccent);
+  }
   const PString folder = cmdline::pretty(codeblocks::folderFor(block_.lang.c_str()));
   sheet_.add(kEdit, Icon::kEditor, "Abrir no editor", folder.c_str());
   sheet_.add(kSave, Icon::kSd, "Salvar no MicroSD", "escolher nome e pasta");
@@ -106,6 +110,10 @@ bool CodeViewer::handle(const InputEvent& event) {
         sheet_.close();
         actions_->copy(block_);
         break;
+      case kRun:
+        sheet_.close();
+        actions_->run(block_, number_);
+        return true;
       case kType: {
         sheet_.close();
         const PString name = block_.filename.empty() ? codeblocks::suggestedName(block_, number_) : block_.filename;

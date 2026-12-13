@@ -5,6 +5,7 @@
 #include "ai/AiProvider.h"
 #include "apps/ChatApp.h"
 #include "apps/EditorApp.h"
+#include "apps/ScriptsApp.h"
 #include "apps/UsbApp.h"
 #include "core/AppManager.h"
 #include "hardware/SpiBus.h"
@@ -173,6 +174,10 @@ void FilesApp::openEntrySheet() {
     if (entry->directory) {
       sheet_.add(kOpenFolder, Icon::kFolder, "Abrir");
     } else {
+      ScriptRunner::Lang lang;
+      if (services_->scriptsApp != nullptr && ScriptRunner::langForPath(entry->name.c_str(), lang)) {
+        sheet_.add(kRunScript, Icon::kPlay, "Executar", ScriptRunner::engineName(lang), theme::kAccent);
+      }
       if (!hasExtension(entry->name.c_str(), kBinary)) sheet_.add(kOpenEditor, Icon::kEditor, "Abrir no editor");
       if (mimeForPath(entry->name.c_str()) != nullptr) sheet_.add(kAttach, Icon::kChat, "Enviar ao chat");
       if (services_->usbApp != nullptr) {
@@ -310,6 +315,9 @@ void FilesApp::runAction(int action) {
       break;
     case kSendUsb:
       if (entry != nullptr && !entry->directory) services_->usbApp->sendFile(path.c_str());
+      break;
+    case kRunScript:
+      if (entry != nullptr && !entry->directory) services_->scriptsApp->runFile(path.c_str());
       break;
     case kRename:
       if (entry != nullptr) askName("Novo nome", entry->name.c_str(), kRename);

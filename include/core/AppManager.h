@@ -12,9 +12,11 @@ class AppManager {
   void begin(Services& services, App* root);
   void push(App* app);   // slides in from the right
   void pop();            // slides back
+  void replace(App* app);  // closes the top screen and opens `app` in its place
   void home();           // back to the launcher
   App* top() const;
   uint8_t depth() const;
+  bool contains(const App* app) const;
 
   void handle(const InputEvent& event);
   void tick();
