@@ -75,7 +75,7 @@ jobs:
       - name: Fetch script interpreters (MicroPython v1.29.0, QuickJS-ng v0.18.0, pinned commits)
         run: bash tools/runtimes/fetch.sh
 
-      - name: Host unit tests (editor, terminal, USB, Hardware Lab, health and power, script sandbox, MicroPython and QuickJS)
+      - name: Host unit tests (editor, encoder, terminal, USB, Hardware Lab, health and power, script sandbox, MicroPython and QuickJS)
         run: REQUIRE_RUNTIMES=1 bash tests/host/run.sh
 
       - name: Build firmware and display test image
@@ -123,7 +123,7 @@ jobs:
       - name: Determine release version
         id: version
         shell: bash
-        run: echo "value=1.0.0-rc.2+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "value=1.0.0-rc.3+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Create Web Flasher release package
         shell: bash

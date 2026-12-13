@@ -16,11 +16,16 @@ for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagRepor
            src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
   g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
 done
+echo '#include "hardware/EncoderLogic.h"' | g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Iinclude -x c++ -
 echo "C++11 check OK"
 
 g++ "${FLAGS[@]}" tests/host/test_editor.cpp src/editor/TextBuffer.cpp src/editor/Syntax.cpp \
     src/editor/LineDiff.cpp -o "$OUT/test_editor"
 "$OUT/test_editor"
+
+# Encoder: detents, chatter and bounce of a worn knob, sensitivities.
+g++ "${FLAGS[@]}" tests/host/test_input.cpp -o "$OUT/test_input"
+"$OUT/test_input"
 
 g++ "${FLAGS[@]}" tests/host/test_richtext.cpp src/ui/RichText.cpp tests/host/stubs/utf8.cpp \
     -o "$OUT/test_richtext"

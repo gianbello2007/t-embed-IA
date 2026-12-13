@@ -26,7 +26,7 @@ Uma compilação sem erros não é considerada prova de funcionamento no disposi
 | Boot | Energize pela bateria e USB | UI abre sem reinicializações repetidas |
 | Display | Observe splash e quatro painéis | imagem horizontal sem artefatos |
 | Backlight | Ligue/desligue e observe 12/16 de brilho | brilho discreto e sem PWM visível |
-| Encoder | Gire lentamente e rápido | seleção previsível, sem saltos excessivos |
+| Encoder | Gire lentamente e rápido; depois dê 20 cliques isolados, devagar, num sentido só | seleção previsível; cada clique move exatamente um item, sem voltar nem pular (também com o encoder gasto) |
 | Botões | clique e pressione por >700 ms | retorno ao launcher conforme rodapé |
 | LEDs | Observe após boot com/sem MicroSD | verde se SD montou, âmbar se não montou |
 | MicroSD | Insira cartão e reinicie | diretórios criados e capacidade exibida |
@@ -228,7 +228,7 @@ Abra Início → Hardware Lab (ou `lab` no terminal).
 
 | Teste | Procedimento | Critério de aprovação |
 | --- | --- | --- |
-| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.0.0-rc.2" |
+| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.0.0-rc.3" |
 | Reinício pelo sistema | Sistema → Reiniciar (apertar duas vezes) | volta ao Início; Último reinício "reinício pelo sistema" |
 | Relatório | Sistema → Salvar relatório de diagnóstico; `diag` no terminal; `diag` no console serial | arquivo em `LOGS/diagnostico-….txt` com as seções Inicialização, Memória, Tela, MicroSD, Energia, Rede e IA, Barramentos; sem senha, chave, nome de rede ou MAC |
 | Pilhas | No relatório, após usar Chat, um script e o USB | nenhuma tarefa com menos de 1024 B de pilha livre (anotar os valores) |

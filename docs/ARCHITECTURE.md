@@ -41,7 +41,7 @@ boot
   -> cada etapa abaixo é marcada antes de rodar (System::step: RTC, serial e "Iniciando: <etapa>" na tela)
   -> apps na PSRAM
   -> Settings: carrega brilho, cores, encoder, fuso, LEDs, tempos de tela e economia de energia da NVS (tembed-cfg); opções do painel (inversão, ordem RGB/BGR)
-  -> Input: encoder decodificado em interrupção (tabela de quadratura), botões com clique e toque longo
+  -> Input: encoder decodificado em interrupção (tabela de quadratura, passo só no detente, 6 ms de assentamento; hardware/EncoderLogic.h), botões com clique e toque longo, clique do encoder ignorado até 150 ms depois de um giro
   -> RGB
   -> MicroSD no mesmo SPIClass do display + diretórios /T-EMBED-AI
   -> FileOps::recover: conclui uma troca de arquivo interrompida (diário), recupera conversas .tmp, limpa TEMP (pulado no modo de segurança)
@@ -184,4 +184,4 @@ A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um s
 
 ## Próximo marco
 
-As fases 0 a 9 estão completas no código (1.0.0-rc.2). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.
+As fases 0 a 9 estão completas no código (1.0.0-rc.3). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.

@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.0-rc.3 — 2026-12-13
+
+Encoder: um clique, um passo, mesmo com o encoder do T-Embed gasto.
+
+### Corrigido
+
+- **Encoder que "multiplica" o giro.** Com o uso, os contatos do encoder do T-Embed passam a trepidar; um clique para o lado virava dois ou três passos, às vezes um para trás. O contador antigo somava transições e soltava um passo a cada duas, em qualquer ponto do giro, então a trepidação no meio do clique ou na chegada virava passos extras (a sequência de um clique com repique na chegada dava "direita, esquerda, direita"). A decodificação nova (`include/hardware/EncoderLogic.h`), escrita para este projeto:
+  - só conta passo no **detente** (a posição de descanso: os dois contatos abertos ou os dois fechados) e realinha a contagem a cada detente, então uma transição perdida não desloca os passos seguintes e a trepidação em volta de um detente não muda nada;
+  - só entrega um passo isolado depois de **6 ms** sem mudança, então um repique que encosta no detente seguinte e volta não gera nada; num giro rápido os passos saem na hora (todos menos o último), sem atraso;
+  - ignora um salto impossível (os dois contatos mudando juntos), em vez de adivinhar a direção.
+- **Clique sem querer ao girar.** Um aperto do encoder até 150 ms depois de um passo de giro é ignorado (o encoder gasto fecha o contato do botão quando é empurrado de lado ao girar). O botão lateral não tem essa espera.
+
+A ideia de contar só nos detentes é a mesma que o Bruce usa (pela biblioteca RotaryEncoder, modo TWO03); o código aqui é próprio. A sensibilidade em Configurações → Entrada continua: alta (1 transição por passo), normal (2, o padrão do T-Embed) e baixa (4).
+
+### Adicionado
+
+- `tests/host/test_input.cpp`: cliques limpos, trepidação parada, repique na chegada e no meio do clique, borda perdida, giro rápido (10 cliques em 20 ms), as três sensibilidades e a volta do contador de milissegundos.
+
+### Alterado
+
+- Versão 1.0.0-rc.3.
+
 ## 1.0.0-rc.2 — 2026-12-13
 
 Correção da tela apagada depois de gravar pelo Web Flasher. A causa exata ainda não foi confirmada na placa; esta versão corrige o que diferia do Bruce e do firmware de fábrica da LilyGo e passa a mostrar na tela onde o boot para.
