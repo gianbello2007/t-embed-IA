@@ -8,6 +8,16 @@ mkdir -p "$OUT"
 FLAGS=(-std=gnu++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra
        -Itests/host/stubs -Iinclude)
 
+# The firmware is built as C++11 (Arduino-ESP32 2.x): the logic shared with
+# the board must also compile under that standard, not only under the
+# tests' C++17.
+for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagReport.cpp src/lab/*.cpp \
+           src/editor/*.cpp src/terminal/CommandLine.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp \
+           src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
+  g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
+done
+echo "C++11 check OK"
+
 g++ "${FLAGS[@]}" tests/host/test_editor.cpp src/editor/TextBuffer.cpp src/editor/Syntax.cpp \
     src/editor/LineDiff.cpp -o "$OUT/test_editor"
 "$OUT/test_editor"

@@ -190,7 +190,9 @@ void HealthMonitor::collect(diag::Snapshot& s, char* stamp, size_t stampCapacity
     s.largestPsram = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
   }
   // In ESP-IDF stack depths are bytes.
-  s.tasks[0] = {"loop", true, static_cast<uint32_t>(uxTaskGetStackHighWaterMark(nullptr))};
+  s.tasks[0].name = "loop";
+  s.tasks[0].present = true;
+  s.tasks[0].freeBytes = static_cast<uint32_t>(uxTaskGetStackHighWaterMark(nullptr));
   s.taskCount = 1;
   for (const char* name : kTaskNames) {
     if (s.taskCount >= diag::Snapshot::kMaxTasks) break;
