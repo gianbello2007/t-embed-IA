@@ -10,7 +10,7 @@ A imagem atual (v1.0.0-rc.3, com as fases 0 a 9 completas no código e **ainda n
 | --- | --- |
 | Plataforma específica T-Embed | Baseada no mapa de pinos oficial, pendente de confirmação da revisão física |
 | Display ST7789 em 320 x 170 | Implementado na fundação |
-| Encoder e botão de usuário | Implementado por eventos, com clique e pressionamento longo; passos contados só nos detentes, com filtro de repique, para o encoder gasto não multiplicar o giro |
+| Encoder e botão de usuário | Implementado por eventos, com clique e pressionamento longo; um passo só com um detente inteiro contado de onde o botão parou, com filtro de repique, para o encoder gasto não multiplicar o giro, e o clique do encoder protegido dos contatos que mexem ao apertar |
 | LEDs WS2812 | Serviço centralizado de estado implementado |
 | MicroSD e diretórios | Implementado; informa ausência ou erro de montagem |
 | Descoberta PN532 / BQ27220 / BQ25896 | Implementada por I2C; não altera o carregador |

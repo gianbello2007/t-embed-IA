@@ -26,7 +26,7 @@ Uma compilação sem erros não é considerada prova de funcionamento no disposi
 | Boot | Energize pela bateria e USB | UI abre sem reinicializações repetidas |
 | Display | Observe splash e quatro painéis | imagem horizontal sem artefatos |
 | Backlight | Ligue/desligue e observe 12/16 de brilho | brilho discreto e sem PWM visível |
-| Encoder | Gire lentamente e rápido; depois dê 20 cliques isolados, devagar, num sentido só | seleção previsível; cada clique move exatamente um item, sem voltar nem pular (também com o encoder gasto) |
+| Encoder | Gire lentamente e rápido; depois dê 20 cliques isolados, devagar, num sentido só; por fim aperte o encoder 10 vezes parado | seleção previsível; cada clique move exatamente um item, sem voltar nem pular (também com o encoder gasto); apertar abre o item sem mover a seleção antes |
 | Botões | clique e pressione por >700 ms | retorno ao launcher conforme rodapé |
 | LEDs | Observe após boot com/sem MicroSD | verde se SD montou, âmbar se não montou |
 | MicroSD | Insira cartão e reinicie | diretórios criados e capacidade exibida |

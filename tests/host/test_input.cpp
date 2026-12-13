@@ -1,6 +1,7 @@
 // Host tests: rotary encoder decoding (hardware/EncoderLogic.h), including
 // the signals of a worn encoder that used to turn one click into several
-// steps.
+// steps, and the knob's own button (nudges while turning, the push moving
+// the contacts).
 #include <cstdio>
 #include <initializer_list>
 
@@ -20,6 +21,7 @@ static int failures = 0;
 struct Knob {
   encoder::Decoder decoder;
   encoder::Stepper stepper;
+  encoder::PushGuard guard;
   uint32_t now{1000};
   int32_t total{0};   // net steps
   int32_t events{0};  // steps reported in either direction (what the UI sees)
@@ -34,9 +36,11 @@ struct Knob {
     for (uint8_t state : states) {
       now += gapMs;
       decoder.update(state, now);
-      count(stepper.take(decoder.detent(), decoder.changedMs(), now));
+      poll();
     }
   }
+  // What the input task does on each wake.
+  void poll() { count(guard.filter(stepper.take(decoder.detent(), decoder.changedMs(), now), decoder.changedMs())); }
   void count(int32_t steps) {
     total += steps;
     events += steps < 0 ? -steps : steps;
@@ -45,9 +49,12 @@ struct Knob {
   void rest(uint32_t ms = 50) {
     for (uint32_t i = 0; i < ms; ++i) {
       ++now;
-      count(stepper.take(decoder.detent(), decoder.changedMs(), now));
+      poll();
     }
   }
+  // The knob's button, as the input task reads it (debounced).
+  bool press() { return guard.press(now); }
+  void release() { guard.release(now); }
 };
 
 static void testCleanClicks() {
@@ -105,25 +112,50 @@ static void testMissedEdge() {
   CHECK(knob.total == 1);
 }
 
-static void testLeftoverTransitionDoesNotShift() {
-  // An impossible jump in the middle leaves the raw counter odd; the next
-  // detent snaps it back, so later clicks are still one step each.
+static void testLeftoverDroppedAtRest() {
+  // Half a click, then the knob rests between positions.  After kRestMs the
+  // half click is forgotten: a contact flickering there does not finish it.
+  // (Without the rest rule, the first flicker completed a step.)
   Knob knob;
-  knob.feed({1, 2, 0});  // 1 -> 2 is impossible (both pins changed)
+  knob.feed({1});
+  knob.rest(encoder::kRestMs + 20);
+  knob.feed({0, 1, 0, 1, 0, 1});
   knob.rest();
-  const int32_t afterGlitch = knob.total;
-  CHECK(afterGlitch == 0 || afterGlitch == 1);
-  bool atZero = true;  // the knob now rests at state 0
-  for (int i = 0; i < 5; ++i) {
-    if (atZero) {
-      knob.feed({2, 3});
-    } else {
-      knob.feed({1, 0});
-    }
-    atZero = !atZero;
-    knob.rest(20);
-  }
-  CHECK(knob.total == afterGlitch + 5);
+  CHECK(knob.total == 0);
+  CHECK(knob.events == 0);
+  // A real click from there still counts once.
+  knob.feed({0, 2});
+  knob.rest();
+  CHECK(knob.total == 1);
+}
+
+static void testRestingBetweenPositions() {
+  // A worn detent lets the knob rest half way (state 1) and both contacts
+  // flicker.  Old decoder: a step back and forth on every flicker.
+  Knob knob;
+  knob.feed({1});
+  knob.rest(encoder::kRestMs + 20);
+  for (int i = 0; i < 10; ++i) knob.feed({0, 1, 3, 1}, 10);
+  knob.rest();
+  CHECK(knob.total == 0);
+  CHECK(knob.events == 0);
+}
+
+static void testPauseInsideAClick() {
+  // A click taken very slowly, stopping half way for longer than kRestMs:
+  // the step moves to the next transition; it is never doubled.
+  Knob knob;
+  knob.feed({1});
+  knob.rest(encoder::kRestMs + 20);
+  knob.feed({0});
+  knob.rest();
+  CHECK(knob.total == 0);
+  knob.feed({2});
+  knob.rest();
+  CHECK(knob.total == 1);
+  knob.feed({3, 1, 0});
+  knob.rest();
+  CHECK(knob.total == 2);
 }
 
 static void testFastSpin() {
@@ -156,7 +188,7 @@ static void testHighSensitivity() {
 }
 
 static void testLowSensitivity() {
-  // 4 transitions per step: one step every two clicks, counted at state 3.
+  // 4 transitions per step: one step every two clicks.
   Knob knob(4);
   knob.feed({1, 0});
   knob.rest();
@@ -180,6 +212,117 @@ static void testInvalidSensitivityAndClockWrap() {
   knob.stepper.reset(knob.decoder.detent());
   knob.feed({1, 0});
   knob.rest(40);
+  CHECK(knob.total == 1);
+}
+
+static void testNudgeWhileTurning() {
+  // Turning, the knob is pushed sideways and closes the switch 40 ms after a
+  // step: no click, and the turn keeps counting during the nudge.
+  Knob knob;
+  knob.feed({1, 0});
+  knob.rest(40);
+  CHECK(knob.total == 1);
+  CHECK(!knob.press());
+  knob.feed({2, 3});
+  knob.rest(20);
+  knob.release();
+  knob.rest();
+  CHECK(knob.total == 2);
+}
+
+static void testDeliberateClickAfterTurn() {
+  // Deliberate clicks come 285 ms or more after the last step.
+  Knob knob;
+  knob.feed({1, 0});
+  knob.rest(300);
+  CHECK(knob.press());
+  knob.rest(80);
+  knob.release();
+  knob.rest();
+  CHECK(knob.total == 1);
+}
+
+static void testPushMovesTheContacts() {
+  // Pressing the shaft jostles A/B and completes a "step": it must not move
+  // the selection, nor arm the turn guard.
+  Knob knob;
+  knob.rest(500);
+  CHECK(knob.press());
+  knob.feed({1, 0}, 2);  // during the press
+  knob.rest(60);
+  knob.release();
+  knob.feed({1, 3}, 2);  // the shaft springs back on release
+  knob.rest();
+  CHECK(knob.total == 0);
+  CHECK(knob.events == 0);
+  // Clicking again right away is still a click (no turn was counted).
+  CHECK(knob.press());
+  knob.release();
+}
+
+static void testStepSettlingWhenPressed() {
+  // The contacts moved a few ms before the switch closed: the step was still
+  // settling when the press was read.  It is the push, not a turn.
+  Knob knob;
+  knob.rest(500);
+  knob.feed({1, 0});  // completes at now; reported only after kSettleMs
+  knob.now += 3;
+  CHECK(knob.press());
+  knob.rest(100);
+  knob.release();
+  knob.rest();
+  CHECK(knob.total == 0);
+}
+
+static void testStepSettlingWhenReleased() {
+  // Letting go, the contacts moved a few ms before the switch opened: the
+  // step completed while held but is reported after the release.
+  Knob knob;
+  knob.rest(500);
+  CHECK(knob.press());
+  knob.rest(200);
+  knob.feed({1, 0});
+  knob.now += 3;
+  knob.release();
+  knob.rest();
+  CHECK(knob.total == 0);
+}
+
+static void testTurningAfterRelease() {
+  // Turning again once the release has settled counts normally; holding the
+  // knob down and turning does not count.
+  Knob knob;
+  knob.rest(500);
+  CHECK(knob.press());
+  knob.rest(200);
+  knob.feed({1, 0}, 10);  // turned while held
+  knob.rest(20);
+  CHECK(knob.total == 0);
+  knob.release();
+  knob.rest(encoder::kReleaseGraceMs + 10);
+  knob.feed({2, 3});
+  knob.rest();
+  CHECK(knob.total == 1);
+}
+
+static void testGuardClockWrap() {
+  // millis() wraps after 49 days: the guard compares with signed/unsigned
+  // differences, never with absolute times.
+  Knob knob;
+  knob.now = 0xFFFFFF00u;
+  knob.decoder.begin(3, 2, knob.now);
+  knob.stepper.reset(knob.decoder.detent());
+  knob.feed({1, 0});
+  knob.rest(40);
+  CHECK(knob.total == 1);
+  CHECK(!knob.press());  // 40 ms after a step, across the wrap
+  knob.release();
+  knob.rest(300);
+  CHECK(knob.press());
+  knob.feed({2, 3}, 2);
+  knob.rest(40);
+  knob.release();
+  knob.rest();
   CHECK(knob.total == 1);
 }
 
@@ -210,11 +353,20 @@ int main() {
   testBounceOnArrival();
   testBounceBetweenDetents();
   testMissedEdge();
-  testLeftoverTransitionDoesNotShift();
+  testLeftoverDroppedAtRest();
+  testRestingBetweenPositions();
+  testPauseInsideAClick();
   testFastSpin();
   testHighSensitivity();
   testLowSensitivity();
   testInvalidSensitivityAndClockWrap();
+  testNudgeWhileTurning();
+  testDeliberateClickAfterTurn();
+  testPushMovesTheContacts();
+  testStepSettlingWhenPressed();
+  testStepSettlingWhenReleased();
+  testTurningAfterRelease();
+  testGuardClockWrap();
   testTransitionTable();
   if (failures != 0) {
     std::fprintf(stderr, "input: %d falha(s)\n", failures);

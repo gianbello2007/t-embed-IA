@@ -2,21 +2,25 @@
 
 ## 1.0.0-rc.3 — 2026-12-13
 
-Encoder: um clique, um passo, mesmo com o encoder do T-Embed gasto.
+Encoder: um clique, um passo, mesmo com o encoder do T-Embed gasto, e o clique do encoder sem mexer na seleção.
 
 ### Corrigido
 
-- **Encoder que "multiplica" o giro.** Com o uso, os contatos do encoder do T-Embed passam a trepidar; um clique para o lado virava dois ou três passos, às vezes um para trás. O contador antigo somava transições e soltava um passo a cada duas, em qualquer ponto do giro, então a trepidação no meio do clique ou na chegada virava passos extras (a sequência de um clique com repique na chegada dava "direita, esquerda, direita"). A decodificação nova (`include/hardware/EncoderLogic.h`), escrita para este projeto:
-  - só conta passo no **detente** (a posição de descanso: os dois contatos abertos ou os dois fechados) e realinha a contagem a cada detente, então uma transição perdida não desloca os passos seguintes e a trepidação em volta de um detente não muda nada;
-  - só entrega um passo isolado depois de **6 ms** sem mudança, então um repique que encosta no detente seguinte e volta não gera nada; num giro rápido os passos saem na hora (todos menos o último), sem atraso;
+- **Encoder que "multiplica" o giro.** Com o uso, os contatos do encoder do T-Embed passam a trepidar, o detente gasto deixa o botão parar entre duas posições e empurrar o eixo mexe nos contatos; um clique para o lado virava dois ou três passos, às vezes um para trás. O contador antigo somava transições e soltava um passo a cada duas, em qualquer ponto do giro e sem esquecer o que sobrava, então a trepidação no meio do clique, na chegada ou parado virava passos extras (a sequência de um clique com repique na chegada dava "direita, esquerda, direita"). A decodificação nova (`include/hardware/EncoderLogic.h`), escrita para este projeto:
+  - conta as transições **a partir de onde o botão parou** e só dá um passo com um detente inteiro (2 transições no T-Embed) no mesmo sentido; depois de **200 ms** parado, o que sobrou do giro anterior é descartado e a posição atual vira a origem. Assim, um contato piscando com o botão parado, ou os dois contatos piscando quando ele para no meio do caminho, nunca completam um passo;
+  - só entrega um passo isolado depois de **6 ms** sem mudança, então um repique que completa um passo e volta não gera nada; num giro rápido os passos saem na hora (todos menos o último), sem atraso;
   - ignora um salto impossível (os dois contatos mudando juntos), em vez de adivinhar a direção.
-- **Clique sem querer ao girar.** Um aperto do encoder até 150 ms depois de um passo de giro é ignorado (o encoder gasto fecha o contato do botão quando é empurrado de lado ao girar). O botão lateral não tem essa espera.
+- **Clique do encoder e giro se atrapalhando.** O eixo é ao mesmo tempo o botão principal:
+  - um aperto até **150 ms** depois de um passo é o eixo empurrado de lado ao girar: não vira clique nem toque longo, e o giro continua contando (cliques de propósito vêm 285 ms ou mais depois do último passo);
+  - enquanto o encoder está apertado de propósito, e até 30 ms depois de soltar, os passos não contam: são os contatos mexendo com o empurrão, e não movem mais a seleção na hora do clique;
+  - o botão lateral não tem essas esperas.
+- **Leitura da entrada fora do laço principal.** O encoder e os botões agora são lidos por uma tarefa própria ("entrada", a cada 2 ms, acima do laço principal); antes, desenhar a tela atrasava a leitura dos botões e o clique podia ser comparado com o giro fora de ordem. Giros e cliques feitos durante o boot são descartados antes de a interface abrir.
 
-A ideia de contar só nos detentes é a mesma que o Bruce usa (pela biblioteca RotaryEncoder, modo TWO03); o código aqui é próprio. A sensibilidade em Configurações → Entrada continua: alta (1 transição por passo), normal (2, o padrão do T-Embed) e baixa (4).
+As regras de descartar o resto do giro depois de parado e de proteger o clique (os tempos de 150 ms e as medições de 30 a 45 ms e 285 ms) vêm do que o port do Flipper Zero para ESP32 ([Sor3nt/Flipper-Zero-ESP32-Port](https://github.com/Sor3nt/Flipper-Zero-ESP32-Port)) mediu neste mesmo encoder; a tabela de quadratura é a mesma do Bruce (biblioteca RotaryEncoder). O código aqui é próprio. A sensibilidade em Configurações → Entrada continua: alta (1 transição por passo), normal (2, o padrão do T-Embed) e baixa (4).
 
 ### Adicionado
 
-- `tests/host/test_input.cpp`: cliques limpos, trepidação parada, repique na chegada e no meio do clique, borda perdida, giro rápido (10 cliques em 20 ms), as três sensibilidades e a volta do contador de milissegundos.
+- `tests/host/test_input.cpp`: cliques limpos, trepidação parada, repique na chegada e no meio do clique, borda perdida, resto de giro descartado depois de parado, botão parado entre posições com os dois contatos piscando, clique muito lento com pausa no meio, giro rápido (10 cliques em 20 ms), as três sensibilidades, empurrão ao girar, clique de propósito depois de girar, contatos mexendo ao apertar e ao soltar, giro com o encoder apertado e a volta do contador de milissegundos.
 
 ### Alterado
 

@@ -12,7 +12,7 @@
 ```text
 src/
   core/       System (boot e laço principal), AppManager (pilha de apps, transições, barra de status, toasts), HealthMonitor (reinícios, modo de segurança, watchdog, memória, log do sistema, relatório), PowerManager (tela escurecida/desligada, CPU), HealthPolicy, PowerPolicy e DiagReport (lógica pura, testada no computador)
-  hardware/   placa, SPI, display, entrada (encoder por interrupção), LEDs, MicroSD, bateria, sondagem I2C, microfone PDM, alto-falante I2S, IR, PN532, CC1101 (só recepção), nRF24 (sonda), teste do MicroSD
+  hardware/   placa, SPI, display, entrada (encoder por interrupção, tarefa própria), LEDs, MicroSD, bateria, sondagem I2C, microfone PDM, alto-falante I2S, IR, PN532, CC1101 (só recepção), nRF24 (sonda), teste do MicroSD
   lab/        lógica do Hardware Lab sem hardware: IrCodec, Pn532Protocol, RadioMath, PowerStatus, AudioTools (tons e medidor de nível), SdPattern
   services/   Wi-Fi, console USB, configurações (NVS), relógio (NTP), FileOps (operações no MicroSD, diário, jobs em fatias)
   net/        HttpsClient (TLS com pacote de CAs embutido, corpo em streaming, SSE/chunked)
@@ -41,7 +41,7 @@ boot
   -> cada etapa abaixo é marcada antes de rodar (System::step: RTC, serial e "Iniciando: <etapa>" na tela)
   -> apps na PSRAM
   -> Settings: carrega brilho, cores, encoder, fuso, LEDs, tempos de tela e economia de energia da NVS (tembed-cfg); opções do painel (inversão, ordem RGB/BGR)
-  -> Input: encoder decodificado em interrupção (tabela de quadratura, passo só no detente, 6 ms de assentamento; hardware/EncoderLogic.h), botões com clique e toque longo, clique do encoder ignorado até 150 ms depois de um giro
+  -> Input: encoder decodificado em interrupção (tabela de quadratura, passo com um detente inteiro contado de onde o botão parou, resto descartado após 200 ms parado, 6 ms de assentamento; hardware/EncoderLogic.h); tarefa "entrada" a cada 2 ms entrega os eventos numa fila: botões com clique e toque longo, aperto do encoder até 150 ms depois de um passo ignorado, passos ignorados com o encoder apertado e até 30 ms depois de soltar
   -> RGB
   -> MicroSD no mesmo SPIClass do display + diretórios /T-EMBED-AI
   -> FileOps::recover: conclui uma troca de arquivo interrompida (diário), recupera conversas .tmp, limpa TEMP (pulado no modo de segurança)

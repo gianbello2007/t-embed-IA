@@ -6,9 +6,9 @@
 namespace {
 constexpr uint32_t kLongPressMs = 600;
 constexpr uint32_t kDebounceMs = 25;
-// A press of the encoder button this soon after a turn step is ignored: a
-// worn knob closes the switch when pushed sideways while turning.
-constexpr uint32_t kTurnGuardMs = 150;
+// The input task wakes this often: buttons are read with this precision and
+// steps leave the settle filter within it, whatever the interface is drawing.
+constexpr uint32_t kPollMs = 2;
 
 // Updated by the interrupt (and by configure()); read by poll(); always
 // inside the critical section.
@@ -43,12 +43,27 @@ void Input::begin(QueueHandle_t eventQueue) {
               InputEventType::kPrimaryLongPress};
   back_ = {pins::kUserButton, false, false, false, 0, 0, InputEventType::kBackClick,
            InputEventType::kBackLongPress};
+
+  // Its own task, above the main loop: a frame being drawn no longer delays
+  // the buttons, and the press and the steps are compared on the same clock.
+  if (task_ == nullptr) {
+    xTaskCreatePinnedToCore(taskMain, "entrada", 3072, this, 2, &task_, 1);
+  }
+}
+
+void Input::taskMain(void* self) {
+  Input* input = static_cast<Input*>(self);
+  for (;;) {
+    input->poll();
+    vTaskDelay(pdMS_TO_TICKS(kPollMs) > 0 ? pdMS_TO_TICKS(kPollMs) : 1);
+  }
 }
 
 void Input::configure(bool invert, uint8_t transitionsPerStep) {
-  invert_ = invert;
-  transitionsPerStep_ = transitionsPerStep == 1 || transitionsPerStep == 4 ? transitionsPerStep : 2;
+  const uint8_t perStep = transitionsPerStep == 1 || transitionsPerStep == 4 ? transitionsPerStep : 2;
   portENTER_CRITICAL(&encoderMux);
+  invert_ = invert;
+  transitionsPerStep_ = perStep;
   decoder.begin(readEncoder(), transitionsPerStep_, millis());
   stepper_.reset(decoder.detent());
   portEXIT_CRITICAL(&encoderMux);
@@ -62,7 +77,7 @@ void Input::emit(InputEventType type) {
   xQueueSend(eventQueue_, &event, 0);
 }
 
-void Input::pollButton(Button& button, uint32_t now, uint32_t guardUntil) {
+void Input::pollButton(Button& button, uint32_t now, encoder::PushGuard* guard) {
   const bool pressed = digitalRead(button.pin) == LOW;
   if (pressed != button.pressed && now - button.changedAt >= kDebounceMs) {
     button.pressed = pressed;
@@ -70,10 +85,11 @@ void Input::pollButton(Button& button, uint32_t now, uint32_t guardUntil) {
     if (pressed) {
       button.pressedAt = now;
       button.longFired = false;
-      // Pressed right after a turn step: the knob was pushed while turning.
-      button.ignored = static_cast<int32_t>(guardUntil - now) > 0;
-    } else if (!button.longFired && !button.ignored) {
-      emit(button.click);
+      // A nudge while turning (the knob pushed sideways) is no click.
+      button.ignored = guard != nullptr && !guard->press(now);
+    } else {
+      if (guard != nullptr) guard->release(now);
+      if (!button.longFired && !button.ignored) emit(button.click);
     }
   }
   if (button.pressed && !button.longFired && !button.ignored && now - button.pressedAt >= kLongPressMs) {
@@ -85,15 +101,17 @@ void Input::pollButton(Button& button, uint32_t now, uint32_t guardUntil) {
 void Input::poll() {
   const uint32_t now = millis();
   portENTER_CRITICAL(&encoderMux);
-  const int32_t detent = decoder.detent();
   const uint32_t changedMs = decoder.changedMs();
+  int32_t steps = stepper_.take(decoder.detent(), changedMs, now);
+  const bool invert = invert_;
   portEXIT_CRITICAL(&encoderMux);
-  int32_t steps = stepper_.take(detent, changedMs, now);
-  if (steps != 0) lastTurnMs_ = now;
-  if (invert_) steps = -steps;
+
+  // Steps first, then the buttons, in the order they happened.
+  steps = guard_.filter(steps, changedMs);
+  if (invert) steps = -steps;
   for (; steps > 0; --steps) emit(InputEventType::kRotateClockwise);
   for (; steps < 0; ++steps) emit(InputEventType::kRotateCounterClockwise);
 
-  pollButton(primary_, now, lastTurnMs_ + kTurnGuardMs);
-  pollButton(back_, now, now);  // the side button is not on the knob
+  pollButton(primary_, now, &guard_);
+  pollButton(back_, now, nullptr);  // the side button is not on the knob
 }
