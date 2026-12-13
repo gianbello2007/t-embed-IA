@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.7.0 — 2026-12-13
+
+### Adicionado
+
+- **USB** (app no Início, depois do Editor): modo console ou modo USB, estado do cabo, do computador (conectado ou em repouso), do programa receptor e do Caps Lock, e as opções do teclado. Detalhes em [docs/USB.md](docs/USB.md).
+- **Modo USB**: a placa liga sempre no modo console (Web Flasher e console serial). "Ativar modo USB" passa o USB para um teclado HID + porta de dados CDC (VID `303A`, PID `4005`) até reiniciar; "Voltar ao modo console" devolve os pinos ao console e reinicia.
+- **Digitar no computador** pelo teclado USB, com layouts **Português (Brasil ABNT2)**, **Inglês (EUA)** e **Inglês (EUA internacional)**: acentos por teclas mortas, ç, AltGr, tabulação como Tab ou 4 espaços, opção de remover o recuo (editores que indentam sozinhos) e quebras de linha como Enter, Shift+Enter ou espaço.
+- Tela de prévia antes de digitar: o texto, o layout, a velocidade, o tempo estimado, os caracteres que o layout não tem (pulados e mostrados, nunca trocados) e o aviso de que quebras de linha viram Enter. A digitação só começa em "Digitar agora", depois de 3 s de contagem; durante ela, clicar pausa e continua, girar muda a velocidade (8 a 120 teclas/s) e o botão cancela.
+- **Teclas e atalhos**: Enter, Tab, Esc, Backspace, Delete, setas, Ctrl+C/V/X/Z/A/S e Alt+Tab, enviados um por vez quando escolhidos.
+- **Enviar ao computador** pela porta de dados USB, com protocolo próprio: id de transferência, nome, tamanho, blocos numerados de 4 KB com CRC-32, confirmação de cada bloco, reenvio por tempo ou pedido, CRC-32 do arquivo inteiro, cancelamento dos dois lados, progresso e velocidade na tela.
+- **Programa receptor** `tools/tembed_receiver.py` (Python 3 + pyserial), também para baixar na página do Web Flasher: encontra a placa pelo VID/PID, salva na pasta escolhida em `.part` e só renomeia depois de conferir tamanho e CRC, limpa nomes perigosos, nunca sobrescreve (cria `nome (2).ext`, a menos que se use `--sobrescrever`), recusa quando falta espaço e apaga parciais de envios interrompidos.
+- "Digitar no computador" em Arquivos, no Editor e no visualizador de código (Chat e Terminal); "Enviar ao computador" em Arquivos.
+- Terminal: comando `usb` (estado, `abrir`, `type <n>`, `type <arquivo>`, `send <arquivo>`); são 49 comandos. Os comandos abrem as mesmas telas de confirmação, nunca digitam direto.
+- Testes no computador: tabelas dos três layouts e conversão de texto; quadros, CRC, ressincronização e a máquina de estados do envio com relógio simulado; e um teste ponta a ponta em que o código de envio do firmware conversa com o receptor Python real por um pipe, com quadros perdidos e corrompidos nos dois sentidos, nomes perigosos e cancelamento. Rodam no CI.
+
+### Alterado
+
+- O Início passou a ter Chat, Terminal, Arquivos, Editor, USB, Sistema e Configurações.
+- As folhas de ações aceitam até 20 itens.
+- O Web Flasher ganhou a seção "Receber arquivos da placa", com o download do receptor.
+
+### Conhecidas / pendentes
+
+- Nada desta versão foi validado na placa física ainda; a compilação no CI não prova o funcionamento. A troca do PHY, a enumeração no Windows, Linux e macOS, os relatórios HID e a porta CDC precisam do protocolo de teste da Fase 6 em [docs/VALIDATION.md](docs/VALIDATION.md).
+- Enquanto o modo USB está ativo, o console serial e o Web Flasher não respondem (o ESP32-S3 tem um só PHY USB). Se o console não voltar depois de "Voltar ao modo console", desligue e ligue a placa.
+- Os layouts seguem o Windows e o Linux; no macOS alguns símbolos podem sair diferentes.
+- Textos para digitar vão até 64 KB; o envio é de um arquivo por vez.
+
 ## 0.6.0 — 2026-12-13
 
 ### Adicionado

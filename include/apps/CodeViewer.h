@@ -10,7 +10,8 @@
 #include "ui/Sheet.h"
 
 // Read-only, syntax-highlighted view of one code block from an AI reply,
-// with its actions (open in the editor, save, copy, ask for a change).
+// with its actions (open in the editor, save, copy, type on the computer
+// through the USB keyboard, ask for a change).
 //
 //   rotate scroll · press actions · button back
 class CodeViewer : public App {
@@ -30,7 +31,7 @@ class CodeViewer : public App {
   bool animating() const override { return sheet_.animating(); }
 
  private:
-  enum Action : int { kEdit = 1, kSave, kCopy, kAsk };
+  enum Action : int { kEdit = 1, kSave, kCopy, kType, kAsk };
   struct Row {
     uint32_t line;
     uint32_t start;  // byte range in lines_[line]

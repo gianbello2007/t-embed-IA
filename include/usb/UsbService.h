@@ -1,0 +1,131 @@
+#pragma once
+
+#include <Arduino.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
+#include "core/Psram.h"
+#include "usb/KeyLayout.h"
+#include "usb/TransferProtocol.h"
+
+class SpiBus;
+class USBCDC;
+class USBHIDKeyboard;
+
+// USB device mode: a HID keyboard and a CDC data port for the receiver
+// program, on the ESP32-S3's USB-OTG controller.
+//
+// The board boots in console mode (USB Serial/JTAG: serial console and Web
+// Flasher).  Both controllers share the single USB PHY, so activate() moves
+// the PHY to USB-OTG until the next restart: the console and the Web Flasher
+// stop answering, and restartToConsole() brings them back.  Typing runs in
+// its own task, one stroke at a time, only while a job started by the user is
+// active; the transfer task answers the receiver and sends files on request.
+class UsbService {
+ public:
+  enum class Newline : uint8_t { kEnter = 0, kShiftEnter = 1, kSpace = 2 };
+  struct Prefs {
+    hid::Layout layout{hid::Layout::kAbnt2};
+    uint8_t speed{2};  // index into kSpeeds
+    bool tabsAsSpaces{false};
+    bool stripIndent{false};
+    Newline newline{Newline::kEnter};
+  };
+  static constexpr uint8_t kSpeedCount = 5;
+  static const uint16_t kSpeeds[kSpeedCount];  // keystrokes per second
+  static const char* speedLabel(uint8_t index);
+  static const char* newlineLabel(Newline mode);
+
+  enum class TypeState : uint8_t { kIdle, kTyping, kPaused, kWaitingHost, kDone, kCancelled };
+  struct TypeStatus {
+    TypeState state{TypeState::kIdle};
+    size_t done{0};
+    size_t total{0};
+  };
+
+  struct SendStatus {
+    xfer::Sender::State state{xfer::Sender::State::kIdle};
+    uint32_t confirmed{0};
+    uint32_t size{0};
+    uint32_t retries{0};
+    uint32_t startedAt{0};
+    char name[64]{};
+    char saved[64]{};
+    char error[64]{};
+  };
+
+  void begin(SpiBus& bus);
+  Prefs& prefs() { return prefs_; }
+  void savePrefs();
+
+  bool active() const { return active_; }
+  // Switches to USB mode.  Returns false (with a reason) when it cannot.
+  bool activate(const char*& error);
+  bool mounted() const;    // the computer configured the device
+  bool suspended() const { return suspended_; }
+  bool capsLock() const { return (leds_ & 0x02) != 0; }
+  // Gives the PHY back to the USB Serial/JTAG controller and restarts.
+  [[noreturn]] void restartToConsole();
+
+  // Converts text with the current layout and options.  Trailing line breaks
+  // are dropped (a final Enter would run a terminal command by itself).
+  hid::Conversion prepare(const char* text, size_t length, PVector<hid::Stroke>& out) const;
+  // Starts typing `strokes` (taken over).  False when not active or busy.
+  bool startTyping(PVector<hid::Stroke>& strokes);
+  void setPaused(bool paused) { paused_ = paused; }
+  void cancelTyping() { cancel_ = true; }
+  TypeStatus typeStatus() const;
+  bool typing() const;
+  // One key or shortcut pressed by the user (not while a text is typing).
+  bool tapKey(uint8_t modifiers, uint8_t key);
+
+  bool receiverConnected() const;  // the receiver said hello recently
+  bool startSend(const char* path, const char*& error);
+  void cancelSend() { cancelSend_ = true; }
+  SendStatus sendStatus() const;
+  bool sending() const;
+
+  // Called from the USB event task.
+  void markSuspended(bool suspended) { suspended_ = suspended; }
+  void markLeds(uint8_t leds) { leds_ = leds; }
+
+ private:
+  static void typerTask(void* arg);
+  static void transferTask(void* arg);
+  void typerLoop();
+  void transferLoop();
+  bool pressRelease(uint8_t modifiers, uint8_t key, uint32_t holdMs);
+  void publish();
+
+  SpiBus* bus_{nullptr};
+  Prefs prefs_{};
+  bool active_{false};
+  volatile bool suspended_{false};
+  volatile uint8_t leds_{0};
+
+  USBHIDKeyboard* keyboard_{nullptr};
+  USBCDC* cdc_{nullptr};
+  TaskHandle_t typer_{nullptr};
+  TaskHandle_t transfer_{nullptr};
+
+  // Typing job (owned by the typer task while running).
+  PVector<hid::Stroke> job_;
+  volatile TypeState typeState_{TypeState::kIdle};
+  volatile size_t typed_{0};
+  volatile size_t total_{0};
+  volatile bool paused_{false};
+  volatile bool cancel_{false};
+  volatile bool keyBusy_{false};
+
+  // Transfer: requests from the UI, status published by the task.
+  struct Io;
+  Io* io_{nullptr};
+  xfer::Sender* sender_{nullptr};
+  portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
+  char request_[256]{};
+  volatile bool requestPending_{false};
+  volatile bool cancelSend_{false};
+  volatile uint32_t lastHelloAt_{0};
+  volatile bool helloSeen_{false};
+  SendStatus status_{};
+};

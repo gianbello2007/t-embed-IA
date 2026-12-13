@@ -7,12 +7,12 @@
 #include "ui/ListView.h"
 
 // Bottom sheet menu shared by the apps: slides up over the screen, holds up
-// to 16 actions, optional heading.  Drawn on top of the owner's content.
+// to 20 actions, optional heading.  Drawn on top of the owner's content.
 //
 //   rotate move · press choose · user button close
 class Sheet {
  public:
-  static constexpr uint8_t kMaxItems = 16;
+  static constexpr uint8_t kMaxItems = 20;
   static constexpr int kClosed = -1;    // handle(): sheet was dismissed
   static constexpr int kConsumed = -2;  // handle(): event used, nothing chosen
   static constexpr int kIgnored = -3;   // handle(): sheet not open

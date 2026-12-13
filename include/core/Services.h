@@ -23,6 +23,8 @@ class TerminalApp;
 class SpiBus;
 class Storage;
 class TimeService;
+class UsbApp;
+class UsbService;
 class WiFiService;
 
 // Everything an app may use.  Apps never touch GPIO or buses directly.
@@ -45,11 +47,13 @@ struct Services {
   Microphone* mic{nullptr};
   FileOps* files{nullptr};
   Clipboard* clipboard{nullptr};
+  UsbService* usb{nullptr};
   // Apps that other apps open directly (editor from files, chat from editor…).
   ChatApp* chatApp{nullptr};
   FilesApp* filesApp{nullptr};
   EditorApp* editorApp{nullptr};
   TerminalApp* terminalApp{nullptr};
   SettingsApp* settingsApp{nullptr};
+  UsbApp* usbApp{nullptr};
   App* systemApp{nullptr};
 };

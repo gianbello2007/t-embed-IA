@@ -10,7 +10,8 @@
 | Instalação isolada do toolchain | Não concluída: o `curl.exe` do ambiente falhou ao adquirir credenciais TLS (`SEC_E_NO_CREDENTIALS`) ao buscar Python oficial. Nenhuma instalação global foi feita. |
 | Compilação cruzada | Feita no GitHub Actions a cada push e pull request (o ambiente local de desenvolvimento não alcança o registro do PlatformIO) |
 | Checagem estrutural | `node tools/check-project.mjs`, executada no CI a cada push e pull request |
-| Testes de lógica no computador | `bash tests/host/run.sh` (buffer do editor, desfazer, busca, substituição, salvamento, diff com 400 casos aleatórios, destaque de sintaxe, conversor de TeX, blocos de código, argumentos e caminhos do terminal), com AddressSanitizer e UBSan; executados no CI |
+| Testes de lógica no computador | `bash tests/host/run.sh` (buffer do editor, desfazer, busca, substituição, salvamento, diff com 400 casos aleatórios, destaque de sintaxe, conversor de TeX, blocos de código, argumentos e caminhos do terminal, tabelas de teclado USB e protocolo de envio), com AddressSanitizer e UBSan; executados no CI |
+| Envio USB ponta a ponta (lógica) | `tests/host/test_transfer.py`: o código de envio do firmware contra o receptor Python real por um pipe, com quadros perdidos e corrompidos, nomes perigosos e cancelamento; executado no CI. Não substitui o teste com o cabo |
 | Teste físico | Pendente: não há placa conectada a esta sessão |
 
 Uma compilação sem erros não é considerada prova de funcionamento no dispositivo.
@@ -126,6 +127,41 @@ Pré-requisitos: MicroSD inserido; para os itens de IA, Wi-Fi e uma chave config
 | Segundo plano | perguntar algo e voltar ao Início | toast "Resposta do terminal pronta"; resposta no terminal ao voltar |
 | Histórico | reiniciar a placa; segurar → Recentes | comandos anteriores listados; a sessão aparece no Chat como "Terminal · …" |
 
+<a id="fase-6-usb"></a>
+## Protocolo de teste físico da Fase 6
+
+Pré-requisitos: computador com Windows ou Linux (macOS é um teste extra), um editor de texto aberto, Python 3 com `pip install pyserial` e o `tembed_receiver.py`. Anote o sistema e o layout de teclado do computador.
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Console no boot | ligar a placa com o cabo; abrir o Web Flasher → Ver status da IA | o console responde (modo console) |
+| Ativar | Início → USB → Ativar modo USB | toast "Modo USB ativo"; o computador reconhece um teclado e uma porta serial `T-Embed AI` (VID 303A, PID 4005); o cabeçalho mostra "Conectado ao computador" |
+| Console desligado | com o modo USB ativo, tentar o Web Flasher | não conecta (esperado) |
+| Tecla avulsa | Teclas e atalhos → Enter, Tab, Ctrl+A no editor do computador | cada tecla sai uma vez, só quando escolhida |
+| ABNT2 | layout ABNT2 no computador e na placa; Digitar texto → `Atenção: você já viu o ônibus à noite? /\|[]{};:'"~^` → Digitar agora | texto idêntico no editor do computador |
+| US internacional | trocar os dois layouts para US internacional; repetir | texto idêntico; aspas e acentos corretos |
+| US | layout US; repetir | acentos e ç pulados; a prévia avisou quantos e quais |
+| Layout errado | placa ABNT2, computador US; digitar `ç;/` | saída diferente (esperado): confirma que o layout precisa coincidir |
+| Prévia | Digitar arquivo → um `.py` com tabs e várias linhas | prévia mostra linhas, caracteres, tempo e o aviso de Enter; nada é digitado antes de "Digitar agora" |
+| Contagem | Digitar agora e apertar o botão antes de 3 s | nada é digitado; toast "Cancelado antes de digitar" |
+| Pausa e velocidade | durante a digitação: clicar, esperar, clicar; girar | pausa e continua sem perder letras; a velocidade muda na hora |
+| Cancelar | botão durante a digitação | para na hora; nenhuma tecla fica presa (Shift/Ctrl soltos) |
+| Sem Enter final | digitar um texto que termina com quebra de linha num terminal | o comando fica na linha, sem executar |
+| Quebra de linha | opção Shift+Enter num chat; opção espaço | sem envio de mensagens por quebra; linhas viram espaços |
+| Recuo | Python indentado num editor que indenta sozinho, com "Recuo: remover" | indentação não duplicada |
+| Caps Lock | ligar Caps Lock no computador | o cabeçalho e a prévia mostram CAPS |
+| Cabo | tirar o cabo durante a digitação, recolocar | estado "Aguardando o computador"; continua depois |
+| Velocidades | digitar 2 KB em cada velocidade | anotar a maior velocidade sem perda de teclas |
+| Receptor | `python tembed_receiver.py --pasta Recebidos` | "Conectado a T-Embed AI"; na placa, o pill "receptor" |
+| Enviar | Arquivos → um arquivo de ~1 MB → Enviar ao computador | progresso e velocidade; "Salvo no computador"; arquivo idêntico (compare o hash) |
+| Repetido | enviar o mesmo arquivo de novo | salvo como `nome (2).ext` |
+| Cancelar envio | botão no meio do envio | receptor mostra "cancelado na placa" e não deixa `.part` |
+| Receptor fechado | fechar o receptor no meio do envio | a placa falha com motivo claro em até ~10 s; nada fica no computador |
+| Sem receptor | enviar sem o receptor aberto | "Aguardando o receptor"; nada é gravado |
+| Grande | enviar um arquivo de 50 MB | conclui; anotar a velocidade média |
+| Voltar | USB → Voltar ao modo console | a placa reinicia; o Web Flasher volta a falar com ela. Se não voltar, anotar e desligar/ligar |
+| Terminal | `usb`, `usb type 1` (com um bloco), `usb send ~/DOCUMENTS/x.txt` | estado correto; abrem as mesmas telas de confirmação |
+
 ## Bloqueadores antes da próxima fase
 
 - Confirmar revisão física e a presença ou ausência de nRF24L01.
@@ -134,3 +170,4 @@ Pré-requisitos: MicroSD inserido; para os itens de IA, Wi-Fi e uma chave config
 - Executar o protocolo da Fase 3 com chaves reais e registrar tempos até o primeiro token e consumo de memória.
 - Executar o protocolo da Fase 4 e medir o tempo de abertura de um arquivo de 5 MB e a velocidade de cópia no cartão.
 - Executar o protocolo da Fase 5.
+- Executar o protocolo da Fase 6 em Windows e Linux, e registrar se o console volta sem desligar a placa.

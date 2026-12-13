@@ -2,7 +2,7 @@
 
 Firmware modular para transformar a LILYGO T-Embed CC1101 Plus em um assistente de produtividade portátil. A inteligência artificial é sempre remota: este firmware nunca tenta executar um modelo de linguagem no ESP32-S3.
 
-A imagem atual (Fase 5, v0.6.0) traz chat com **Claude** e **Gemini** por API (respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo), um **terminal com IA** (comandos próprios do firmware e blocos de código que viram arquivos no MicroSD), um **gerenciador de arquivos** e um **editor de texto e código** com destaque de sintaxe e alterações propostas pela IA, revisadas linha a linha antes de aplicar. Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
+A imagem atual (Fase 6, v0.7.0) traz chat com **Claude** e **Gemini** por API (respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo), um **terminal com IA** (comandos próprios do firmware e blocos de código que viram arquivos no MicroSD), um **gerenciador de arquivos**, um **editor de texto e código** com destaque de sintaxe e alterações propostas pela IA, revisadas linha a linha antes de aplicar, e o **USB**: a placa digita textos e códigos no computador como um teclado (ABNT2, US e US internacional, sempre com prévia e confirmação) e envia arquivos do MicroSD para um programa receptor em Python. Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
 
 ## Estado atual
 
@@ -23,8 +23,9 @@ A imagem atual (Fase 5, v0.6.0) traz chat com **Claude** e **Gemini** por API (r
 | Chaves de API | NVS (não criptografada), configuráveis na placa, no console USB ou no Web Flasher |
 | Arquivos (Fase 4) | Navegar, copiar, mover, renomear, apagar, buscar e enviar ao chat, com progresso e cancelamento |
 | Editor (Fase 4) | Arquivos até 8 MB, destaque de sintaxe, desfazer, buscar e substituir, salvamento atômico, alteração pela IA com revisão das diferenças |
-| Terminal (Fase 5) | 48 comandos (sistema, rede, arquivos, apps, IA, código), modo IA, blocos de código para ver, salvar, editar, copiar e alterar |
-| USB HID, interpretadores | Ainda não implementados |
+| Terminal (Fase 5) | 49 comandos (sistema, rede, arquivos, apps, IA, código, USB), modo IA, blocos de código para ver, salvar, editar, copiar, alterar e digitar no computador |
+| USB (Fase 6) | Teclado HID com 3 layouts, prévia, contagem, pausa, velocidade e atalhos; envio de arquivos por CDC com protocolo próprio e receptor Python (`tools/tembed_receiver.py`) |
+| Interpretadores | Ainda não implementados (Fase 7) |
 | CC1101 / nRF24 / IR | Não inicializados nesta etapa; nenhuma transmissão é feita |
 
 ## Compilar
@@ -100,6 +101,10 @@ organize               # a IA sugere como organizar a pasta atual
 
 O terminal é um interpretador próprio do firmware, não um shell do computador: a IA não executa código nem acessa o MicroSD; ela só vê o que você envia.
 
+No **USB**, "Ativar modo USB" liga o teclado e a porta de dados até reiniciar (o console serial e o Web Flasher param de responder nesse tempo; "Voltar ao modo console" reinicia a placa no modo normal). Escolha o layout igual ao do computador. "Digitar texto…", "Digitar arquivo…" e "Digitar no computador" (Arquivos, Editor e visualizador de código) abrem a prévia: confira o texto e os avisos, clique para abrir as opções e escolha **Digitar agora**; você tem 3 s para clicar na janela do computador. Durante a digitação, clique para pausar, gire para mudar a velocidade e use o botão para cancelar. Nenhum Enter final é enviado.
+
+Para receber arquivos no computador, rode o receptor (`pip install pyserial`, depois `python tembed_receiver.py --pasta Recebidos`) e, na placa, use "Enviar arquivo ao computador…" ou Arquivos → Enviar ao computador. Sem o receptor aberto, nada é gravado no computador. Detalhes, protocolo e limitações em [docs/USB.md](docs/USB.md).
+
 No Editor, gire para mover a linha atual, clique para editá-la no teclado e segure para abrir o menu (linhas, desfazer, buscar, substituir, salvar, pedir alteração à IA, analisar no chat). A proposta da IA aparece como diferenças: gire para rolar e clique para escolher entre aplicar, salvar como novo arquivo, pedir outra alteração ou descartar.
 
 ## Documentação
@@ -107,6 +112,7 @@ No Editor, gire para mover a linha atual, clique para editá-la no teclado e seg
 - [Auditoria de hardware](docs/HARDWARE_AUDIT.md)
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Integração da IA](docs/API_INTEGRATION.md)
+- [USB: teclado e envio de arquivos](docs/USB.md)
 - [Compilação e gravação](docs/BUILD.md)
 - [Plano de validação](docs/VALIDATION.md)
 - [Fontes e licenças](docs/FONTS.md)

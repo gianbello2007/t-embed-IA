@@ -29,6 +29,14 @@ const required = [
   "src/apps/TerminalCommands.cpp",
   "src/ai/CodeBlocks.cpp",
   "src/terminal/CommandLine.cpp",
+  "src/usb/KeyLayout.cpp",
+  "src/usb/TransferProtocol.cpp",
+  "src/usb/UsbService.cpp",
+  "src/apps/UsbApp.cpp",
+  "src/apps/HidTypeApp.cpp",
+  "src/apps/CdcSendApp.cpp",
+  "tools/tembed_receiver.py",
+  "docs/USB.md",
 ];
 
 const absent = required.filter((file) => !existsSync(file));
@@ -61,6 +69,13 @@ for (const value of [
   if (!config.includes(value)) {
     throw new Error(`Build configuration does not include ${value}`);
   }
+}
+
+// The board boots with the USB Serial/JTAG console (Web Flasher and serial
+// console); the USB keyboard and data port are switched on at runtime only.
+const board = readFileSync("boards/t_embed_ai.json", "utf8");
+if (!board.includes("-DARDUINO_USB_MODE=1")) {
+  throw new Error("boards/t_embed_ai.json must keep -DARDUINO_USB_MODE=1 (console at boot)");
 }
 
 // The root CA bundle must hold certificates (ESP-IDF bundle: big-endian count first).

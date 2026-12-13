@@ -14,6 +14,7 @@
 #include "apps/SettingsApp.h"
 #include "apps/SystemApp.h"
 #include "apps/TerminalApp.h"
+#include "apps/UsbApp.h"
 #include "core/AppManager.h"
 #include "core/Clipboard.h"
 #include "core/Services.h"
@@ -32,6 +33,7 @@
 #include "services/TimeService.h"
 #include "services/WiFiService.h"
 #include "ui/Gfx.h"
+#include "usb/UsbService.h"
 
 class System {
  public:
@@ -58,6 +60,7 @@ class System {
   FileOps files_;
   Clipboard clipboard_;
   SerialConsole console_;
+  UsbService usb_;
   Gfx gfx_;
   AppManager apps_;
   Services services_;
@@ -67,6 +70,7 @@ class System {
   FilesApp filesApp_;
   EditorApp editorApp_;
   TerminalApp terminalApp_;
+  UsbApp usbApp_;
   SettingsApp settingsApp_;
   AiSettingsApp aiSettingsApp_;
   SystemApp systemApp_;

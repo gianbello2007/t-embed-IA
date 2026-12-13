@@ -178,6 +178,7 @@ class TerminalApp : public App {
   void cmdEdit(int argc, char* argv[], const char* line);
   void cmdCopy(int argc, char* argv[], const char* line);
   void cmdChange(int argc, char* argv[], const char* line);
+  void cmdUsb(int argc, char* argv[], const char* line);
 
   AiConfig* config_{nullptr};
   AiService* ai_{nullptr};

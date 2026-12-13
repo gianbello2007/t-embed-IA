@@ -5,6 +5,7 @@
 #include "ai/AiProvider.h"
 #include "apps/ChatApp.h"
 #include "apps/EditorApp.h"
+#include "apps/UsbApp.h"
 #include "core/AppManager.h"
 #include "hardware/SpiBus.h"
 #include "hardware/Storage.h"
@@ -174,6 +175,12 @@ void FilesApp::openEntrySheet() {
     } else {
       if (!hasExtension(entry->name.c_str(), kBinary)) sheet_.add(kOpenEditor, Icon::kEditor, "Abrir no editor");
       if (mimeForPath(entry->name.c_str()) != nullptr) sheet_.add(kAttach, Icon::kChat, "Enviar ao chat");
+      if (services_->usbApp != nullptr) {
+        if (!hasExtension(entry->name.c_str(), kBinary) && entry->size <= UsbApp::kMaxTypeBytes) {
+          sheet_.add(kTypeUsb, Icon::kKeyboard, "Digitar no computador", "teclado USB");
+        }
+        sheet_.add(kSendUsb, Icon::kSend, "Enviar ao computador", "USB + receptor");
+      }
     }
     if (!locked) sheet_.add(kRename, Icon::kKeyboard, "Renomear");
     sheet_.add(kCopy, Icon::kCode, "Copiar");
@@ -297,6 +304,12 @@ void FilesApp::runAction(int action) {
       break;
     case kAttach:
       if (entry != nullptr) attachToChat(path, entry->size);
+      break;
+    case kTypeUsb:
+      if (entry != nullptr && !entry->directory) services_->usbApp->typeFile(path.c_str());
+      break;
+    case kSendUsb:
+      if (entry != nullptr && !entry->directory) services_->usbApp->sendFile(path.c_str());
       break;
     case kRename:
       if (entry != nullptr) askName("Novo nome", entry->name.c_str(), kRename);

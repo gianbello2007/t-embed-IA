@@ -121,6 +121,7 @@ void AppManager::tick() {
 
   // Dim after inactivity.
   const uint16_t timeout = services_->settings->data().screenTimeoutS;
+  if (app->keepAwake()) lastInput_ = millis();
   if (timeout > 0 && millis() - lastInput_ > timeout * 1000UL &&
       services_->display->backlight() > kDimLevel) {
     services_->display->setBacklight(kDimLevel);
