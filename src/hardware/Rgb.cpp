@@ -33,3 +33,29 @@ void Rgb::setStatus(LedStatus status) {
   fill_solid(leds, pins::kRgbCount, colorFor(status_));
   FastLED.show();
 }
+
+void Rgb::setBrightness(uint8_t brightness) {
+  FastLED.setBrightness(brightness);
+  FastLED.show();
+}
+
+void Rgb::setActivity(bool active, uint32_t color) {
+  activity_ = active;
+  activityColor_ = color;
+  if (!active) setStatus(status_);
+}
+
+void Rgb::tick() {
+  if (!activity_ || millis() - lastFrame_ < 40) return;
+  lastFrame_ = millis();
+  // A soft comet running around the 8 LEDs.
+  const uint8_t head = (millis() / 90) % pins::kRgbCount;
+  const CRGB base(activityColor_);
+  for (uint8_t i = 0; i < pins::kRgbCount; ++i) {
+    const uint8_t distance = (head + pins::kRgbCount - i) % pins::kRgbCount;
+    CRGB c = base;
+    c.nscale8(distance == 0 ? 255 : distance == 1 ? 90 : distance == 2 ? 30 : 0);
+    leds[i] = c;
+  }
+  FastLED.show();
+}

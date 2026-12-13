@@ -1,0 +1,45 @@
+#pragma once
+
+#include "core/App.h"
+#include "ui/Keyboard.h"
+#include "ui/ListView.h"
+
+class AiSettingsPage;
+
+// Settings: Wi-Fi, display, encoder, time, LEDs and about.  Pages are
+// in-app (no extra stack entries) so "back" walks up the page tree.
+class SettingsApp : public App {
+ public:
+  const char* name() const override { return "Configurações"; }
+  const char* title() const override;
+  Icon icon() const override { return Icon::kSettings; }
+  void onEnter() override;
+  void onResume() override;
+  bool handle(const InputEvent& event) override;
+  void tick() override;
+  void draw(Gfx& gfx) override;
+  bool animating() const override;
+
+  // Extension point for pages owned by other modules (the AI settings page).
+  void setAiPage(App* page) { aiPage_ = page; }
+
+ private:
+  enum class Page : uint8_t { kRoot, kWifi, kSaved, kDisplay, kInput, kTime, kLeds, kAbout };
+
+  void open(Page page);
+  uint16_t rowCount() const;
+  ListRow row(uint16_t index, char* scratch, size_t size);
+  void activate(uint16_t index);
+  bool adjust(uint16_t index, int8_t direction);  // value editing with the encoder
+  void applyDisplay();
+  void applyInput();
+  void connectTo(uint8_t scanIndex);
+
+  Page page_{Page::kRoot};
+  ListView list_;
+  bool editing_{false};
+  int16_t confirmForget_{-1};
+  Keyboard keyboard_;
+  App* aiPage_{nullptr};
+  uint32_t scanSeenAt_{0};
+};

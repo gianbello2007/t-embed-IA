@@ -11,6 +11,9 @@ class Display {
   // The SPIClass TFT_eSPI owns (HSPI); shared with the MicroSD.
   SPIClass& spi();
   uint8_t backlight() const;
+  // Panel options from Settings: flip the inversion default and/or the
+  // red/blue order (for panels that differ from LilyGo's reference).
+  void applyPanelOptions(bool invertColors, bool swapRedBlue);
 
  private:
   TFT_eSPI tft_;

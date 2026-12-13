@@ -3,6 +3,11 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
+#include "apps/HomeApp.h"
+#include "apps/SettingsApp.h"
+#include "apps/SystemApp.h"
+#include "core/AppManager.h"
+#include "core/Services.h"
 #include "hardware/Battery.h"
 #include "hardware/Board.h"
 #include "hardware/Diagnostics.h"
@@ -12,8 +17,10 @@
 #include "hardware/SpiBus.h"
 #include "hardware/Storage.h"
 #include "services/SerialConsole.h"
+#include "services/Settings.h"
+#include "services/TimeService.h"
 #include "services/WiFiService.h"
-#include "ui/HomeScreen.h"
+#include "ui/Gfx.h"
 
 class System {
  public:
@@ -29,8 +36,16 @@ class System {
   Rgb rgb_;
   Storage storage_;
   Diagnostics diagnostics_;
-  WiFiService wifi_;
   Battery battery_;
+  WiFiService wifi_;
+  Settings settings_;
+  TimeService clock_;
   SerialConsole console_;
-  HomeScreen home_;
+  Gfx gfx_;
+  AppManager apps_;
+  Services services_;
+
+  HomeApp home_;
+  SettingsApp settingsApp_;
+  SystemApp systemApp_;
 };

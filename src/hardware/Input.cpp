@@ -3,9 +3,24 @@
 #include "BoardPins.h"
 
 namespace {
-constexpr uint32_t kLongPressMs = 700;
-constexpr uint32_t kDebounceMs = 20;
+constexpr uint32_t kLongPressMs = 600;
+constexpr uint32_t kDebounceMs = 25;
+
+// Quadrature decoder: index = (previous state << 2) | current state.
+constexpr int8_t kTransitions[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
+
+volatile int32_t encoderCount = 0;
+volatile uint8_t encoderState = 0;
+portMUX_TYPE encoderMux = portMUX_INITIALIZER_UNLOCKED;
+
+void IRAM_ATTR onEncoderEdge() {
+  portENTER_CRITICAL_ISR(&encoderMux);
+  const uint8_t current = (gpio_get_level(pins::kEncoderA) << 1) | gpio_get_level(pins::kEncoderB);
+  encoderCount += kTransitions[(encoderState << 2) | current];
+  encoderState = current;
+  portEXIT_CRITICAL_ISR(&encoderMux);
 }
+}  // namespace
 
 void Input::begin(QueueHandle_t eventQueue) {
   eventQueue_ = eventQueue;
@@ -13,10 +28,19 @@ void Input::begin(QueueHandle_t eventQueue) {
   pinMode(pins::kEncoderB, INPUT_PULLUP);
   pinMode(pins::kEncoderButton, INPUT_PULLUP);
   pinMode(pins::kUserButton, INPUT_PULLUP);
-  encoderA_ = digitalRead(pins::kEncoderA);
-  encoderB_ = digitalRead(pins::kEncoderB);
-  primaryPrevious_ = digitalRead(pins::kEncoderButton);
-  backPrevious_ = digitalRead(pins::kUserButton);
+  encoderState = (digitalRead(pins::kEncoderA) << 1) | digitalRead(pins::kEncoderB);
+  attachInterrupt(digitalPinToInterrupt(pins::kEncoderA), onEncoderEdge, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(pins::kEncoderB), onEncoderEdge, CHANGE);
+
+  primary_ = {pins::kEncoderButton, false, false, 0, 0, InputEventType::kPrimaryClick,
+              InputEventType::kPrimaryLongPress};
+  back_ = {pins::kUserButton, false, false, 0, 0, InputEventType::kBackClick,
+           InputEventType::kBackLongPress};
+}
+
+void Input::configure(bool invert, uint8_t transitionsPerStep) {
+  invert_ = invert;
+  transitionsPerStep_ = transitionsPerStep == 1 || transitionsPerStep == 4 ? transitionsPerStep : 2;
 }
 
 void Input::emit(InputEventType type) {
@@ -27,36 +51,40 @@ void Input::emit(InputEventType type) {
   xQueueSend(eventQueue_, &event, 0);
 }
 
-void Input::pollButton(gpio_num_t pin, bool& previousState, uint32_t& pressedAt,
-                       InputEventType clickEvent, InputEventType longPressEvent) {
-  const bool currentState = digitalRead(pin);
-  if (currentState == previousState) {
-    return;
+void Input::pollButton(Button& button, uint32_t now) {
+  const bool pressed = digitalRead(button.pin) == LOW;
+  if (pressed != button.pressed && now - button.changedAt >= kDebounceMs) {
+    button.pressed = pressed;
+    button.changedAt = now;
+    if (pressed) {
+      button.pressedAt = now;
+      button.longFired = false;
+    } else if (!button.longFired) {
+      emit(button.click);
+    }
   }
-
-  const uint32_t now = millis();
-  if (!currentState) {
-    pressedAt = now;
-  } else if (now - pressedAt >= kDebounceMs) {
-    emit(now - pressedAt >= kLongPressMs ? longPressEvent : clickEvent);
+  if (button.pressed && !button.longFired && now - button.pressedAt >= kLongPressMs) {
+    button.longFired = true;
+    emit(button.longPress);
   }
-  previousState = currentState;
 }
 
 void Input::poll() {
-  const bool currentA = digitalRead(pins::kEncoderA);
-  if (currentA != encoderA_) {
-    const bool currentB = digitalRead(pins::kEncoderB);
-    // Quadrature edge decoder.  Direction is intentionally derived only from
-    // a phase-A transition to keep the event rate usable for menu navigation.
-    emit(currentB != currentA ? InputEventType::kRotateClockwise
-                              : InputEventType::kRotateCounterClockwise);
-    encoderA_ = currentA;
-    encoderB_ = currentB;
+  portENTER_CRITICAL(&encoderMux);
+  const int32_t delta = encoderCount;
+  encoderCount = 0;
+  portEXIT_CRITICAL(&encoderMux);
+  pending_ += invert_ ? -delta : delta;
+  while (pending_ >= transitionsPerStep_) {
+    pending_ -= transitionsPerStep_;
+    emit(InputEventType::kRotateClockwise);
+  }
+  while (pending_ <= -static_cast<int32_t>(transitionsPerStep_)) {
+    pending_ += transitionsPerStep_;
+    emit(InputEventType::kRotateCounterClockwise);
   }
 
-  pollButton(pins::kEncoderButton, primaryPrevious_, primaryPressedAt_,
-             InputEventType::kPrimaryClick, InputEventType::kPrimaryLongPress);
-  pollButton(pins::kUserButton, backPrevious_, backPressedAt_,
-             InputEventType::kBackClick, InputEventType::kBackLongPress);
+  const uint32_t now = millis();
+  pollButton(primary_, now);
+  pollButton(back_, now);
 }

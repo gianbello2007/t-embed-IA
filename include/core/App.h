@@ -1,0 +1,46 @@
+#pragma once
+
+#include <Arduino.h>
+
+#include "core/Event.h"
+#include "core/Services.h"
+#include "ui/Gfx.h"
+
+// Base class of every screen.
+//
+// Lifecycle: onEnter() when it becomes visible (allocate here), onExit()
+// when it leaves the stack (free here).  handle() gets input first and
+// returns true when it consumed the event; unconsumed "back" closes the app.
+// draw() paints the content area (below the status bar) into the frame.
+class App {
+ public:
+  virtual ~App() = default;
+
+  virtual const char* name() const = 0;
+  virtual Icon icon() const { return Icon::kInfo; }
+  virtual const char* title() const { return name(); }
+  virtual bool showStatusBar() const { return true; }
+
+  virtual void onEnter() {}
+  virtual void onExit() {}
+  virtual void onResume() {}  // a screen above it was closed
+  virtual bool handle(const InputEvent& event) = 0;
+  virtual void tick() {}
+  virtual void draw(Gfx& gfx) = 0;
+  // True while the app needs continuous frames (animations, streaming).
+  virtual bool animating() const { return false; }
+
+  void attach(Services* services) { services_ = services; }
+  void invalidate() { dirty_ = true; }
+  bool consumeDirty() {
+    const bool dirty = dirty_;
+    dirty_ = false;
+    return dirty;
+  }
+
+ protected:
+  Services* services_{nullptr};
+
+ private:
+  bool dirty_{true};
+};
