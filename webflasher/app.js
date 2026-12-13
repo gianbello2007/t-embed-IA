@@ -299,6 +299,19 @@ elements.disconnect.addEventListener("click", disconnect);
 elements.clearLog.addEventListener("click", () => { elements.log.textContent = "Registro limpo."; });
 elements.manualFiles.addEventListener("change", updateActions);
 elements.manualFiles.addEventListener("input", updateActions);
+// The page may have been open since before a new release was published, and
+// each deploy replaces the previous release's files: read the manifest again
+// right before downloading, so the files always match what the site serves.
+async function currentRelease() {
+  const shown = state.release?.available ? state.release.version : null;
+  await loadManifest();
+  if (!state.release?.available) throw new Error("o site não tem uma release disponível agora");
+  if (shown && shown !== state.release.version) {
+    log(`A página mostrava a v${shown}; o site já publicou a v${state.release.version}, que será gravada.`);
+  }
+  return state.release;
+}
+
 async function flashPackage(files, label) {
   const eraseAll = elements.releaseErase.checked;
   log(`${label}${eraseAll ? ", com a flash apagada antes" : ""}.`);
@@ -308,14 +321,17 @@ async function flashPackage(files, label) {
 
 elements.flashRelease.addEventListener("click", async () => {
   try {
-    await flashPackage(state.release.files, `Gravando T-Embed AI v${state.release.version}`);
+    const release = await currentRelease();
+    await flashPackage(release.files, `Gravando T-Embed AI v${release.version}`);
   } catch (error) {
     log(`Imagem oficial não gravada: ${error.message || error}`);
   }
 });
 elements.flashDiagnostic.addEventListener("click", async () => {
   try {
-    await flashPackage(state.release.diagnostic.files, "Gravando o teste de tela");
+    const release = await currentRelease();
+    if (!release.diagnosticAvailable) throw new Error("esta release não tem o teste de tela");
+    await flashPackage(release.diagnostic.files, `Gravando o teste de tela da v${release.version}`);
     log("Teste de tela: a tela deve alternar vermelho, verde, azul e branco, e os LEDs acompanham.");
   } catch (error) {
     log(`Teste de tela não gravado: ${error.message || error}`);

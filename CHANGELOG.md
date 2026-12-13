@@ -8,6 +8,7 @@ Correção da tela apagada depois de gravar pelo Web Flasher. A causa exata aind
 
 - **Web Flasher**: a gravação forçava o modo QIO no cabeçalho do bootloader (byte 2 em 0x0), sem refazer o SHA-256 que o próprio cabeçalho declara. O PlatformIO gera esse cabeçalho em DIO de propósito (o segundo estágio do bootloader é que liga o QIO), e o Bruce, o esptool e o firmware de fábrica gravam o arquivo como foi gerado. Agora o flasher usa `keep` para modo, frequência e tamanho e grava os arquivos sem alterar nada.
 - **Web Flasher**: o esptool-js vinha da última versão publicada no CDN a cada acesso; agora a versão é fixa (0.7.1).
+- **Web Flasher**: uma página aberta antes de uma publicação nova tentava baixar os arquivos da release anterior, que cada publicação remove, e falhava com HTTP 404. Agora o manifesto é lido de novo na hora de gravar.
 
 ### Adicionado
 
