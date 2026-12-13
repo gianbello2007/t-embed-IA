@@ -1,0 +1,14 @@
+{
+  "name": "quickjs-ng",
+  "version": "0.18.0",
+  "description": "QuickJS-ng JavaScript engine for the script runner. Sources come from tools/runtimes/fetch.sh; only this file is kept in the repository.",
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "includeDir": ".",
+    "srcDir": ".",
+    "srcFilter": ["-<*>", "+<quickjs.c>", "+<libregexp.c>", "+<libunicode.c>", "+<dtoa.c>"],
+    "flags": ["-std=gnu11", "-D__STDC_NO_ATOMICS__=1", "-DNDEBUG", "-Wno-unused-parameter", "-Wno-sign-compare", "-Wno-implicit-fallthrough"]
+  }
+}

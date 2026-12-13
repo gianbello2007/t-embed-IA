@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.8.0 — 2026-12-13
+
+### Adicionado
+
+- **Scripts Python e JavaScript no aparelho**, com motores reais compilados no firmware: **MicroPython 1.29.0** (porta embed) e **QuickJS-ng 0.18.0** (ES2023). A comparação com Duktape, JerryScript, mJS, Elk, PocketPy e o QuickJS original, e o porquê da escolha, estão em [docs/SCRIPTS.md](docs/SCRIPTS.md). C++ continua só como código-fonte: não há interpretador nem compilador.
+- **App Scripts** (Início, depois do Editor): Executar script… (escolhe `.py`, `.js` ou `.mjs` em `SCRIPTS`), novo script Python ou JavaScript (abre no editor), instalar 8 exemplos (`ola`, `leds_arco_iris`/`leds`, `arquivos`, `primos`, `async`; nunca sobrescreve), pasta `SCRIPTS`, permissões padrão e a página "Sobre e limites".
+- **Tela de confirmação** antes de toda execução: nome, motor, linhas, tamanho e as permissões (arquivos: nenhum, ler a pasta ou ler e gravar na pasta; LEDs; tempo máximo de 10 s a 30 min ou sem limite; memória de 256 KB a 2 MB). Código vindo da IA aparece como "Gerado pela IA: revise antes de executar". Nada roda antes de "Executar agora".
+- **Console de execução**: saída e erros (em vermelho) com quebra de linha, rolagem, estado e tempo; `input()` e `prompt()` pelo teclado virtual (a espera não conta no limite); clicar ou apertar o botão para o script. No fim: tempo, memória usada e, em caso de erro, a linha e a mensagem, com executar de novo, abrir no editor na linha do erro, pedir à IA para corrigir (volta como diferença para revisar), salvar o script, salvar a saída em `<nome>-saida.txt` e copiar a saída.
+- **Executar** em Arquivos (folha de ações de `.py`/`.js`), no Editor (roda o texto da tela, salvo ou não, e "Voltar ao editor" vai à linha do erro) e no visualizador de blocos de código do Chat e do Terminal.
+- Terminal: `run <arquivo|n>`, `python <arquivo|n>` (`py`, `python3`) e `js <arquivo|n>` (`node`), onde `n` é um bloco de código da sessão; `scripts` abre o app. São 52 comandos.
+- Python: `print`, `input`, `open` (texto e binário, `with`), `os` e `os.path`, `json` (com `load`/`dump` em arquivos e `indent`/`sort_keys`), `re`, `math`, `cmath`, `random`, `time`, `struct`, `array`, `collections`, `heapq`, `binascii`, `io`, `sys`, inteiros grandes e `float` duplo. JavaScript: `console`, `print`, `prompt`, `sleep`, timers, Promises e `async/await`, `fs` (com apelidos ao estilo Node). Nos dois, o módulo `tembed` para os LEDs e as permissões.
+- A IA do terminal e do editor recebe o que existe em cada motor, para escrever código que roda aqui.
+- Testes no computador: regras de caminho da sandbox e os dois motores reais rodando mais de 60 casos (saída, linha do erro, entrada e cancelamento, parada e tempo máximo mesmo com `try/except` e durante `sleep`, falta de memória, recursão, `sys.exit`, módulos, arquivos com e sem permissão, tentativas de sair da pasta, imports, timers, Promises, LEDs) e conferindo que toda a memória volta. O CI baixa os motores (`tools/runtimes/fetch.sh`, commits conferidos) e exige esses testes.
+
+### Segurança
+
+- Scripts só alcançam a própria pasta (e subpastas); código na raiz do cartão, em `/T-EMBED-AI` ou em `CONFIG`, `TEMP` e `ASSETS` recebe a pasta da linguagem. Nomes inválidos e `..` para fora são recusados.
+- Sem acesso a rede, Wi-Fi, chaves de API, rádios, IR, GPIO e configurações: os motores só falam com a placa pela interface `script_host_t`. `tools/check-project.mjs` falha se `machine`, `network`, `socket`, `ssl`, `os` nativo ou VFS forem ligados no MicroPython.
+- Parar e tempo máximo não podem ser capturados pelo script (VM abort no MicroPython, interrupt handler no QuickJS).
+- Memória do interpretador limitada na PSRAM; tarefa própria com pilha de 32 KB; recursão profunda vira erro em vez de travar a placa.
+
+### Alterado
+
+- O Início passou a ter Chat, Terminal, Arquivos, Editor, Scripts, USB, Sistema e Configurações.
+- Para compilar é preciso rodar `bash tools/runtimes/fetch.sh` uma vez (veja [docs/BUILD.md](docs/BUILD.md)).
+- Tamanho medido no CI: RAM estática 29,5% (96.556 de 327.680 bytes; era 27,1% na 0.7.0) e flash 31,9% (2.341.173 de 7.340.032 bytes da partição do app; era 23,0%). Os dois motores somam cerca de 650 KB de flash.
+
+### Corrigido
+
+- A linha do erro de um script Python voltava como 0: o nome do script era guardado depois do `nlr_push()` (setjmp) sem `volatile` e se perdia quando a exceção voltava pelo `longjmp`.
+- O MicroPython não compilava com a newlib do ESP-IDF (`SSIZE_MAX` ausente): `MP_SSIZE_MAX` e `sys/types.h` vêm do `mpconfigport.h`, como na porta oficial do esp32.
+
+### Conhecidas / pendentes
+
+- Nada desta versão foi validado na placa física ainda; a compilação no CI e os testes no computador não provam o funcionamento no ESP32-S3. O protocolo da Fase 7 está em [docs/VALIDATION.md](docs/VALIDATION.md).
+- Um script por vez; sem modo interativo (REPL), `pip`, `require`/`import` de módulos JS, threads ou rede.
+- A pilha de 32 KB limita a profundidade de recursão (medir na placa).
+
 ## 0.7.0 — 2026-12-13
 
 ### Adicionado

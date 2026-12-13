@@ -11,6 +11,7 @@
 #include "apps/EditorApp.h"
 #include "apps/FilesApp.h"
 #include "apps/HomeApp.h"
+#include "apps/ScriptsApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/SystemApp.h"
 #include "apps/TerminalApp.h"
@@ -27,6 +28,7 @@
 #include "hardware/Rgb.h"
 #include "hardware/SpiBus.h"
 #include "hardware/Storage.h"
+#include "script/ScriptRunner.h"
 #include "services/FileOps.h"
 #include "services/SerialConsole.h"
 #include "services/Settings.h"
@@ -61,6 +63,7 @@ class System {
   Clipboard clipboard_;
   SerialConsole console_;
   UsbService usb_;
+  ScriptRunner scripts_;
   Gfx gfx_;
   AppManager apps_;
   Services services_;
@@ -71,6 +74,7 @@ class System {
   EditorApp editorApp_;
   TerminalApp terminalApp_;
   UsbApp usbApp_;
+  ScriptsApp scriptsApp_;
   SettingsApp settingsApp_;
   AiSettingsApp aiSettingsApp_;
   SystemApp systemApp_;

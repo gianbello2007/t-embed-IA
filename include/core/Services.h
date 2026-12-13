@@ -17,6 +17,8 @@ class Display;
 class Gfx;
 class Input;
 class Rgb;
+class ScriptRunner;
+class ScriptsApp;
 class Settings;
 class SettingsApp;
 class TerminalApp;
@@ -48,6 +50,7 @@ struct Services {
   FileOps* files{nullptr};
   Clipboard* clipboard{nullptr};
   UsbService* usb{nullptr};
+  ScriptRunner* scripts{nullptr};
   // Apps that other apps open directly (editor from files, chat from editor…).
   ChatApp* chatApp{nullptr};
   FilesApp* filesApp{nullptr};
@@ -55,5 +58,6 @@ struct Services {
   TerminalApp* terminalApp{nullptr};
   SettingsApp* settingsApp{nullptr};
   UsbApp* usbApp{nullptr};
+  ScriptsApp* scriptsApp{nullptr};
   App* systemApp{nullptr};
 };

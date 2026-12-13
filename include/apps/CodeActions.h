@@ -5,6 +5,7 @@
 #include "ai/CodeBlocks.h"
 #include "core/Psram.h"
 #include "core/Services.h"
+#include "script/ScriptRunner.h"
 #include "ui/FilePicker.h"
 #include "ui/Keyboard.h"
 
@@ -25,6 +26,10 @@ class CodeActions {
   // Saves in the default folder under the suggested name and opens the editor.
   bool edit(const CodeBlock& block, size_t number);
   void copy(const CodeBlock& block);
+  // Python or JavaScript block (by fence tag or file name).
+  static bool runnable(const CodeBlock& block, ScriptRunner::Lang& lang);
+  // Opens the run confirmation screen for the block (marked as AI code).
+  bool run(const CodeBlock& block, size_t number);
 
   // Writes `block` into `directory/name` (unique).  Returns the path or "".
   PString write(const CodeBlock& block, const char* directory, const char* name);

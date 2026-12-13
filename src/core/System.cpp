@@ -36,6 +36,7 @@ void System::begin() {
   ai_.begin(aiConfig_, wifi_, spiBus_);
   console_.begin(wifi_, battery_, aiConfig_);
   usb_.begin(spiBus_);
+  scripts_.begin(files_, rgb_);
 
   services_.apps = &apps_;
   services_.gfx = &gfx_;
@@ -56,12 +57,14 @@ void System::begin() {
   services_.files = &files_;
   services_.clipboard = &clipboard_;
   services_.usb = &usb_;
+  services_.scripts = &scripts_;
   services_.chatApp = &chatApp_;
   services_.filesApp = &filesApp_;
   services_.editorApp = &editorApp_;
   services_.terminalApp = &terminalApp_;
   services_.settingsApp = &settingsApp_;
   services_.usbApp = &usbApp_;
+  services_.scriptsApp = &scriptsApp_;
   services_.systemApp = &systemApp_;
 
   if (!gfx_.begin(display_.tft())) {
@@ -81,10 +84,13 @@ void System::begin() {
   terminalApp_.begin(aiConfig_, ai_, chats_, files_);
   usbApp_.begin(usb_);
   usbApp_.attach(&services_);  // other apps open its screens before it is ever shown
+  scriptsApp_.begin(scripts_);
+  scriptsApp_.attach(&services_);  // same: files, editor, terminal and chat run scripts through it
   home_.add(&chatApp_);
   home_.add(&terminalApp_);
   home_.add(&filesApp_);
   home_.add(&editorApp_);
+  home_.add(&scriptsApp_);
   home_.add(&usbApp_);
   home_.add(&systemApp_);
   home_.add(&settingsApp_);

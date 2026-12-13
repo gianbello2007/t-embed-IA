@@ -2,7 +2,7 @@
 
 Firmware modular para transformar a LILYGO T-Embed CC1101 Plus em um assistente de produtividade portátil. A inteligência artificial é sempre remota: este firmware nunca tenta executar um modelo de linguagem no ESP32-S3.
 
-A imagem atual (Fase 6, v0.7.0) traz chat com **Claude** e **Gemini** por API (respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo), um **terminal com IA** (comandos próprios do firmware e blocos de código que viram arquivos no MicroSD), um **gerenciador de arquivos**, um **editor de texto e código** com destaque de sintaxe e alterações propostas pela IA, revisadas linha a linha antes de aplicar, e o **USB**: a placa digita textos e códigos no computador como um teclado (ABNT2, US e US internacional, sempre com prévia e confirmação) e envia arquivos do MicroSD para um programa receptor em Python. Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
+A imagem atual (Fase 7, v0.8.0) traz chat com **Claude** e **Gemini** por API (respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo), um **terminal com IA** (comandos próprios do firmware e blocos de código que viram arquivos no MicroSD), um **gerenciador de arquivos**, um **editor de texto e código** com destaque de sintaxe e alterações propostas pela IA, revisadas linha a linha antes de aplicar, e o **USB**: a placa digita textos e códigos no computador como um teclado (ABNT2, US e US internacional, sempre com prévia e confirmação) e envia arquivos do MicroSD para um programa receptor em Python, e **scripts Python e JavaScript** executados no próprio aparelho (MicroPython e QuickJS, com confirmação antes de rodar, permissões por pasta, tempo e memória limitados e botão de parar). Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
 
 ## Estado atual
 
@@ -23,16 +23,17 @@ A imagem atual (Fase 6, v0.7.0) traz chat com **Claude** e **Gemini** por API (r
 | Chaves de API | NVS (não criptografada), configuráveis na placa, no console USB ou no Web Flasher |
 | Arquivos (Fase 4) | Navegar, copiar, mover, renomear, apagar, buscar e enviar ao chat, com progresso e cancelamento |
 | Editor (Fase 4) | Arquivos até 8 MB, destaque de sintaxe, desfazer, buscar e substituir, salvamento atômico, alteração pela IA com revisão das diferenças |
-| Terminal (Fase 5) | 49 comandos (sistema, rede, arquivos, apps, IA, código, USB), modo IA, blocos de código para ver, salvar, editar, copiar, alterar e digitar no computador |
+| Terminal (Fase 5) | 52 comandos (sistema, rede, arquivos, apps, IA, código, scripts, USB), modo IA, blocos de código para ver, salvar, editar, executar, copiar, alterar e digitar no computador |
 | USB (Fase 6) | Teclado HID com 3 layouts, prévia, contagem, pausa, velocidade e atalhos; envio de arquivos por CDC com protocolo próprio e receptor Python (`tools/tembed_receiver.py`) |
-| Interpretadores | Ainda não implementados (Fase 7) |
+| Scripts (Fase 7) | Python (MicroPython 1.29) e JavaScript (QuickJS-ng 0.18) no aparelho: app Scripts, Executar em Arquivos, Editor, Terminal e blocos de código; confirmação, sandbox por pasta, LEDs com permissão, limites de tempo e memória, parada não capturável. C++ só como código-fonte. Detalhes em [docs/SCRIPTS.md](docs/SCRIPTS.md) |
 | CC1101 / nRF24 / IR | Não inicializados nesta etapa; nenhuma transmissão é feita |
 
 ## Compilar
 
-Instale PlatformIO Core e execute:
+Instale PlatformIO Core, baixe os motores de script (uma vez; precisa de git, make, gcc e Python 3 no Linux, macOS ou WSL) e execute:
 
 ```powershell
+bash tools/runtimes/fetch.sh
 pio run -e t_embed_ai
 pio run -e t_embed_ai -t upload
 pio device monitor -b 115200

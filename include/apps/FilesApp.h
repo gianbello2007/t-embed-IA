@@ -55,6 +55,7 @@ class FilesApp : public App {
     kRemount,
     kTypeUsb,
     kSendUsb,
+    kRunScript,
     kLocation = 100,  // + index into the locations table
     kNone = 999,
   };

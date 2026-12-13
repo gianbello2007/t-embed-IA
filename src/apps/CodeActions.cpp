@@ -1,6 +1,7 @@
 #include "apps/CodeActions.h"
 
 #include "apps/EditorApp.h"
+#include "apps/ScriptsApp.h"
 #include "core/AppManager.h"
 #include "core/Clipboard.h"
 #include "services/FileOps.h"
@@ -84,4 +85,30 @@ void CodeActions::copy(const CodeBlock& block) {
   snprintf(message, sizeof(message), "Copiado: %u linha%s", static_cast<unsigned>(block.lines),
            block.lines == 1 ? "" : "s");
   toast(message, theme::kGood);
+}
+
+bool CodeActions::runnable(const CodeBlock& block, ScriptRunner::Lang& lang) {
+  if (ScriptRunner::langForTag(block.lang.c_str(), lang)) return true;
+  return !block.filename.empty() && ScriptRunner::langForPath(block.filename.c_str(), lang);
+}
+
+bool CodeActions::run(const CodeBlock& block, size_t number) {
+  ScriptRunner::Job job;
+  if (services_->scriptsApp == nullptr || !runnable(block, job.lang)) {
+    toast("Só blocos Python ou JavaScript podem ser executados", theme::kWarning);
+    return false;
+  }
+  if (!block.closed) {
+    toast("Bloco incompleto: a resposta terminou no meio do código", theme::kWarning);
+    return false;
+  }
+  if (block.code.size() > ScriptsApp::kMaxSourceBytes) {
+    toast("Bloco acima de 256 KB", theme::kWarning);
+    return false;
+  }
+  job.source = block.code;
+  job.name = codeblocks::suggestedName(block, number);
+  job.fromAi = true;  // the confirmation screen says so; nothing runs before "Executar agora"
+  services_->scriptsApp->runJob(std::move(job));
+  return true;
 }

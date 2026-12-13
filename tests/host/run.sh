@@ -28,3 +28,39 @@ g++ "${FLAGS[@]}" tests/host/test_usb.cpp src/usb/KeyLayout.cpp src/usb/Transfer
 # against the real Python receiver.
 g++ "${FLAGS[@]}" tests/host/cdc_sim.cpp src/usb/TransferProtocol.cpp -o "$OUT/cdc_sim"
 python3 tests/host/test_transfer.py "$OUT/cdc_sim"
+
+# Script runner: the file sandbox (always) and the real MicroPython and
+# QuickJS engines (when tools/runtimes/fetch.sh has put them in lib/; CI sets
+# REQUIRE_RUNTIMES=1 so they can never be skipped there).
+g++ "${FLAGS[@]}" tests/host/test_script_sandbox.cpp src/script/ScriptSandbox.cpp src/services/Paths.cpp \
+    -o "$OUT/test_script_sandbox"
+"$OUT/test_script_sandbox"
+
+if [ -f lib/micropython/py/runtime.c ] && [ -f lib/quickjs/quickjs.c ]; then
+  # Third-party engines: built once per run without sanitizers (MicroPython's
+  # garbage collector scans the C stack, which AddressSanitizer would flag),
+  # with the same configuration as the firmware.  QuickJS keeps its asserts
+  # here (no NDEBUG) so a leaked object fails the test.
+  ENGINE="$OUT/engines"
+  rm -rf "$ENGINE" && mkdir -p "$ENGINE"
+  MP_SRC=(lib/micropython/py/*.c lib/micropython/extmod/*.c lib/micropython/shared/runtime/gchelper_generic.c)
+  for src in "${MP_SRC[@]}"; do
+    gcc -std=gnu99 -O1 -g -w -Ilib/micropython -Iinclude -c "$src" \
+        -o "$ENGINE/mp_$(echo "$src" | tr '/.' '__').o"
+  done
+  for src in quickjs libregexp libunicode dtoa; do
+    gcc -std=gnu11 -O1 -g -w -D__STDC_NO_ATOMICS__=1 -Ilib/quickjs -c "lib/quickjs/$src.c" -o "$ENGINE/qjs_$src.o"
+  done
+  gcc -std=gnu99 -O1 -g -Wall -Wextra -Wno-unused-parameter -Ilib/micropython -Iinclude \
+      -c src/script/PythonEngine.c -o "$ENGINE/PythonEngine.o"
+  gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -D__STDC_NO_ATOMICS__=1 -Ilib/quickjs -Iinclude \
+      -c src/script/JsEngine.c -o "$ENGINE/JsEngine.o"
+  g++ -std=gnu++17 -O1 -g -Wall -Wextra -Itests/host/stubs -Iinclude tests/host/test_scripts.cpp \
+      src/script/ScriptSandbox.cpp src/services/Paths.cpp "$ENGINE"/*.o -lm -lpthread -o "$OUT/test_scripts"
+  "$OUT/test_scripts"
+elif [ "${REQUIRE_RUNTIMES:-0}" = "1" ]; then
+  echo "lib/micropython or lib/quickjs missing: run tools/runtimes/fetch.sh" >&2
+  exit 1
+else
+  echo "script engines skipped (run tools/runtimes/fetch.sh to test MicroPython and QuickJS)"
+fi

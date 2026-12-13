@@ -12,6 +12,7 @@ on:
       - "webflasher/**"
       - "tools/**"
       - "tests/**"
+      - "lib/**"
       - ".github/workflows/build-and-publish.yml"
   pull_request:
     paths:
@@ -23,6 +24,7 @@ on:
       - "webflasher/**"
       - "tools/**"
       - "tests/**"
+      - "lib/**"
       - ".github/workflows/build-and-publish.yml"
   workflow_dispatch:
 
@@ -62,8 +64,19 @@ jobs:
       - name: Verify project contracts
         run: node tools/check-project.mjs
 
-      - name: Host unit tests (editor, terminal, USB keyboard, USB transfer end to end)
-        run: bash tests/host/run.sh
+      - name: Cache script interpreters
+        uses: actions/cache@v4
+        with:
+          path: |
+            lib/micropython
+            lib/quickjs
+          key: runtimes-${{ hashFiles('tools/runtimes/**', 'lib/micropython/mpconfigport.h', 'lib/micropython/library.json', 'lib/quickjs/library.json') }}
+
+      - name: Fetch script interpreters (MicroPython v1.29.0, QuickJS-ng v0.18.0, pinned commits)
+        run: bash tools/runtimes/fetch.sh
+
+      - name: Host unit tests (editor, terminal, USB, script sandbox, MicroPython and QuickJS)
+        run: REQUIRE_RUNTIMES=1 bash tests/host/run.sh
 
       - name: Build firmware
         run: pio run -e t_embed_ai
@@ -71,7 +84,7 @@ jobs:
       - name: Determine release version
         id: version
         shell: bash
-        run: echo "value=0.7.0+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "value=0.8.0+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Create Web Flasher release package
         shell: bash

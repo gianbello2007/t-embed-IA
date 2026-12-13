@@ -18,13 +18,15 @@ src/
   ai/         AiConfig (preferências e chaves na NVS), AiService (tarefa de rede), ClaudeProvider, GeminiProvider, histórico JSONL, CodeBlocks (blocos de código das respostas)
   terminal/   CommandLine (separação de argumentos, resolução de caminhos)
   usb/        KeyLayout (texto → teclas HID por layout), TransferProtocol (quadros, CRC, envio stop-and-wait), UsbService (troca de PHY, tarefas de digitação e de envio)
+  script/     ScriptApi (interface C dos motores), PythonEngine (MicroPython), JsEngine (QuickJS-ng), ScriptSandbox (caminhos permitidos), ScriptRunner (tarefa do script e host)
   editor/     TextBuffer (documento por linhas sobre o MicroSD), Syntax (destaque), LineDiff (diferenças linha a linha)
   ui/         tema, Gfx (fontes suaves, ícones, componentes, animações), ListView, teclado virtual, RichText (Markdown e TeX), FilePicker, Sheet (folha de ações e cartão de progresso)
-  apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, USB (+ HidTypeApp, CdcSendApp), Sistema, Configurações
+  apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, Scripts (+ ScriptRunApp), USB (+ HidTypeApp, CdcSendApp), Sistema, Configurações
   main.cpp    ponto de entrada Arduino mínimo
 include/      contratos públicos dos módulos
 data/cert/    pacote de autoridades raiz embutido no firmware
-tools/        geração de fontes, geração do pacote de CAs, checagem estrutural e o receptor USB (tembed_receiver.py)
+lib/          configuração dos motores de script (library.json, mpconfigport.h); as fontes vêm de tools/runtimes/fetch.sh
+tools/        geração de fontes, geração do pacote de CAs, checagem estrutural, o receptor USB (tembed_receiver.py) e runtimes/fetch.sh (MicroPython e QuickJS-ng fixados)
 tests/host/   testes de lógica compilados para o computador (AddressSanitizer e UBSan), executados no CI
 ```
 
@@ -102,6 +104,15 @@ System::tick (sem bloqueio):
 - O envio roda na tarefa `usb-xfer` (núcleo 1, prioridade 2), que responde ao receptor mesmo sem envio em andamento e executa o `xfer::Sender` (stop-and-wait, reenvio por tempo ou NAK, CRC por bloco e do arquivo). A UI pede envio e cancelamento por variáveis e lê o estado copiado sob `portMUX`; a tarefa nunca espera a UI. A leitura do arquivo trava o `SpiBus` a cada bloco de 4 KB.
 - O protocolo e o receptor estão em [USB.md](USB.md). O mesmo `TransferProtocol.cpp` do firmware é testado no CI contra o receptor Python real (`tests/host/cdc_sim.cpp` + `test_transfer.py`).
 
+### Scripts
+
+- Dois motores reais, compilados como bibliotecas: MicroPython 1.29.0 (porta embed) e QuickJS-ng 0.18.0. A escolha e a comparação estão em [SCRIPTS.md](SCRIPTS.md). Não há interpretador nem compilador de C++.
+- Os motores são C puro e só falam com a placa por `script_host_t` (`include/script/ScriptApi.h`): memória, console, entrada, parada, tempo, arquivos e LEDs. Os mesmos arquivos rodam no computador nos testes (`tests/host/test_scripts.cpp`).
+- `ScriptRunner` executa um script por vez na tarefa `script` (núcleo 0, prioridade 1, pilha de 32 KB na RAM interna). A memória do interpretador vem da PSRAM. A UI lê a saída em pedaços sob mutex (com freio a partir de 32 KB pendentes), responde `input()` por semáforo e pede a parada por variável; a tarefa cede a CPU a cada 30 ms.
+- Parar e tempo máximo: o MicroPython consulta o host a cada 64 saltos (`MICROPY_VM_HOOK_*`) e aborta a VM com `mp_sched_vm_abort`; o QuickJS usa o *interrupt handler*. Nos dois casos o erro não pode ser capturado pelo script.
+- `ScriptSandbox` resolve cada caminho: só a pasta do script e as subpastas (pastas do sistema e a raiz caem na pasta da linguagem), nomes válidos para FAT, leitura e gravação conforme a permissão. Os arquivos passam por `FileOps` (trava do `SpiBus`). Os LEDs ficam com o script só com permissão; o `Rgb` mostra as cores no laço da UI e restaura o estado no fim.
+- `ScriptRunApp` é a tela de confirmação, o console e o resultado; `ScriptsApp` reúne exemplos, novos scripts e permissões padrão (NVS `tembed-script`). Arquivos, Editor, Terminal e o visualizador de código abrem a mesma tela.
+
 ### Texto rico
 
 `RichText` diagrama a resposta em linhas: títulos, listas, citações, regras, blocos de código com fundo, tabelas em fonte mono, **negrito**, `código` e matemática (`$…$`, `\(…\)`, `$$…$$`), que é convertida de TeX para Unicode (frações, índices, raízes, letras gregas, ℝ, ∑, ∫…). Caracteres que as fontes não têm são trocados por equivalentes ou descartados, nunca viram quadrados.
@@ -121,13 +132,14 @@ App empilhável que devolve o texto por callback. Categorias `abc`, `àé`, `123
 | captura/reprodução de áudio | 0 | buffer PSRAM + fila | sem competir com renderização |
 | digitação USB (`usb-type`, implementada) | 1 | notificação + variáveis atômicas | só depois de "Digitar agora"; cancela ao sair da tela |
 | envio USB (`usb-xfer`, implementada) | 1 | pedido/estado sob `portMUX` + `SpiBus` | responde ao receptor; nunca grava sem ele |
+| script (`script`, implementada) | 0 | saída sob mutex, `input()` por semáforo, parada por variável | só depois de "Executar agora"; para ao sair da tela |
 
 As demais tarefas só serão criadas quando uma fase precisar delas e depois da medição de uso de RAM na placa.
 
 ## Dados persistentes
 
 - MicroSD: conversas JSONL, documentos, projetos, scripts, cache, logs, temporários e backups dentro de `/T-EMBED-AI`. Recentes do editor em `/T-EMBED-AI/CONFIG/recent.txt`; diário de troca em `/T-EMBED-AI/CONFIG/commit.journal`.
-- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5), configurações da interface (`tembed-cfg`), preferências de IA (`tembed-ai`), chaves de API (`tembed-keys`) e preferências do teclado USB (`tembed-usb`: layout, velocidade, quebra de linha, tabulação, recuo). A NVS não é criptografada: acesso físico à flash permite extrair senhas e chaves. Ativar criptografia de flash exige queimar eFuses (irreversível) e por isso não é feito pelo firmware; a decisão fica para a fase de refinamento, com o usuário.
+- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5), configurações da interface (`tembed-cfg`), preferências de IA (`tembed-ai`), chaves de API (`tembed-keys`), preferências do teclado USB (`tembed-usb`: layout, velocidade, quebra de linha, tabulação, recuo) e permissões padrão dos scripts (`tembed-script`: arquivos, LEDs, tempo máximo, memória). A NVS não é criptografada: acesso físico à flash permite extrair senhas e chaves. Ativar criptografia de flash exige queimar eFuses (irreversível) e por isso não é feito pelo firmware; a decisão fica para a fase de refinamento, com o usuário.
 - Flash interna: apenas NVS e armazenamento técnico do firmware; não contém chats nem chaves em texto simples.
 
 ## Renderização
@@ -136,4 +148,4 @@ A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um s
 
 ## Próximo marco
 
-Fase 7: interpretadores de scripts Python e JavaScript (MicroPython ou equivalente, nunca um interpretador de C++), com saída na tela e acesso controlado ao MicroSD.
+Fase 8: Laboratório de hardware (diagnósticos de display, bateria, MicroSD, LEDs, entrada, I2C e rádios só em leitura, sem transmissões inseguras).

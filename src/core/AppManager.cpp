@@ -52,6 +52,30 @@ void AppManager::pop() {
   startTransition(false);
 }
 
+bool AppManager::contains(const App* app) const {
+  for (uint8_t i = 0; i < depth_; ++i) {
+    if (stack_[i] == app) return true;
+  }
+  return false;
+}
+
+void AppManager::replace(App* app) {
+  if (app == nullptr) return;
+  if (depth_ <= 1) {
+    push(app);
+    return;
+  }
+  services_->gfx->snapshot();
+  App* leaving = stack_[--depth_];
+  stack_[depth_] = nullptr;
+  leaving->onExit();
+  stack_[depth_++] = app;
+  app->attach(services_);
+  app->onEnter();
+  app->invalidate();
+  startTransition(true);
+}
+
 void AppManager::home() {
   if (depth_ <= 1) return;
   services_->gfx->snapshot();

@@ -4,6 +4,7 @@
 
 #include "ai/AiService.h"
 #include "apps/ChatApp.h"
+#include "apps/ScriptsApp.h"
 #include "apps/UsbApp.h"
 #include "core/AppManager.h"
 #include "core/Clipboard.h"
@@ -127,14 +128,41 @@ void EditorApp::begin(AiService& ai) {
   ai_ = &ai;
 }
 
-void EditorApp::openFile(const char* path) {
+void EditorApp::openFile(const char* path, uint32_t line, const char* aiRequest) {
   pendingPath_.assign(path);
+  pendingLine_ = line;
+  pendingAi_.assign(aiRequest != nullptr ? aiRequest : "");
   openedWithFile_ = true;
 }
 
 void EditorApp::openStart() {
   pendingPath_.clear();
+  pendingLine_ = 0;
+  pendingAi_.clear();
   openedWithFile_ = false;
+}
+
+void EditorApp::returnFromScript(uint32_t line, const char* aiRequest) {
+  if (mode_ != Mode::kEdit) return;
+  jumpAndAsk(line, PString(aiRequest != nullptr ? aiRequest : ""));
+}
+
+void EditorApp::jumpAndAsk(uint32_t line, const PString& request) {
+  if (line > 0 && buffer_.lineCount() > 0) {
+    cursor_ = std::min<size_t>(line - 1, buffer_.lineCount() - 1);
+    ensureVisible();
+  }
+  if (request.empty()) return;
+  if (ai_->busy()) {
+    toast("A IA está ocupada com outro pedido", theme::kWarning);
+    return;
+  }
+  if (buffer_.byteSize() > kAiMaxBytes) {
+    toast("Arquivo acima de 64 KB: grande demais para a IA", theme::kWarning);
+    return;
+  }
+  aiInstruction_ = request;
+  startAi(aiInstruction_);
 }
 
 const char* EditorApp::title() const {
@@ -154,6 +182,10 @@ void EditorApp::onEnter() {
   if (!pendingPath_.empty()) {
     const PString path = pendingPath_;
     pendingPath_.clear();
+    loadLine_ = pendingLine_;
+    loadAi_ = pendingAi_;
+    pendingLine_ = 0;
+    pendingAi_.clear();
     beginLoad(path.c_str());
     return;
   }
@@ -534,6 +566,10 @@ void EditorApp::openMainMenu() {
   sheet_.add(kSaveAs, Icon::kFolder, "Salvar como…");
   sheet_.add(kAskAi, Icon::kAi, "Pedir alteração à IA…");
   sheet_.add(kAnalyze, Icon::kChat, "Analisar no chat");
+  ScriptRunner::Lang scriptLang;
+  if (services_->scriptsApp != nullptr && ScriptRunner::langForPath(path_.c_str(), scriptLang)) {
+    sheet_.add(kRun, Icon::kPlay, "Executar", ScriptRunner::engineName(scriptLang), theme::kAccent);
+  }
   if (services_->usbApp != nullptr) sheet_.add(kTypeUsb, Icon::kKeyboard, "Digitar no computador", "teclado USB");
   sheet_.add(kInfo, Icon::kInfo, "Informações");
   sheet_.add(kClose, Icon::kCross, "Fechar");
@@ -741,6 +777,9 @@ void EditorApp::runAction(int action) {
     case kTypeUsb:
       typeOnComputer();
       break;
+    case kRun:
+      runScript();
+      break;
     case kInfo:
       showInfo();
       break;
@@ -850,6 +889,8 @@ void EditorApp::tick() {
     if (!buffer_.indexStep(48 * 1024, done)) {
       toast(buffer_.error(), theme::kError);
       source_.close();
+      loadLine_ = 0;
+      loadAi_.clear();
       if (openedWithFile_) {
         services_->apps->pop();
       } else {
@@ -861,6 +902,13 @@ void EditorApp::tick() {
       mode_ = Mode::kEdit;
       rememberRecent(path_.c_str());
       ensureVisible();
+      if (loadLine_ > 0 || !loadAi_.empty()) {
+        const uint32_t line = loadLine_;
+        const PString request = loadAi_;
+        loadLine_ = 0;
+        loadAi_.clear();
+        jumpAndAsk(line, request);
+      }
     }
     invalidate();
   } else if (mode_ == Mode::kAiWaiting) {
@@ -1060,6 +1108,11 @@ void EditorApp::startAi(const PString& instruction) {
   message.text += "\n";
   message.text += content;
   message.text += fence;
+  ScriptRunner::Lang scriptLang;
+  if (ScriptRunner::langForPath(path_.c_str(), scriptLang)) {
+    message.text += "\n\n";
+    message.text += ScriptRunner::aiRuntimeNote(scriptLang);
+  }
   aiChat_.clear();
   aiChat_.messages.push_back(std::move(message));
   aiText_.clear();
@@ -1360,6 +1413,31 @@ void EditorApp::typeOnComputer() {
     if (i + 1 < buffer_.lineCount()) text += '\n';
   }
   services_->usbApp->typeText(text.data(), text.size(), path_.empty() ? "documento novo" : paths::base(path_.c_str()));
+}
+
+void EditorApp::runScript() {
+  // Runs what is on screen, saved or not; the confirmation screen comes first.
+  ScriptRunner::Job job;
+  if (!ScriptRunner::langForPath(path_.c_str(), job.lang)) return;
+  if (buffer_.byteSize() > ScriptsApp::kMaxSourceBytes) {
+    toast("Script acima de 256 KB", theme::kWarning);
+    return;
+  }
+  PString line;
+  job.source.reserve(buffer_.byteSize() + 1);
+  for (size_t i = 0; i < buffer_.lineCount(); ++i) {
+    if (!buffer_.line(i, line)) {
+      toast("Erro ao ler o texto", theme::kError);
+      return;
+    }
+    job.source += line;
+    if (i + 1 < buffer_.lineCount()) job.source += '\n';
+  }
+  job.name.assign(paths::base(path_.c_str()));
+  job.folder = paths::parent(path_.c_str());
+  job.path = path_;
+  job.fromEditor = true;
+  services_->scriptsApp->runJob(std::move(job));
 }
 
 void EditorApp::analyzeInChat() {

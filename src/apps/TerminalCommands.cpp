@@ -9,6 +9,7 @@
 #include "apps/ChatApp.h"
 #include "apps/EditorApp.h"
 #include "apps/FilesApp.h"
+#include "apps/ScriptsApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/TerminalApp.h"
 #include "apps/UsbApp.h"
@@ -53,7 +54,7 @@ const TerminalApp::Command TerminalApp::kCommands[] = {
   {"chat",     "apps",     "chat",                      "abre o Chat IA", &TerminalApp::cmdChat},
   {"files",    "apps",     "files [pasta]",             "abre o gerenciador de arquivos", &TerminalApp::cmdFiles},
   {"editor",   "apps",     "editor [arquivo]",          "abre o editor", &TerminalApp::cmdEditor},
-  {"scripts",  "apps",     "scripts",                   "abre a pasta de scripts", &TerminalApp::cmdScripts},
+  {"scripts",  "apps",     "scripts",                   "abre o app Scripts (Python e JavaScript)", &TerminalApp::cmdScripts},
   {"settings", "apps",     "settings",                  "abre as configurações", &TerminalApp::cmdSettings},
   {"system",   "apps",     "system",                    "abre o painel Sistema", &TerminalApp::cmdSystem},
   // ia
@@ -76,6 +77,10 @@ const TerminalApp::Command TerminalApp::kCommands[] = {
   {"copy",     "código",   "copy <n>",                  "copia o bloco n (cole no editor)", &TerminalApp::cmdCopy},
   {"change",   "código",   "change <n> <pedido>",       "pede à IA uma alteração no bloco n", &TerminalApp::cmdChange},
   // usb
+  {"run",      "scripts",  "run <arquivo|n>",           "executa um script .py/.js ou o bloco n (com tela de confirmação)", &TerminalApp::cmdRun},
+  {"python",   "scripts",  "python <arquivo|n>",        "executa um script Python no MicroPython (py, python3)", &TerminalApp::cmdRun},
+  {"js",       "scripts",  "js <arquivo|n>",            "executa um script JavaScript no QuickJS (node)", &TerminalApp::cmdRun},
+
   {"usb",      "usb",      "usb [abrir|type <n>|type <arquivo>|send <arquivo>]", "estado do USB; digitar no computador ou enviar arquivo (sempre com confirmação na tela)", &TerminalApp::cmdUsb},
 };
 // clang-format on
@@ -740,8 +745,58 @@ void TerminalApp::cmdEditor(int argc, char* argv[], const char* line) {
 }
 
 void TerminalApp::cmdScripts(int, char**, const char*) {
-  services_->filesApp->openAt("/T-EMBED-AI/SCRIPTS");
-  services_->apps->push(services_->filesApp);
+  if (services_->scriptsApp != nullptr) services_->apps->push(services_->scriptsApp);
+}
+
+void TerminalApp::cmdRun(int argc, char* argv[], const char*) {
+  // The command the user typed decides the language (run: by extension or
+  // by the block's fence tag).
+  bool forced = false;
+  ScriptRunner::Lang lang = ScriptRunner::Lang::kPython;
+  if (strcmp(argv[0], "python") == 0 || strcmp(argv[0], "py") == 0 || strcmp(argv[0], "python3") == 0) {
+    forced = true;
+  } else if (strcmp(argv[0], "js") == 0 || strcmp(argv[0], "node") == 0) {
+    forced = true;
+    lang = ScriptRunner::Lang::kJavaScript;
+  }
+  if (argc < 2) {
+    printFormat(Kind::kError, "uso: %s <arquivo%s|n do bloco>", argv[0],
+                forced ? (lang == ScriptRunner::Lang::kPython ? ".py" : ".js") : "");
+    print(Kind::kMuted, "não há modo interativo: crie o script no editor ou peça à IA e rode com run");
+    return;
+  }
+  ScriptsApp* scripts = services_->scriptsApp;
+  if (scripts == nullptr) return;
+  char* end = nullptr;
+  strtol(argv[1], &end, 10);
+  if (end != argv[1] && *end == '\0') {  // a number: code block of this session
+    size_t index = 0;
+    if (!blockArg(argc, argv, index)) return;
+    const CodeBlock& block = blocks_[index];
+    ScriptRunner::Lang blockLang;
+    if (!CodeActions::runnable(block, blockLang)) {
+      printFormat(Kind::kError, "o bloco %u não é Python nem JavaScript", static_cast<unsigned>(index + 1));
+      return;
+    }
+    if (forced && blockLang != lang) {
+      printFormat(Kind::kError, "o bloco %u é %s: use run %u", static_cast<unsigned>(index + 1),
+                  ScriptRunner::langName(blockLang), static_cast<unsigned>(index + 1));
+      return;
+    }
+    if (actions_.run(block, index + 1)) print(Kind::kMuted, "revise o código e escolha Executar agora");
+    return;
+  }
+  const PString path = resolve(argv[1]);
+  ScriptRunner::Lang fileLang;
+  if (!ScriptRunner::langForPath(path.c_str(), fileLang)) {
+    printFormat(Kind::kError, "não é um script .py ou .js: %s", cmdline::pretty(path.c_str()).c_str());
+    return;
+  }
+  if (forced && fileLang != lang) {
+    printFormat(Kind::kError, "%s é %s: use run", cmdline::pretty(path.c_str()).c_str(), ScriptRunner::langName(fileLang));
+    return;
+  }
+  if (scripts->runFile(path.c_str())) print(Kind::kMuted, "confira as permissões e escolha Executar agora");
 }
 
 void TerminalApp::cmdSettings(int, char**, const char*) {

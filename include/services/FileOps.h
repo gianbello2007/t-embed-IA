@@ -4,23 +4,10 @@
 #include <FS.h>
 
 #include "core/Psram.h"
+#include "services/Paths.h"
 
 class SpiBus;
 class Storage;
-
-// Path helpers (UTF-8, '/' separated, no trailing slash except the root).
-namespace paths {
-PString join(const char* directory, const char* name);
-PString parent(const char* path);
-const char* base(const char* path);
-// Extension without the dot, or "" when there is none.
-const char* extension(const char* path);
-// A FAT-safe file or folder name: 1..96 bytes, no / \ : * ? " < > | and no
-// control characters, not "." or "..", no trailing space or dot.
-bool validName(const char* name);
-// True when `path` is `ancestor` or lies inside it.
-bool within(const char* path, const char* ancestor);
-}  // namespace paths
 
 struct DirEntry {
   PString name;
@@ -72,6 +59,8 @@ class FileOps {
   // Up to `maxBytes` starting at `offset` (the tail of a log, for example).
   bool readRange(const char* path, uint32_t offset, size_t maxBytes, PString& out);
   bool writeText(const char* path, const char* data, size_t length);
+  // Adds to the end of a file (created when missing).  Not atomic.
+  bool appendText(const char* path, const char* data, size_t length);
 
  private:
   bool existsLocked(const char* path);

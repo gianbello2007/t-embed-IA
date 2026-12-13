@@ -43,9 +43,14 @@ class SdTextSource : public TextSource {
 class EditorApp : public App {
  public:
   void begin(AiService& ai);
-  // Configure before pushing.  openFile() opens straight into the file.
-  void openFile(const char* path);
+  // Configure before pushing.  openFile() opens straight into the file,
+  // optionally at `line` (1-based) and with a request for the AI, which is
+  // sent once the file is loaded (its answer is reviewed as a diff).
+  void openFile(const char* path, uint32_t line = 0, const char* aiRequest = nullptr);
   void openStart();
+  // Back from a script started with Executar: jump to `line` (0 = stay)
+  // and, with a request, ask the AI.  Call it before popping the run screen.
+  void returnFromScript(uint32_t line, const char* aiRequest);
 
   const char* name() const override { return "Editor"; }
   const char* title() const override;
@@ -81,6 +86,7 @@ class EditorApp : public App {
     kAskAi,
     kAnalyze,
     kTypeUsb,
+    kRun,
     kInfo,
     kClose,
     kSaveAndClose,
@@ -140,6 +146,8 @@ class EditorApp : public App {
   void drawReview(Gfx& gfx);
   void analyzeInChat();
   void typeOnComputer();
+  void runScript();
+  void jumpAndAsk(uint32_t line, const PString& request);
 
   void toast(const char* text, uint16_t color = theme::kText);
 
@@ -147,6 +155,10 @@ class EditorApp : public App {
   Mode mode_{Mode::kStart};
   bool openedWithFile_{false};
   PString pendingPath_;
+  uint32_t pendingLine_{0};
+  PString pendingAi_;
+  uint32_t loadLine_{0};  // applied once the file finishes loading
+  PString loadAi_;
   PString path_;
   SdTextSource source_;
   TextBuffer buffer_;

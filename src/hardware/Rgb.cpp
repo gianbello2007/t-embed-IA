@@ -30,6 +30,7 @@ void Rgb::begin() {
 
 void Rgb::setStatus(LedStatus status) {
   status_ = status;
+  if (script_) return;
   fill_solid(leds, pins::kRgbCount, colorFor(status_));
   FastLED.show();
 }
@@ -42,10 +43,55 @@ void Rgb::setBrightness(uint8_t brightness) {
 void Rgb::setActivity(bool active, uint32_t color) {
   activity_ = active;
   activityColor_ = color;
-  if (!active) setStatus(status_);
+  if (!active && !script_) setStatus(status_);
 }
 
+int Rgb::count() const { return pins::kRgbCount; }
+
+void Rgb::beginScript() {
+  portENTER_CRITICAL(&mux_);
+  memset(scriptColors_, 0, sizeof(scriptColors_));
+  script_ = true;
+  scriptDirty_ = true;
+  restore_ = false;
+  portEXIT_CRITICAL(&mux_);
+}
+
+void Rgb::setScriptPixel(int index, uint8_t red, uint8_t green, uint8_t blue) {
+  portENTER_CRITICAL(&mux_);
+  for (int i = 0; i < pins::kRgbCount; ++i) {
+    if (index < 0 || index == i) {
+      scriptColors_[i][0] = red;
+      scriptColors_[i][1] = green;
+      scriptColors_[i][2] = blue;
+    }
+  }
+  scriptDirty_ = true;
+  portEXIT_CRITICAL(&mux_);
+}
+
+void Rgb::endScript() { restore_ = true; }
+
 void Rgb::tick() {
+  if (restore_) {
+    restore_ = false;
+    script_ = false;
+    setStatus(status_);
+    return;
+  }
+  if (script_) {
+    // The global brightness setting still caps what a script shows.
+    if (!scriptDirty_ || millis() - lastFrame_ < 16) return;
+    lastFrame_ = millis();
+    portENTER_CRITICAL(&mux_);
+    for (uint8_t i = 0; i < pins::kRgbCount; ++i) {
+      leds[i] = CRGB(scriptColors_[i][0], scriptColors_[i][1], scriptColors_[i][2]);
+    }
+    scriptDirty_ = false;
+    portEXIT_CRITICAL(&mux_);
+    FastLED.show();
+    return;
+  }
   if (!activity_ || millis() - lastFrame_ < 40) return;
   lastFrame_ = millis();
   // A soft comet running around the 8 LEDs.
