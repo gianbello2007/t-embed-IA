@@ -13,6 +13,7 @@
 | Testes de lógica no computador | `bash tests/host/run.sh` (buffer do editor, desfazer, busca, substituição, salvamento, diff com 400 casos aleatórios, destaque de sintaxe, conversor de TeX, blocos de código, argumentos e caminhos do terminal, tabelas de teclado USB e protocolo de envio), com AddressSanitizer e UBSan; executados no CI |
 | Scripts (lógica e motores) | `tests/host/test_script_sandbox.cpp` (regras de caminho) e `tests/host/test_scripts.cpp`: MicroPython e QuickJS reais no computador, com saída, linha do erro, entrada, parada e tempo máximo não capturáveis, falta de memória, recursão, permissões de arquivos e LEDs, saída da pasta, imports, timers e Promises; executados no CI. Não substituem o teste na placa (Xtensa, pilha de 32 KB, PSRAM) |
 | Hardware Lab (lógica) | `tests/host/test_lab.cpp`: codificação e decodificação de IR (NEC, NEC estendido, Samsung32, Sony 12/15/20 bits) com distorção típica de receptor e quadros corrompidos, quadros do PN532 (checksums, ACK, versão, cartões com UID de 4 e 7 bytes, tipo provável), palavra de frequência e RSSI do CC1101, veredito da sonda nRF24, decodificação do BQ25896/BQ27220, gerador de tons (frequência, volume, fades, varredura, escala), medidor de nível e padrão do teste do MicroSD; executados no CI. Não substituem o teste na placa |
+| Estabilidade e energia (lógica) | `tests/host/test_health.cpp`: registro de boot (lixo da RTC após ligar, checksum, ligar do zero), três falhas seguidas levando ao modo de segurança, reinício normal saindo dele, sessão estável zerando a contagem, níveis de memória, rotação do log, estágios da tela (escurecer, desligar, desligados, desligar antes de escurecer), CPU por estágio e o relatório de diagnóstico (conteúdo, variações, corte seguro em todos os tamanhos de buffer sem quebrar UTF-8); executados no CI. Não substituem o teste na placa |
 | Envio USB ponta a ponta (lógica) | `tests/host/test_transfer.py`: o código de envio do firmware contra o receptor Python real por um pipe, com quadros perdidos e corrompidos, nomes perigosos e cancelamento; executado no CI. Não substitui o teste com o cabo |
 | Teste físico | Pendente: não há placa conectada a esta sessão |
 
@@ -223,6 +224,43 @@ Abra Início → Hardware Lab (ou `lab` no terminal).
 | MicroSD: pastas | Apagar uma pasta vazia do sistema no PC, voltar e "Criar pastas que faltam" | 16 de 16 |
 | Sair de cada seção | Sair de cada tela com o botão voltar | microfone, alto-falante, campo NFC, receptor CC1101 e IR desligados (PSRAM volta ao nível de antes em Sistema) |
 
+## Protocolo de teste físico da Fase 9
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.0.0-rc.1" |
+| Reinício pelo sistema | Sistema → Reiniciar (apertar duas vezes) | volta ao Início; Último reinício "reinício pelo sistema" |
+| Relatório | Sistema → Salvar relatório de diagnóstico; `diag` no terminal; `diag` no console serial | arquivo em `LOGS/diagnostico-….txt` com as seções Inicialização, Memória, Tela, MicroSD, Energia, Rede e IA, Barramentos; sem senha, chave, nome de rede ou MAC |
+| Pilhas | No relatório, após usar Chat, um script e o USB | nenhuma tarefa com menos de 1024 B de pilha livre (anotar os valores) |
+| Escurecer | Configurações → Tela: Escurecer após 15 s; esperar | a tela escurece em 15 s; o primeiro toque só acende, não age no app |
+| Desligar a tela | Desligar a tela após 1 min; esperar | backlight apaga, LEDs apagam; um toque acende a tela no mesmo lugar, sem lixo na imagem |
+| CPU a 80 MHz | Com a tela desligada por 1 min, acordar e ver Sistema → Chip | volta a 240 MHz; Wi-Fi continua conectado; uma pergunta ao Chat funciona |
+| Resposta com a tela desligada | Pergunte algo longo no Chat e deixe a tela desligar | ao acordar, a resposta está completa e salva |
+| Tela segura acordada | Digitar no computador (USB) ou rodar `primos.py` por mais de 1 min com "Desligar após 1 min" | a tela não desliga enquanto a tarefa roda |
+| Consumo | Medidor USB ou Lab → Bateria (corrente média) com a tela ligada, escurecida e desligada | anotar os três valores; desligada deve ser bem menor que ligada |
+| CC1101 dormindo | Relatório → Barramentos | "CC1101: respondeu e está em repouso (SPWD)" |
+| Watchdog | Teste de bancada opcional: nenhum caminho normal trava o laço; se a placa reiniciar sozinha, salvar o relatório logo depois | Último reinício e "Sessão anterior" mostram onde estava |
+| Memória ao longo do uso | 30 min alternando Chat, Arquivos, Editor e Lab; depois Sistema | memória interna mínima acima de 24 KB; nenhum aviso de memória baixa |
+
+## Critérios de aceitação (seção 24 da especificação)
+
+"Código" = implementado e compilando no CI; "computador" = coberto por testes no computador; "placa" = só a placa confirma. Nenhum item foi confirmado na placa ainda.
+
+| Área | Critério | Estado | Como confirmar na placa |
+| --- | --- | --- | --- |
+| Sistema | Inicialização confiável | código + computador (modo de segurança, registro de boot) | Fases 1 e 9 |
+| Sistema | Navegação, encoder, botões | código | Fases 1, 2 e Lab → Encoder |
+| Sistema | Gerenciamento de memória | código (PSRAM para buffers, monitor, relatório de memória no CI) | Fase 9: Memória ao longo do uso |
+| Sistema | Ausência de bloqueios prolongados | código (tarefas para rede, USB e scripts; jobs em fatias; watchdog de 30 s) | Fase 9 e uso normal |
+| Interface | Resolução, adaptação ao display, animações, rolagem, teclado, indicadores | código | Fase 2 e Lab → Display |
+| IA | Requisições reais, autenticação, respostas, streaming, histórico, erros, anexos | código (Claude e Gemini) | Fase 3 com chaves reais |
+| Arquivos | Leitura, escrita, edição, salvamento, navegação, recuperação de erros | código + computador (buffer do editor, diário) | Fase 4 |
+| USB | HID e transferência CDC | código + computador (protocolo ponta a ponta) | Fase 6 em Windows e Linux |
+| Interpretadores | Execução real, saída, erros, controle de recursos | código + computador (MicroPython e QuickJS reais) | Fase 7 |
+| Hardware | Inicialização dos periféricos, sem conflito de barramento, diagnóstico, pinagem, energia | código + computador (lógica do Lab) | Fase 8 (Lab) e Fase 9 (energia) |
+
+O roteiro em ordem para uma sessão de testes está em [TEST_PLAN.md](TEST_PLAN.md).
+
 ## Bloqueadores antes da próxima fase
 
 - Confirmar revisão física e a presença ou ausência de nRF24L01.
@@ -234,3 +272,5 @@ Abra Início → Hardware Lab (ou `lab` no terminal).
 - Executar o protocolo da Fase 6 em Windows e Linux, e registrar se o console volta sem desligar a placa.
 - Executar o protocolo da Fase 7 e anotar o tempo do `primos.py` e a profundidade de recursão alcançada com a pilha de 32 KB.
 - Executar o protocolo da Fase 8 e anotar os quadros por segundo do display, as velocidades do MicroSD, a versão do CC1101 e se o nRF24 existe na unidade.
+- Executar o protocolo da Fase 9 e anotar o consumo com a tela ligada, escurecida e desligada, a folga de pilha de cada tarefa e a memória interna mínima depois de 30 min de uso.
+- Decidir, depois da validação, se a criptografia de flash/NVS será ativada (irreversível; ver ARCHITECTURE.md).

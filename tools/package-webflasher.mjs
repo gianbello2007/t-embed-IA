@@ -17,7 +17,7 @@ function help(message) {
 
 const version = argument("--version");
 const bootApp0 = argument("--boot-app0");
-if (!version || !/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][\w.-]+)?$/.test(version)) {
+if (!version || !/^[0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version)) {
   help("informe uma versão semântica, por exemplo 0.1.0");
 } else if (!bootApp0) {
   help("informe o caminho do boot_app0.bin");

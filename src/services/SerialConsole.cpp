@@ -3,6 +3,7 @@
 #include <esp_heap_caps.h>
 
 #include "ai/AiConfig.h"
+#include "core/HealthMonitor.h"
 
 namespace {
 // Splits `line` in place.  Returns the number of arguments, or -1 on an
@@ -93,7 +94,7 @@ void SerialConsole::execute(char* line) {
 
   const char* command = argv[0];
   if (strcmp(command, "help") == 0) {
-    Serial.println("OK comandos: status | battery | wifi list | wifi scan | wifi connect |");
+    Serial.println("OK comandos: status | battery | diag | wifi list | wifi scan | wifi connect |");
     Serial.println("   wifi disconnect | wifi add \"ssid\" \"senha\" | wifi forget \"ssid\" |");
     Serial.println("   ai status | ai provider claude|gemini | ai model claude|gemini \"id\" |");
     Serial.println("   ai key claude|gemini \"chave\" | ai forget claude|gemini");
@@ -109,6 +110,17 @@ void SerialConsole::execute(char* line) {
   }
   if (strcmp(command, "battery") == 0) {
     printBattery();
+    return;
+  }
+  if (strcmp(command, "diag") == 0) {
+    if (health_ == nullptr) {
+      Serial.println("ERR monitor de saúde indisponível");
+      return;
+    }
+    const PString report = health_->report();
+    Serial.println("OK relatório de diagnóstico");
+    Serial.write(reinterpret_cast<const uint8_t*>(report.data()), report.size());
+    Serial.println();
     return;
   }
   if (strcmp(command, "wifi") != 0 || argc < 2) {

@@ -2,7 +2,7 @@
 
 Firmware modular para transformar a LILYGO T-Embed CC1101 Plus em um assistente de produtividade portátil. A inteligência artificial é sempre remota: este firmware nunca tenta executar um modelo de linguagem no ESP32-S3.
 
-A imagem atual (Fase 8, v0.9.0) traz chat com **Claude** e **Gemini** por API (respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo), um **terminal com IA** (comandos próprios do firmware e blocos de código que viram arquivos no MicroSD), um **gerenciador de arquivos**, um **editor de texto e código** com destaque de sintaxe e alterações propostas pela IA, revisadas linha a linha antes de aplicar, e o **USB**: a placa digita textos e códigos no computador como um teclado (ABNT2, US e US internacional, sempre com prévia e confirmação) e envia arquivos do MicroSD para um programa receptor em Python, **scripts Python e JavaScript** executados no próprio aparelho (MicroPython e QuickJS, com confirmação antes de rodar, permissões por pasta, tempo e memória limitados e botão de parar) e o **Hardware Lab**, um banco de testes de cada parte da placa (display, encoder, LEDs, microfone, alto-falante, NFC, CC1101, nRF24, infravermelho, bateria e MicroSD) que nunca transmite por rádio. Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
+A imagem atual (v1.0.0-rc.1, com as fases 0 a 9 completas no código e **ainda não testada na placa**) traz chat com **Claude** e **Gemini** por API (respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo), um **terminal com IA** (comandos próprios do firmware e blocos de código que viram arquivos no MicroSD), um **gerenciador de arquivos**, um **editor de texto e código** com destaque de sintaxe e alterações propostas pela IA, revisadas linha a linha antes de aplicar, e o **USB**: a placa digita textos e códigos no computador como um teclado (ABNT2, US e US internacional, sempre com prévia e confirmação) e envia arquivos do MicroSD para um programa receptor em Python, **scripts Python e JavaScript** executados no próprio aparelho (MicroPython e QuickJS, com confirmação antes de rodar, permissões por pasta, tempo e memória limitados e botão de parar) e o **Hardware Lab**, um banco de testes de cada parte da placa (display, encoder, LEDs, microfone, alto-falante, NFC, CC1101, nRF24, infravermelho, bateria e MicroSD) que nunca transmite por rádio. A Fase 9 acrescentou proteção contra falhas (registro de cada reinício, modo de segurança depois de três falhas seguidas, watchdog do laço principal, log do sistema no MicroSD e relatório de diagnóstico) e economia de energia (tela que escurece e desliga, CPU a 80 MHz com a tela desligada, CC1101 dormindo). Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
 
 ## Estado atual
 
@@ -23,10 +23,12 @@ A imagem atual (Fase 8, v0.9.0) traz chat com **Claude** e **Gemini** por API (r
 | Chaves de API | NVS (não criptografada), configuráveis na placa, no console USB ou no Web Flasher |
 | Arquivos (Fase 4) | Navegar, copiar, mover, renomear, apagar, buscar e enviar ao chat, com progresso e cancelamento |
 | Editor (Fase 4) | Arquivos até 8 MB, destaque de sintaxe, desfazer, buscar e substituir, salvamento atômico, alteração pela IA com revisão das diferenças |
-| Terminal (Fase 5) | 53 comandos (sistema, rede, arquivos, apps, IA, código, scripts, USB), modo IA, blocos de código para ver, salvar, editar, executar, copiar, alterar e digitar no computador |
+| Terminal (Fase 5) | 54 comandos (sistema, rede, arquivos, apps, IA, código, scripts, USB, `diag`), modo IA, blocos de código para ver, salvar, editar, executar, copiar, alterar e digitar no computador |
 | USB (Fase 6) | Teclado HID com 3 layouts, prévia, contagem, pausa, velocidade e atalhos; envio de arquivos por CDC com protocolo próprio e receptor Python (`tools/tembed_receiver.py`) |
 | Scripts (Fase 7) | Python (MicroPython 1.29) e JavaScript (QuickJS-ng 0.18) no aparelho: app Scripts, Executar em Arquivos, Editor, Terminal e blocos de código; confirmação, sandbox por pasta, LEDs com permissão, limites de tempo e memória, parada não capturável. C++ só como código-fonte. Detalhes em [docs/SCRIPTS.md](docs/SCRIPTS.md) |
 | Hardware Lab (Fase 8) | Testes de display (cores, pixels, orientação, brilho, FPS), encoder e botões, LEDs, microfone (níveis, ruído, WAV), alto-falante (tons, varredura, gravação), NFC (UID e tipo de cartão), CC1101 (identificação e nível de RF, só recepção), nRF24 opcional (sonda com CE desligado), IR (decodifica NEC/Samsung/Sony e reenvia um código seu com confirmação), bateria (BQ27220 e BQ25896, só leitura) e MicroSD (velocidade com verificação). Detalhes em [docs/HARDWARE_LAB.md](docs/HARDWARE_LAB.md) |
+| Estabilidade e energia (Fase 9) | Registro do motivo de cada reinício, modo de segurança após 3 falhas seguidas, watchdog de 30 s no laço principal, avisos de memória baixa, `LOGS/system.log`, relatório de diagnóstico (Sistema, `diag` no terminal e no console), tela escurecida/desligada com tempos configuráveis, CPU a 80 MHz com a tela desligada, CC1101 em repouso desde o boot |
+| Validação física | Pendente. Roteiro em [docs/TEST_PLAN.md](docs/TEST_PLAN.md), critérios em [docs/VALIDATION.md](docs/VALIDATION.md) |
 
 ## Compilar
 
@@ -44,6 +46,10 @@ Leia [docs/BUILD.md](docs/BUILD.md) antes da primeira gravação e [docs/HARDWAR
 ## Instalação rápida
 
 Após o workflow **Build firmware and publish Web Flasher** concluir com sucesso, abra o [Web Flasher](https://gianbello2007.github.io/t-embed-IA/) no Chrome ou Edge, conecte a placa por USB-C e clique em **Gravar imagem oficial**. O pacote publicado contém os binários e hashes gerados pelo próprio build; nenhuma imagem é disponibilizada manualmente sem uma compilação aprovada.
+
+## Testar na placa
+
+Siga [docs/TEST_PLAN.md](docs/TEST_PLAN.md): seis rodadas em ordem (gravar e ligar, interface e IA, arquivos, USB e scripts, Hardware Lab, energia e estabilidade) e, no fim, **Sistema → Salvar relatório de diagnóstico**. O relatório e o `system.log` ficam em `T-EMBED-AI/LOGS` no MicroSD e não contêm senhas, chaves, nomes de rede nem o MAC.
 
 ## Configurar o Wi-Fi
 

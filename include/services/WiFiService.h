@@ -33,7 +33,9 @@ class WiFiService {
 
   enum class AddResult : uint8_t { kAdded, kUpdated, kInvalid, kFull, kStorageError };
 
-  void begin();
+  // `autoConnect` false (safe mode): load the networks but leave the radio
+  // off until the user connects.
+  void begin(bool autoConnect = true);
   void tick();
 
   // Configuration (persisted in NVS).

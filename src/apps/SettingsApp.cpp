@@ -1,17 +1,27 @@
 #include "apps/SettingsApp.h"
 
 #include "core/AppManager.h"
+#include "core/PowerManager.h"
+#include "core/PowerPolicy.h"
 #include "core/Version.h"
 #include "hardware/Display.h"
 #include "hardware/Input.h"
 #include "hardware/Rgb.h"
+#include "hardware/SpiBus.h"
 #include "services/Settings.h"
 #include "services/TimeService.h"
 #include "services/WiFiService.h"
 
 namespace {
-const uint16_t kDimOptions[] = {15, 30, 60, 120, 300, 0};
-constexpr uint8_t kDimCount = sizeof(kDimOptions) / sizeof(kDimOptions[0]);
+void formatDelay(uint16_t seconds, char* s, size_t n) {
+  if (seconds == 0) {
+    snprintf(s, n, "nunca");
+  } else if (seconds < 60) {
+    snprintf(s, n, "%u s", seconds);
+  } else {
+    snprintf(s, n, "%u min", seconds / 60);
+  }
+}
 
 enum RootItem : uint8_t { kWifiItem, kAiItem, kDisplayItem, kInputItem, kTimeItem, kLedItem, kAboutItem };
 }  // namespace
@@ -67,7 +77,7 @@ uint16_t SettingsApp::rowCount() const {
     case Page::kSaved:
       return max<uint16_t>(1, services_->wifi->knownCount());
     case Page::kDisplay:
-      return 4;
+      return 6;
     case Page::kInput:
       return 2;
     case Page::kTime:
@@ -198,19 +208,21 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
           break;
         case 1:
           r.title = "Escurecer após";
-          if (cfg.screenTimeoutS == 0) {
-            snprintf(s, n, "nunca");
-          } else if (cfg.screenTimeoutS < 60) {
-            snprintf(s, n, "%u s", cfg.screenTimeoutS);
-          } else {
-            snprintf(s, n, "%u min", cfg.screenTimeoutS / 60);
-          }
+          formatDelay(cfg.screenTimeoutS, s, n);
           break;
         case 2:
+          r.title = "Desligar a tela após";
+          formatDelay(cfg.screenOffS, s, n);
+          break;
+        case 3:
+          r.title = "Economia de energia";
+          snprintf(s, n, "%s", cfg.powerSave ? "sim" : "não");
+          break;
+        case 4:
           r.title = "Inverter cores";
           snprintf(s, n, "%s", cfg.invertColors ? "sim" : "não");
           break;
-        case 3:
+        case 5:
           r.title = "Trocar vermelho e azul";
           snprintf(s, n, "%s", cfg.swapRedBlue ? "sim" : "não");
           break;
@@ -279,7 +291,10 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
 void SettingsApp::applyDisplay() {
   SettingsData& cfg = services_->settings->data();
   services_->display->setBacklight(cfg.brightness);
+  // Panel commands go over the SPI bus the MicroSD shares.
+  if (!services_->spi->lock(pdMS_TO_TICKS(500))) return;
   services_->display->applyPanelOptions(cfg.invertColors, cfg.swapRedBlue);
+  services_->spi->unlock();
 }
 
 void SettingsApp::applyInput() {
@@ -416,10 +431,13 @@ void SettingsApp::activate(uint16_t index) {
       if (index == 0) {
         editing_ = !editing_;
       } else if (index == 1) {
-        uint8_t current = 0;
-        while (current < kDimCount && kDimOptions[current] != cfg.screenTimeoutS) ++current;
-        cfg.screenTimeoutS = kDimOptions[(current + 1) % kDimCount];
+        cfg.screenTimeoutS = power::nextOption(power::kDimOptions, power::kDimOptionCount, cfg.screenTimeoutS);
       } else if (index == 2) {
+        cfg.screenOffS = power::nextOption(power::kOffOptions, power::kOffOptionCount, cfg.screenOffS);
+      } else if (index == 3) {
+        cfg.powerSave = !cfg.powerSave;
+        if (services_->power != nullptr) services_->power->settingsChanged();
+      } else if (index == 4) {
         cfg.invertColors = !cfg.invertColors;
         applyDisplay();
       } else {

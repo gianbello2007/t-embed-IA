@@ -13,6 +13,8 @@ struct SettingsData {
   uint8_t timezone{0};             // index into Settings::kTimezones
   uint8_t ledBrightness{20};       // WS2812, 0..255
   uint16_t screenTimeoutS{60};     // dim after inactivity; 0 = never
+  uint16_t screenOffS{300};        // turn the screen off after inactivity; 0 = never
+  bool powerSave{true};            // CPU at 80 MHz while the screen is off
 };
 
 class Settings {

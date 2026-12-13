@@ -1,6 +1,7 @@
 #include "apps/EditorApp.h"
 
 #include <SD.h>
+#include <esp_task_wdt.h>
 
 #include "ai/AiService.h"
 #include "apps/ChatApp.h"
@@ -77,6 +78,9 @@ class SdTextSink : public TextSink {
     bus_->lock();
     const size_t written = file_.write(reinterpret_cast<const uint8_t*>(buffer_), used_);
     bus_->unlock();
+    // Saving an 8 MB file runs inside one loop pass: keep the loop watchdog
+    // (HealthMonitor) fed.
+    esp_task_wdt_reset();
     const bool ok = written == used_;
     used_ = 0;
     return ok;

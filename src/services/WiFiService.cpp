@@ -25,12 +25,20 @@ void passwordKey(char* key, uint8_t index) {
 }
 }  // namespace
 
-void WiFiService::begin() {
+void WiFiService::begin(bool autoConnect) {
   // Credentials are owned by this service's NVS namespace; the driver must not
   // keep its own copy and must not reconnect behind the state machine's back.
   WiFi.persistent(false);
   WiFi.setAutoReconnect(false);
   load();
+  if (!autoConnect) {
+    autoConnect_ = false;
+    WiFi.mode(WIFI_OFF);
+    state_ = State::kDisabled;
+    stateSince_ = millis();
+    Serial.println("Wi-Fi: modo de segurança; conecte pelas Configurações");
+    return;
+  }
   autoConnect_ = true;
   if (knownCount_ == 0) {
     WiFi.mode(WIFI_OFF);

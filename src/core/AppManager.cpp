@@ -1,5 +1,7 @@
 #include "core/AppManager.h"
 
+#include "core/HealthMonitor.h"
+#include "core/PowerManager.h"
 #include "hardware/Battery.h"
 #include "hardware/Display.h"
 #include "hardware/SpiBus.h"
@@ -10,7 +12,6 @@
 
 namespace {
 constexpr uint32_t kIdleFrameMs = 1000;  // status bar clock refresh
-constexpr uint8_t kDimLevel = 2;
 }  // namespace
 
 void AppManager::begin(Services& services, App* root) {
@@ -115,11 +116,8 @@ void AppManager::toast(const char* text, uint16_t color, uint16_t durationMs) {
 
 void AppManager::handle(const InputEvent& event) {
   lastInput_ = millis();
-  Display& display = *services_->display;
-  const uint8_t brightness = services_->settings->data().brightness;
-  if (display.backlight() != brightness && (top() == nullptr || !top()->ownsBacklight())) {
-    // The first input after dimming only wakes the screen.
-    display.setBacklight(brightness);
+  if (services_->power != nullptr && services_->power->wake()) {
+    // The first input after dimming or turning the screen off only wakes it.
     requestFrame();
     return;
   }
@@ -143,12 +141,12 @@ void AppManager::tick() {
   if (app == nullptr) return;
   app->tick();
 
-  // Dim after inactivity.
-  const uint16_t timeout = services_->settings->data().screenTimeoutS;
-  if (app->keepAwake() || app->ownsBacklight()) lastInput_ = millis();
-  if (timeout > 0 && millis() - lastInput_ > timeout * 1000UL &&
-      services_->display->backlight() > kDimLevel) {
-    services_->display->setBacklight(kDimLevel);
+  // Dim and turn off after inactivity (PowerManager).
+  const bool hold = app->keepAwake() || app->ownsBacklight();
+  if (hold) lastInput_ = millis();
+  if (services_->power != nullptr) {
+    services_->power->update(millis() - lastInput_, hold);
+    if (services_->power->screenOff()) return;  // nothing is drawn while the panel sleeps
   }
 
   const uint32_t now = millis();
@@ -165,6 +163,7 @@ void AppManager::tick() {
 }
 
 void AppManager::render() {
+  const uint32_t started = micros();
   Gfx& gfx = *services_->gfx;
   App& app = *top();
   TFT_eSprite& c = gfx.canvas();
@@ -184,6 +183,7 @@ void AppManager::render() {
     gfx.present();
   }
   bus.unlock();
+  if (services_->health != nullptr) services_->health->noteFrame(micros() - started);
 }
 
 void AppManager::drawStatusBar(Gfx& gfx, App& app) {

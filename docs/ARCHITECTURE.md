@@ -11,7 +11,7 @@
 
 ```text
 src/
-  core/       System (boot e laço principal), AppManager (pilha de apps, transições, barra de status, toasts)
+  core/       System (boot e laço principal), AppManager (pilha de apps, transições, barra de status, toasts), HealthMonitor (reinícios, modo de segurança, watchdog, memória, log do sistema, relatório), PowerManager (tela escurecida/desligada, CPU), HealthPolicy, PowerPolicy e DiagReport (lógica pura, testada no computador)
   hardware/   placa, SPI, display, entrada (encoder por interrupção), LEDs, MicroSD, bateria, sondagem I2C, microfone PDM, alto-falante I2S, IR, PN532, CC1101 (só recepção), nRF24 (sonda), teste do MicroSD
   lab/        lógica do Hardware Lab sem hardware: IrCodec, Pn532Protocol, RadioMath, PowerStatus, AudioTools (tons e medidor de nível), SdPattern
   services/   Wi-Fi, console USB, configurações (NVS), relógio (NTP), FileOps (operações no MicroSD, diário, jobs em fatias)
@@ -35,19 +35,23 @@ tests/host/   testes de lógica compilados para o computador (AddressSanitizer e
 
 ```text
 boot
-  -> Settings: carrega brilho, cores, encoder, fuso, LEDs e tempo de tela da NVS (tembed-cfg)
+  -> HealthMonitor::begin: motivo do reinício + registro na RTC (falhas seguidas, sessão anterior); 3 falhas seguidas = modo de segurança
+  -> Settings: carrega brilho, cores, encoder, fuso, LEDs, tempos de tela e economia de energia da NVS (tembed-cfg)
   -> Board: CS SPI inativos, I2C, domínio GPIO15 ligado
   -> Input: encoder decodificado em interrupção (tabela de quadratura), botões com clique e toque longo
   -> RGB + Display ST7789 (HSPI) + backlight AW9364 + opções do painel (inversão, ordem RGB/BGR)
   -> MicroSD no mesmo SPIClass do display + diretórios /T-EMBED-AI
-  -> FileOps::recover: conclui uma troca de arquivo interrompida (diário), recupera conversas .tmp, limpa TEMP
+  -> FileOps::recover: conclui uma troca de arquivo interrompida (diário), recupera conversas .tmp, limpa TEMP (pulado no modo de segurança)
   -> I2C passivo (PN532 / BQ27220 / BQ25896) e Battery somente leitura
-  -> WiFiService (redes da NVS), TimeService (NTP quando houver rede)
+  -> WiFiService (redes da NVS; não conecta sozinho no modo de segurança), TimeService (NTP quando houver rede)
   -> AiConfig (tembed-ai e tembed-keys), ConversationStore, AiService (cria a tarefa de IA no núcleo 0)
   -> SerialConsole
   -> UsbService: só carrega as preferências do teclado (tembed-usb); o USB continua no modo console
   -> Gfx: sprite de quadro 320 x 170 na PSRAM + sprite de captura para transições
+  -> CC1101: reset e SPWD (ocioso ele gasta cerca de 1,7 mA; dormindo, 200 nA)
+  -> PowerManager, HealthMonitor::attach (registra o boot em LOGS/system.log quando o MicroSD está montado)
   -> AppManager com o app Início na base da pilha
+  -> HealthMonitor::startWatchdog: o laço principal entra no watchdog de tarefas (30 s)
 ```
 
 ## Laço principal
@@ -57,7 +61,9 @@ System::tick (sem bloqueio):
   Input::poll -> AppManager::handle (app do topo; clique não tratado do botão de usuário volta)
   WiFiService / Battery / SerialConsole / TimeService / Rgb::tick
   ChatApp::service e TerminalApp::service (guardam a resposta da IA que terminou e avançam jobs de arquivo, mesmo com outro app na tela)
-  AppManager::tick -> desenha somente quando o app pede (16 ms em animação, 1 s parado)
+  AppManager::tick -> PowerManager (escurecer/desligar) e desenha somente quando o app pede (16 ms em animação, 1 s parado, nada com a tela desligada)
+  HealthMonitor::tick (1 s): batimento na RTC, memória mínima, aviso de memória baixa, log do boot
+  vTaskDelay: 1 tick com a tela ligada, 20 ms com ela desligada
 ```
 
 ### AppManager
@@ -65,7 +71,8 @@ System::tick (sem bloqueio):
 - Pilha de até 8 apps. `push`/`pop`/`home` com transição deslizante de 220 ms entre um instantâneo do quadro anterior e o novo.
 - Botão de usuário: clique volta um nível (se o app não consumir o evento); toque longo volta ao Início.
 - Barra de status de 18 px: título do app à esquerda; relógio, MicroSD, sinal do Wi-Fi e bateria à direita.
-- Toasts com animação, escurecimento da tela após o tempo configurado (o primeiro toque só acorda a tela).
+- Toasts com animação. Escurecer e desligar a tela ficam no `PowerManager` (o primeiro toque só acorda a tela).
+- Cada quadro tem o tempo medido (desenho + envio ao display) e entregue ao `HealthMonitor` (média e pior caso no Sistema e no relatório).
 - Os apps recebem um `Services` com ponteiros para display, entrada, LEDs, armazenamento, Wi-Fi, bateria, configurações, relógio, IA, histórico e microfone; nenhum app toca GPIO ou SPI diretamente.
 
 ### IA
@@ -122,6 +129,18 @@ System::tick (sem bloqueio):
 - Sem caminho de transmissão de rádio no código, conferido por `tools/check-project.mjs`. Regras e seções em [HARDWARE_LAB.md](HARDWARE_LAB.md).
 - `App::ownsBacklight()` deixa a tela de brilho controlar o backlight sem o escurecimento automático nem o "acordar" do AppManager.
 
+### Estabilidade e energia
+
+- **Registro de boot na RTC** (`RTC_NOINIT_ATTR`, sobrevive a pânico, watchdog e reinício por software; some ao desligar): motivo do reinício, falhas seguidas, quanto tempo a sessão anterior durou, a última tela aberta e a menor memória interna livre. Um checksum separa um registro válido do lixo que a RTC tem ao ligar.
+- **Modo de segurança**: pânico, watchdog e queda de tensão contam como falha; três seguidas antes de 60 s de uso estável fazem o próximo boot pular a conexão automática do Wi-Fi e a aplicação do diário de arquivos (os dois passos que mexem no rádio e no cartão antes de o usuário agir). LEDs âmbar, aviso na tela e linha no Sistema. "Reiniciar normalmente" (reinício por software) sai do modo.
+- **Watchdog do laço**: o laço principal entra no watchdog de tarefas do ESP-IDF com 30 s; uma interface travada reinicia e fica registrada em vez de ficar parada. Operações longas dentro de uma passada (salvar um arquivo de 8 MB, carregar uma conversa longa) alimentam o watchdog.
+- **Apps na PSRAM**: os objetos dos apps ficam em `PsramBox` (criados no `setup()`, depois que a PSRAM é iniciada), porque só a tarefa da interface os usa. Drivers, filas, mutexes e tudo o que uma interrupção toca continuam na RAM interna. O CI mostra os 30 maiores símbolos da RAM interna a cada build.
+- **Memória**: memória interna livre e maior bloco a cada segundo; níveis "baixa" (menos de 24 KB ou bloco menor que 10 KB) e "crítica" (12 KB / 4 KB) com aviso uma vez por mudança e linha no log.
+- **Log do sistema**: `/T-EMBED-AI/LOGS/system.log` (boots, falhas da sessão anterior, memória, relatórios salvos), até 64 KB, com um arquivo anterior (`system-anterior.log`).
+- **Relatório de diagnóstico** (Sistema → Salvar relatório, `diag` no terminal e no console serial): firmware, boot, memória, pilhas das tarefas, tempo por quadro, MicroSD, energia, rede e IA, barramentos. Não contém senhas, chaves, nomes de rede nem o MAC (o `check-project` confere).
+- **Tela e CPU** (`PowerManager`): ligada → escurecida (padrão 60 s) → desligada (padrão 5 min): backlight desligado, ST7789 em sleep (DISPOFF + SLPIN), LEDs apagados, nenhum quadro desenhado e, com "Economia de energia", CPU a 80 MHz (240 e 80 MHz mantêm o APB em 80 MHz, então SPI, I2C, I2S, LEDC e Wi-Fi não mudam). Os apps continuam rodando. Apps com `keepAwake()` ou `ownsBacklight()` seguram a tela ligada.
+- **Periféricos parados**: CC1101 em SPWD desde o boot; o nRF24 já liga em power-down e o CE fica baixo; o PN532 fica no modo de baixo consumo até o Lab iniciá-lo; I2S e IR só ligados no uso.
+
 ### Texto rico
 
 `RichText` diagrama a resposta em linhas: títulos, listas, citações, regras, blocos de código com fundo, tabelas em fonte mono, **negrito**, `código` e matemática (`$…$`, `\(…\)`, `$$…$$`), que é convertida de TeX para Unicode (frações, índices, raízes, letras gregas, ℝ, ∑, ∫…). Caracteres que as fontes não têm são trocados por equivalentes ou descartados, nunca viram quadrados.
@@ -143,18 +162,21 @@ App empilhável que devolve o texto por callback. Categorias `abc`, `àé`, `123
 | envio USB (`usb-xfer`, implementada) | 1 | pedido/estado sob `portMUX` + `SpiBus` | responde ao receptor; nunca grava sem ele |
 | script (`script`, implementada) | 0 | saída sob mutex, `input()` por semáforo, parada por variável | só depois de "Executar agora"; para ao sair da tela |
 
+O laço principal (`loopTask`) está no watchdog de tarefas (30 s). As demais tarefas cedem a CPU (`vTaskDelay`) para o IDLE do núcleo 0, que também é vigiado. O relatório de diagnóstico mostra a menor folga de pilha de cada tarefa.
+
 As demais tarefas só serão criadas quando uma fase precisar delas e depois da medição de uso de RAM na placa.
 
 ## Dados persistentes
 
-- MicroSD: conversas JSONL, documentos, projetos, scripts, cache, logs, temporários e backups dentro de `/T-EMBED-AI`. Recentes do editor em `/T-EMBED-AI/CONFIG/recent.txt`; diário de troca em `/T-EMBED-AI/CONFIG/commit.journal`.
-- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5), configurações da interface (`tembed-cfg`), preferências de IA (`tembed-ai`), chaves de API (`tembed-keys`), preferências do teclado USB (`tembed-usb`: layout, velocidade, quebra de linha, tabulação, recuo) e permissões padrão dos scripts (`tembed-script`: arquivos, LEDs, tempo máximo, memória). A NVS não é criptografada: acesso físico à flash permite extrair senhas e chaves. Ativar criptografia de flash exige queimar eFuses (irreversível) e por isso não é feito pelo firmware; a decisão fica para a fase de refinamento, com o usuário.
+- MicroSD: conversas JSONL, documentos, projetos, scripts, cache, logs (`LOGS/system.log` e relatórios de diagnóstico), temporários e backups dentro de `/T-EMBED-AI`. Recentes do editor em `/T-EMBED-AI/CONFIG/recent.txt`; diário de troca em `/T-EMBED-AI/CONFIG/commit.journal`.
+- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5), configurações da interface (`tembed-cfg`), preferências de IA (`tembed-ai`), chaves de API (`tembed-keys`), preferências do teclado USB (`tembed-usb`: layout, velocidade, quebra de linha, tabulação, recuo) e permissões padrão dos scripts (`tembed-script`: arquivos, LEDs, tempo máximo, memória). A NVS não é criptografada: acesso físico à flash permite extrair senhas e chaves. Ativar criptografia de flash exige queimar eFuses (irreversível): depois disso só imagens criptografadas podem ser gravadas e o Web Flasher atual deixa de servir. Decisão da Fase 9: não ativar enquanto a placa não for validada; fica como escolha do usuário depois dos testes físicos.
 - Flash interna: apenas NVS e armazenamento técnico do firmware; não contém chats nem chaves em texto simples.
+- Memória RTC: o registro de boot do `HealthMonitor` (sem dados do usuário).
 
 ## Renderização
 
-A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um sprite de 16 bits na PSRAM e enviado inteiro ao display (cerca de 22 ms a 40 MHz), o que elimina cintilação e permite transições. As fontes suaves são descritas em [FONTS.md](FONTS.md).
+A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um sprite de 16 bits na PSRAM e enviado inteiro ao display (cerca de 22 ms a 40 MHz), o que elimina cintilação e permite transições. As fontes suaves são descritas em [FONTS.md](FONTS.md). Um quadro só é desenhado quando o app pede (mudança, animação, toast) ou a cada 1 s para o relógio; com a tela desligada nenhum quadro é desenhado. O tempo de cada quadro aparece no Sistema e no relatório de diagnóstico, para medir na placa em vez de estimar.
 
 ## Próximo marco
 
-Fase 9: Refinamento (memória, consumo, tratamento de falhas, estabilidade, desempenho gráfico, documentação e plano de teste na placa).
+As fases 0 a 9 estão completas no código (1.0.0-rc.1). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.

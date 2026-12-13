@@ -65,6 +65,13 @@ const required = [
   "src/apps/lab/LabApp.cpp",
   "tests/host/test_lab.cpp",
   "docs/HARDWARE_LAB.md",
+  "src/core/HealthPolicy.cpp",
+  "src/core/HealthMonitor.cpp",
+  "src/core/PowerPolicy.cpp",
+  "src/core/PowerManager.cpp",
+  "src/core/DiagReport.cpp",
+  "tests/host/test_health.cpp",
+  "docs/TEST_PLAN.md",
 ];
 
 const absent = required.filter((file) => !existsSync(file));
@@ -174,6 +181,20 @@ for (const file of ["src/script/PythonEngine.c", "src/script/JsEngine.c"]) {
   findSends("src");
   if (sendCalls.length !== 1 || !sendCalls[0].endsWith("LabIr.cpp")) {
     throw new Error(`Only the Lab's IR screen may send infrared frames (found in: ${sendCalls.join(", ")})`);
+  }
+}
+
+// Stability (Phase 9): the main loop is under the task watchdog, and the
+// diagnostic report (meant to be shared) never reads secrets or identifiers.
+{
+  const monitor = readFileSync("src/core/HealthMonitor.cpp", "utf8");
+  if (!monitor.includes("enableLoopWDT()")) throw new Error("HealthMonitor must put the main loop under the task watchdog");
+  for (const file of ["src/core/HealthMonitor.cpp", "src/core/DiagReport.cpp", "include/core/DiagReport.h"]) {
+    // Code only: comments may say what the report leaves out.
+    const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    for (const secret of ["macAddress", "currentSsid", "knownSsid", "password", "apiKey", "key("]) {
+      if (text.includes(secret)) throw new Error(`${file} must not read ${secret} (the report carries no secrets or identifiers)`);
+    }
   }
 }
 

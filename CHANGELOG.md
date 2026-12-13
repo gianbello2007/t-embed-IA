@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.0.0-rc.1 — 2026-12-13
+
+Fase 9 (refinamento). Todas as fases da especificação estão completas no código. É uma versão candidata porque nada foi testado na placa ainda.
+
+### Adicionado
+
+- **Registro de boot** na memória RTC: motivo de cada reinício (ligada, botão de reset, reinício pelo sistema, pânico, watchdog, queda de tensão), falhas seguidas, duração e última tela da sessão anterior, menor memória interna livre.
+- **Modo de segurança** depois de 3 falhas seguidas (pânico, watchdog ou queda de tensão antes de 60 s de uso estável): o Wi-Fi não conecta sozinho e o diário de arquivos não é aplicado. LEDs âmbar, aviso na tela e linha no Sistema; "Reiniciar normalmente" sai dele.
+- **Watchdog** de tarefas de 30 s no laço principal. Salvar arquivos grandes no editor e carregar conversas longas alimentam o watchdog.
+- **Monitor de memória interna** (livre, mínimo, maior bloco) com aviso quando fica baixa ou crítica.
+- **Log do sistema** em `/T-EMBED-AI/LOGS/system.log` (até 64 KB, com o arquivo anterior guardado).
+- **Relatório de diagnóstico**: Sistema → Salvar relatório, `diag [salvar]` no terminal (54 comandos) e `diag` no console serial. Sem senhas, chaves, nomes de rede ou MAC; o `tools/check-project.mjs` confere.
+- **Configurações → Tela**: "Desligar a tela após" (1, 2, 5, 10 ou 30 min, ou nunca; padrão 5 min) e "Economia de energia" (CPU a 80 MHz com a tela desligada; padrão ligada). Com a tela desligada: backlight apagado, painel ST7789 em sleep, LEDs apagados, nenhum quadro desenhado e laço mais lento; os apps continuam rodando.
+- **Sistema**: novas linhas (modo de segurança, último reinício, memória mínima, maior bloco, tempo por quadro, CPU atual), atualização a cada segundo e as ações "Salvar relatório de diagnóstico" e "Reiniciar".
+- `docs/TEST_PLAN.md`: roteiro da primeira sessão de testes na placa, em seis rodadas, com tabela de resultados. `docs/VALIDATION.md`: protocolo da Fase 9 e matriz dos critérios de aceitação da seção 24.
+- CI: relatório de memória (seções e os 30 maiores símbolos em RAM estática) no resumo de cada build; testes de estabilidade e energia no computador (`tests/host/test_health.cpp`).
+
+### Alterado
+
+- O CC1101 entra em repouso (SPWD) no boot; ocioso ele gasta cerca de 1,7 mA.
+- Escurecer a tela saiu do AppManager para o novo PowerManager.
+- O tempo de cada quadro (desenho e envio ao display) é medido.
+- **Memória**: os apps (Chat, Terminal, Arquivos, Editor, Scripts, USB, Hardware Lab, Sistema, Configurações e IA) passaram da RAM interna para a PSRAM (`core/PsramBox.h`). Eles só são usados pela tarefa da interface, nunca por interrupções. O relatório de memória do CI mostrou que o objeto do sistema ocupava 35,9 KB de RAM interna; agora ocupa 7,4 KB, e 28,5 KB ficam livres para Wi-Fi, TLS e FreeRTOS.
+- Tamanho medido no CI: RAM estática 23,5% (77.036 de 327.680 bytes; era 32,2% na 0.9.0), flash 32,7% (2.403.001 de 7.340.032 bytes; era 32,6%).
+- Versão 1.0.0-rc.1. O empacotador do Web Flasher passou a aceitar versões com pré-lançamento e build, como `1.0.0-rc.1+abc1234`.
+
+### Corrigido
+
+- As opções do painel (inverter cores, trocar vermelho e azul) eram enviadas ao display sem a trava do barramento SPI que o MicroSD compartilha.
+- O Sistema lia o espaço do MicroSD sem a trava do barramento.
+
+### Conhecidas / pendentes
+
+- Nada desta versão foi validado na placa física; compilação e testes no computador não provam o funcionamento. O roteiro está em [docs/TEST_PLAN.md](docs/TEST_PLAN.md).
+- A CPU a 80 MHz com a tela desligada precisa ser confirmada na placa (Wi-Fi, PSRAM octal, USB). Se houver problema, desligue "Economia de energia".
+- A criptografia de flash e NVS não foi ativada: é irreversível e fica para depois da validação.
+- O registro de boot vive na RTC e some quando a placa perde toda a alimentação, então uma queda de tensão que desliga tudo pode não contar como falha.
+
 ## 0.9.0 — 2026-12-13
 
 ### Adicionado

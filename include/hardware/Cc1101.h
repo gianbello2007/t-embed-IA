@@ -31,6 +31,9 @@ class Cc1101 {
   bool readRssi(float& dbm, uint8_t& marcState);
   // Idle, then power down (about 200 nA).
   void sleep();
+  // Boot: reset the chip (it powers up idle, drawing about 1.7 mA) and put
+  // it to sleep.  True when it answered with a plausible identity.
+  bool powerDown();
   bool receiving() const { return receiving_; }
   const char* error() const { return error_; }
 

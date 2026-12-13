@@ -34,6 +34,8 @@ void Settings::begin() {
   if (data_.timezone >= kTimezoneCount) data_.timezone = 0;
   data_.ledBrightness = prefs.getUChar("led", data_.ledBrightness);
   data_.screenTimeoutS = prefs.getUShort("dim", data_.screenTimeoutS);
+  data_.screenOffS = prefs.getUShort("off", data_.screenOffS);
+  data_.powerSave = prefs.getBool("eco", data_.powerSave);
   prefs.end();
 }
 
@@ -54,6 +56,8 @@ bool Settings::save() {
   prefs.putUChar("tz", data_.timezone);
   prefs.putUChar("led", data_.ledBrightness);
   prefs.putUShort("dim", data_.screenTimeoutS);
+  prefs.putUShort("off", data_.screenOffS);
+  prefs.putBool("eco", data_.powerSave);
   prefs.end();
   return true;
 }

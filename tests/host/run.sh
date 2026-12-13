@@ -8,6 +8,16 @@ mkdir -p "$OUT"
 FLAGS=(-std=gnu++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra
        -Itests/host/stubs -Iinclude)
 
+# The firmware is built as C++11 (Arduino-ESP32 2.x): the logic shared with
+# the board must also compile under that standard, not only under the
+# tests' C++17.
+for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagReport.cpp src/lab/*.cpp \
+           src/editor/*.cpp src/terminal/CommandLine.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp \
+           src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
+  g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
+done
+echo "C++11 check OK"
+
 g++ "${FLAGS[@]}" tests/host/test_editor.cpp src/editor/TextBuffer.cpp src/editor/Syntax.cpp \
     src/editor/LineDiff.cpp -o "$OUT/test_editor"
 "$OUT/test_editor"
@@ -34,6 +44,12 @@ python3 tests/host/test_transfer.py "$OUT/cdc_sim"
 g++ "${FLAGS[@]}" tests/host/test_lab.cpp src/lab/IrCodec.cpp src/lab/Pn532Protocol.cpp src/lab/RadioMath.cpp \
     src/lab/AudioTools.cpp src/lab/PowerStatus.cpp src/lab/SdPattern.cpp -o "$OUT/test_lab"
 "$OUT/test_lab"
+
+# Stability and power policy (boot record, safe mode, memory levels, screen
+# stages) and the diagnostic report.
+g++ "${FLAGS[@]}" tests/host/test_health.cpp src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp \
+    src/core/DiagReport.cpp -o "$OUT/test_health"
+"$OUT/test_health"
 
 # Script runner: the file sandbox (always) and the real MicroPython and
 # QuickJS engines (when tools/runtimes/fetch.sh has put them in lib/; CI sets

@@ -75,16 +75,36 @@ jobs:
       - name: Fetch script interpreters (MicroPython v1.29.0, QuickJS-ng v0.18.0, pinned commits)
         run: bash tools/runtimes/fetch.sh
 
-      - name: Host unit tests (editor, terminal, USB, Hardware Lab, script sandbox, MicroPython and QuickJS)
+      - name: Host unit tests (editor, terminal, USB, Hardware Lab, health and power, script sandbox, MicroPython and QuickJS)
         run: REQUIRE_RUNTIMES=1 bash tests/host/run.sh
 
       - name: Build firmware
         run: pio run -e t_embed_ai
 
+      - name: Memory report (largest static RAM users)
+        shell: bash
+        run: |
+          NM="$(find "$HOME/.platformio/packages" -name 'xtensa-esp32s3-elf-nm' -type f -print -quit)"
+          test -n "$NM"
+          SIZE="$(dirname "$NM")/xtensa-esp32s3-elf-size"
+          ELF=.pio/build/t_embed_ai/firmware.elf
+          {
+            echo "### Seções"
+            echo '```'
+            "$SIZE" -A "$ELF" | grep -E '^\.(dram0|iram0|flash|rtc)' || true
+            echo '```'
+            echo "### 30 maiores símbolos na RAM interna (DRAM 0x3FC88000–0x3FD00000; endereço, bytes, tipo, nome)"
+            echo '```'
+            "$NM" --size-sort --print-size --demangle --radix=d "$ELF" \
+              | awk '$1 >= 1070104576 && $1 < 1070596096 && $3 ~ /^[bBdD]$/' | tail -30
+            echo '```'
+          } | tee memory-report.md
+          cat memory-report.md >> "$GITHUB_STEP_SUMMARY"
+
       - name: Determine release version
         id: version
         shell: bash
-        run: echo "value=0.9.0+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "value=1.0.0-rc.1+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Create Web Flasher release package
         shell: bash
