@@ -6,7 +6,7 @@
 
 // Owns one object of type T placed in PSRAM (internal RAM if the board has
 // none).  The apps live in these boxes: only the UI task touches them, never
-// an interrupt, so the slower external RAM is safe for them, and the 25 KB
+// an interrupt, so the slower external RAM is safe for them, and the 28 KB
 // or so they take stays free in internal RAM for Wi-Fi, TLS and FreeRTOS.
 //
 // create() is called from setup(), after Arduino has initialised the PSRAM;
