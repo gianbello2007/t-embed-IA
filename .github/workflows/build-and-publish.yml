@@ -78,8 +78,27 @@ jobs:
       - name: Host unit tests (editor, terminal, USB, Hardware Lab, health and power, script sandbox, MicroPython and QuickJS)
         run: REQUIRE_RUNTIMES=1 bash tests/host/run.sh
 
-      - name: Build firmware
-        run: pio run -e t_embed_ai
+      - name: Build firmware and display test image
+        run: pio run -e t_embed_ai -e display_test
+
+      - name: Image headers (flash mode, size, SHA-256 of each image)
+        continue-on-error: true
+        shell: bash
+        run: |
+          ESPTOOL="$(find "$HOME/.platformio/packages" -name esptool.py -path '*tool-esptoolpy*' -print -quit)"
+          test -n "$ESPTOOL"
+          {
+            echo "### Cabeçalhos das imagens"
+            for image in .pio/build/t_embed_ai/bootloader.bin .pio/build/t_embed_ai/firmware.bin .pio/build/display_test/firmware.bin; do
+              echo "#### $image"
+              echo '```'
+              python "$ESPTOOL" --chip esp32s3 image_info --version 2 "$image" > info.txt 2>&1 \
+                || python "$ESPTOOL" --chip esp32s3 image_info "$image" > info.txt 2>&1 || true
+              sed -n '1,40p' info.txt
+              echo '```'
+            done
+          } | tee image-report.md
+          cat image-report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Memory report (largest static RAM users)
         shell: bash
@@ -104,7 +123,7 @@ jobs:
       - name: Determine release version
         id: version
         shell: bash
-        run: echo "value=1.0.0-rc.1+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "value=1.0.0-rc.2+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Create Web Flasher release package
         shell: bash
@@ -118,12 +137,20 @@ jobs:
           node --check webflasher/app.js
           node --check tools/package-webflasher.mjs
           test -f webflasher/firmware/manifest.json
+          node -e '
+            const m = require("./webflasher/firmware/manifest.json");
+            const ok = (f) => Array.isArray(f) && f.length === 4 && f.every((x) => /^[a-f0-9]{64}$/.test(x.sha256));
+            if (!m.available || !ok(m.files) || !ok(m.diagnostic.files) || !m.merged.sha256 || !m.diagnostic.merged.sha256) {
+              throw new Error("manifesto incompleto");
+            }
+            console.log("manifesto OK:", m.version, m.files.map((f) => f.name + "@" + f.address).join(", "));
+          ' 
 
       - name: Upload firmware package
         uses: actions/upload-artifact@v4
         with:
           name: t-embed-ai-${{ steps.version.outputs.value }}
-          path: webflasher/firmware/releases/${{ steps.version.outputs.value }}/
+          path: webflasher/firmware/releases/
           if-no-files-found: error
 
       - name: Upload GitHub Pages artifact

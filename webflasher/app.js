@@ -1,6 +1,7 @@
-// esptool-js is the Espressif Web Serial implementation. The project can pin
-// and vendor this dependency before a production deployment; the documented
-// single-file CDN bundle keeps this repository dependency-free for now.
+// esptool-js is the Espressif Web Serial implementation, pinned to one
+// version (ESPTOOL_JS below) so a new release on the CDN never changes how the
+// board is written.
+const ESPTOOL_JS = "0.7.1";
 let ESPLoader;
 let Transport;
 
@@ -14,6 +15,9 @@ const elements = {
   releaseSummary: document.querySelector("#releaseSummary"),
   releaseFiles: document.querySelector("#releaseFiles"),
   flashRelease: document.querySelector("#flashReleaseButton"),
+  flashDiagnostic: document.querySelector("#flashDiagnosticButton"),
+  releaseErase: document.querySelector("#releaseErase"),
+  downloads: document.querySelector("#releaseDownloads"),
   flashManual: document.querySelector("#flashManualButton"),
   manualFiles: document.querySelector("#manualFiles"),
   eraseAll: document.querySelector("#eraseAll"),
@@ -60,6 +64,7 @@ function setBusy(busy, label = "") {
   elements.connect.disabled = busy || state.connected;
   elements.disconnect.disabled = busy || !state.connected;
   elements.flashRelease.disabled = busy || !state.connected || !state.release?.available;
+  elements.flashDiagnostic.disabled = busy || !state.connected || !state.release?.diagnosticAvailable;
   elements.flashManual.disabled = busy || !state.connected || getManualFiles().length === 0;
   if (label) elements.progressText.textContent = label;
 }
@@ -110,14 +115,27 @@ function updateActions() {
     try { return getManualFiles().length > 0; } catch { return false; }
   })();
   elements.flashRelease.disabled = state.busy || !state.connected || !state.release?.available;
+  elements.flashDiagnostic.disabled = state.busy || !state.connected || !state.release?.diagnosticAvailable;
   elements.flashManual.disabled = state.busy || !state.connected || !hasManualFiles;
+}
+
+const hasHashes = (files) => Array.isArray(files) && files.length > 0 &&
+  files.every((file) => typeof file.sha256 === "string" && /^[a-f\d]{64}$/i.test(file.sha256));
+
+function downloadLink(item, label) {
+  const link = document.createElement("a");
+  link.href = `firmware/${item.path}`;
+  link.download = item.name;
+  link.textContent = label;
+  return link;
 }
 
 function renderRelease(manifest) {
   elements.releaseFiles.textContent = "";
-  const available = manifest?.available === true && Array.isArray(manifest.files) && manifest.files.length > 0 &&
-    manifest.files.every((file) => typeof file.sha256 === "string" && /^[a-f\d]{64}$/i.test(file.sha256));
-  state.release = { ...manifest, available };
+  elements.downloads.textContent = "";
+  const available = manifest?.available === true && hasHashes(manifest.files);
+  const diagnosticAvailable = available && hasHashes(manifest.diagnostic?.files);
+  state.release = { ...manifest, available, diagnosticAvailable };
   elements.releaseVersion.textContent = available ? `v${manifest.version}` : "Sem release";
   elements.releaseVersion.classList.toggle("ready", available);
   elements.releaseSummary.textContent = available
@@ -133,6 +151,19 @@ function renderRelease(manifest) {
     row.append(filename, offset);
     elements.releaseFiles.append(row);
   }
+
+  // One-file images for other flashers (offset 0x0).
+  if (available && manifest.merged?.sha256) {
+    const item = document.createElement("li");
+    item.append(downloadLink(manifest.merged, "Imagem única da T-Embed AI"), " (gravar em 0x0)");
+    elements.downloads.append(item);
+  }
+  if (diagnosticAvailable && manifest.diagnostic.merged?.sha256) {
+    const item = document.createElement("li");
+    item.append(downloadLink(manifest.diagnostic.merged, "Imagem única do teste de tela"), " (gravar em 0x0)");
+    elements.downloads.append(item);
+  }
+  elements.downloads.hidden = elements.downloads.childElementCount === 0;
   updateActions();
 }
 
@@ -234,9 +265,14 @@ async function flash(files, eraseAll) {
   try {
     await state.loader.writeFlash({
       fileArray: files.map(({ data, address }) => ({ data, address })),
-      flashSize: "16MB",
-      flashMode: "qio",
-      flashFreq: "80m",
+      // "keep": the bootloader header written by PlatformIO (DIO, 80 MHz,
+      // 16 MB; its second stage switches to QIO) goes to the flash as built,
+      // as esptool's default and every working flasher for this board do.
+      // Forcing "qio" rewrote byte 2 of the header and left its SHA-256
+      // digest stale.
+      flashSize: "keep",
+      flashMode: "keep",
+      flashFreq: "keep",
       eraseAll,
       compress: true,
       reportProgress(fileIndex, written, total) {
@@ -248,7 +284,8 @@ async function flash(files, eraseAll) {
     setProgress(100, "100%");
     log("Verificação da gravação concluída pelo esptool-js.");
     await state.loader.after("hard_reset");
-    log("Reset aplicado. Aguarde a inicialização da T-Embed AI.");
+    log("Reset aplicado. A tela deve acender em poucos segundos.");
+    log("Se continuar apagada, aperte o botão RST da placa (ou desligue e ligue) e use \"Reiniciar placa e ver log\".");
   } catch (error) {
     log(`Falha na gravação: ${error.message || error}`);
     throw error;
@@ -262,12 +299,26 @@ elements.disconnect.addEventListener("click", disconnect);
 elements.clearLog.addEventListener("click", () => { elements.log.textContent = "Registro limpo."; });
 elements.manualFiles.addEventListener("change", updateActions);
 elements.manualFiles.addEventListener("input", updateActions);
+async function flashPackage(files, label) {
+  const eraseAll = elements.releaseErase.checked;
+  log(`${label}${eraseAll ? ", com a flash apagada antes" : ""}.`);
+  const images = await Promise.all(files.map(firmwareFileFromUrl));
+  await flash(images, eraseAll);
+}
+
 elements.flashRelease.addEventListener("click", async () => {
   try {
-    const files = await Promise.all(state.release.files.map(firmwareFileFromUrl));
-    await flash(files, false);
+    await flashPackage(state.release.files, `Gravando T-Embed AI v${state.release.version}`);
   } catch (error) {
     log(`Imagem oficial não gravada: ${error.message || error}`);
+  }
+});
+elements.flashDiagnostic.addEventListener("click", async () => {
+  try {
+    await flashPackage(state.release.diagnostic.files, "Gravando o teste de tela");
+    log("Teste de tela: a tela deve alternar vermelho, verde, azul e branco, e os LEDs acompanham.");
+  } catch (error) {
+    log(`Teste de tela não gravado: ${error.message || error}`);
   }
 });
 elements.flashManual.addEventListener("click", async () => {
@@ -463,11 +514,11 @@ if (!navigator.serial || !window.isSecureContext) {
 }
 
 try {
-  const module = await import("https://unpkg.com/esptool-js/bundle.js");
+  const module = await import(`https://unpkg.com/esptool-js@${ESPTOOL_JS}/bundle.js`);
   ESPLoader = module.ESPLoader;
   Transport = module.Transport;
   if (!ESPLoader || !Transport) throw new Error("bundle não exportou ESPLoader e Transport");
-  log("Biblioteca de gravação carregada.");
+  log(`Biblioteca de gravação carregada (esptool-js ${ESPTOOL_JS}).`);
   if (navigator.serial && window.isSecureContext) elements.connect.disabled = false;
   await loadManifest();
 } catch (error) {

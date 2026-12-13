@@ -380,6 +380,45 @@ static void testBytes() {
   CHECK(std::strcmp(text, "29,7 GB") == 0);
 }
 
+// ------------------------------------------------------------ boot stages
+
+static void testBootStages() {
+  health::StageRecord record;
+  std::memset(&record, 0x5A, sizeof(record));
+  CHECK(!health::stageValid(record));
+  CHECK(health::interruptedStage(record, ResetKind::kPanic) == nullptr);
+
+  health::markStage(record, "tela");
+  CHECK(health::stageValid(record));
+  const char* stage = health::interruptedStage(record, ResetKind::kPanic);
+  CHECK(stage != nullptr && std::strcmp(stage, "tela") == 0);
+  CHECK(health::interruptedStage(record, ResetKind::kWatchdog) != nullptr);
+  CHECK(health::interruptedStage(record, ResetKind::kExternal) != nullptr);
+  // A power-on reset is not the previous boot stopping by itself.
+  CHECK(health::interruptedStage(record, ResetKind::kPowerOn) == nullptr);
+
+  health::clearStage(record);
+  CHECK(health::stageValid(record));
+  CHECK(health::interruptedStage(record, ResetKind::kPanic) == nullptr);
+
+  // A changed byte invalidates the record.
+  health::markStage(record, "Wi-Fi");
+  record.stage[0] = 'X';
+  CHECK(!health::stageValid(record));
+
+  // Long names are cut on a character boundary and stay terminated.
+  const char* longName = "configurações e memória não volátil";
+  health::markStage(record, longName);
+  CHECK(health::stageValid(record));
+  stage = health::interruptedStage(record, ResetKind::kPanic);
+  CHECK(stage != nullptr && std::strlen(stage) <= health::kStageMax - 1);
+  CHECK(std::strncmp(stage, longName, std::strlen(stage)) == 0);
+  CHECK((static_cast<unsigned char>(longName[std::strlen(stage)]) & 0xC0) != 0x80);
+
+  health::markStage(record, nullptr);
+  CHECK(health::interruptedStage(record, ResetKind::kPanic) == nullptr);
+}
+
 int main() {
   testGarbageRecord();
   testPowerOnIgnoresRecord();
@@ -397,6 +436,7 @@ int main() {
   testReportVariants();
   testReportTruncation();
   testBytes();
+  testBootStages();
   if (failures != 0) {
     std::fprintf(stderr, "health: %d falha(s)\n", failures);
     return 1;

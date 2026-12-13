@@ -66,10 +66,16 @@
             Procurando um pacote de firmware local…
           </p>
           <ul class="file-list" id="releaseFiles" aria-live="polite"></ul>
+          <label class="checkbox-row"><input id="releaseErase" type="checkbox" checked /> Instalação limpa: apagar toda a flash antes <span>Recomendado na primeira instalação ou vindo de outro firmware (Bruce, firmware de fábrica). Apaga Wi-Fi e chaves salvas.</span></label>
           <button class="primary wide" id="flashReleaseButton" type="button" disabled>
             Gravar imagem oficial
           </button>
-          <p class="fine-print">A opção só é liberada quando o manifesto e todos os binários da release estiverem presentes.</p>
+          <button class="secondary wide" id="flashDiagnosticButton" type="button" disabled>
+            Gravar teste de tela (diagnóstico)
+          </button>
+          <p class="fine-print">Tela apagada depois de gravar? Grave o teste de tela: se ele acender, o problema está no firmware; se não, na gravação. Depois volte para a imagem oficial.</p>
+          <ul class="download-list" id="releaseDownloads" hidden></ul>
+          <p class="fine-print">As opções só são liberadas quando o manifesto e todos os binários da release estiverem presentes, com SHA-256 conferido.</p>
         </article>
       </section>
 

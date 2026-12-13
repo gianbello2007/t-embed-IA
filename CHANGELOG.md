@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.0-rc.2 — 2026-12-13
+
+Correção da tela apagada depois de gravar pelo Web Flasher. A causa exata ainda não foi confirmada na placa; esta versão corrige o que diferia do Bruce e do firmware de fábrica da LilyGo e passa a mostrar na tela onde o boot para.
+
+### Corrigido
+
+- **Web Flasher**: a gravação forçava o modo QIO no cabeçalho do bootloader (byte 2 em 0x0), sem refazer o SHA-256 que o próprio cabeçalho declara. O PlatformIO gera esse cabeçalho em DIO de propósito (o segundo estágio do bootloader é que liga o QIO), e o Bruce, o esptool e o firmware de fábrica gravam o arquivo como foi gerado. Agora o flasher usa `keep` para modo, frequência e tamanho e grava os arquivos sem alterar nada.
+- **Web Flasher**: o esptool-js vinha da última versão publicada no CDN a cada acesso; agora a versão é fixa (0.7.1).
+
+### Adicionado
+
+- **A tela acende primeiro**: o display é iniciado logo depois de ligar a alimentação dos periféricos, antes de memória, configurações, LEDs, MicroSD, Wi-Fi e IA. Abaixo do título aparecem a versão e a etapa em andamento ("Iniciando: Wi-Fi"), então um travamento no boot fica visível sem cabo serial.
+- **Etapa do boot na memória RTC**: se a placa reiniciar (pânico, watchdog, botão de reset) no meio do boot, o próximo início mostra em amarelo "Boot anterior parou em: <etapa>", escreve no console serial e no `system.log`. Lógica testada em `tests/host/test_health.cpp`.
+- **Teste de tela** no Web Flasher (botão "Gravar teste de tela"): uma imagem mínima (`env:display_test`, `src/diag/DisplayTest.cpp`) que segue a sequência do firmware de fábrica e só alterna vermelho, verde, azul e branco na tela, com os LEDs acompanhando. Se ela acende e a T-Embed AI não, o problema está no firmware; se ela também não acende, está na gravação.
+- **Instalação limpa** (marcada por padrão): apaga toda a flash antes de gravar a imagem oficial ou o teste. Recomendada na primeira instalação ou vindo de outro firmware; apaga o Wi-Fi e as chaves salvas.
+- **Imagem única** (`…-completo.bin`, gravar em 0x0) da T-Embed AI e do teste de tela, para outros gravadores (ESP Web Tools, esptool, o gravador on-line da Espressif).
+- CI: compila também o teste de tela, mostra no resumo o cabeçalho de cada imagem (modo e tamanho da flash, SHA-256) e confere o manifesto antes de publicar.
+
+### Alterado
+
+- Versão 1.0.0-rc.2. Nomes de pasta e arquivo da release no Web Flasher trocam o `+` da versão por `-`.
+
 ## 1.0.0-rc.1 — 2026-12-13
 
 Fase 9 (refinamento). Todas as fases da especificação estão completas no código. É uma versão candidata porque nada foi testado na placa ainda.

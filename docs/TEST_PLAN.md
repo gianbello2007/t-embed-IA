@@ -1,6 +1,6 @@
 # Plano de teste na placa
 
-Roteiro para a primeira sessão de testes da versão 1.0.0-rc.1 na LILYGO T-Embed CC1101 Plus. Ele segue a ordem que mais economiza tempo: primeiro o que impede o resto (gravar, tela, entrada, cartão), depois rede e IA, depois USB, scripts, Hardware Lab e, por fim, energia e estabilidade, que precisam da placa ligada por mais tempo.
+Roteiro para a primeira sessão de testes da versão 1.0.0-rc.2 na LILYGO T-Embed CC1101 Plus. Ele segue a ordem que mais economiza tempo: primeiro o que impede o resto (gravar, tela, entrada, cartão), depois rede e IA, depois USB, scripts, Hardware Lab e, por fim, energia e estabilidade, que precisam da placa ligada por mais tempo.
 
 Os detalhes de cada teste (procedimento e critério) estão nas tabelas por fase de [VALIDATION.md](VALIDATION.md). Este arquivo diz **o que fazer em que ordem** e **o que anotar**.
 
@@ -19,12 +19,21 @@ Os testes de rádio só recebem. Nenhum teste transmite sem você confirmar na t
 
 ## Rodada 1: gravar e ligar (10 min)
 
-1. Web Flasher → **Gravar imagem oficial**. Se a placa não aparecer, segure BOOT, aperte RESET, solte BOOT e tente de novo.
-2. Ligue com o MicroSD inserido.
-3. Siga a tabela da **Fase 1** em VALIDATION.md: boot, display, backlight, encoder, botões, LEDs, MicroSD.
-4. Abra **Sistema** e confira: Firmware v1.0.0-rc.1, Último reinício "ligada", Modo de segurança "não".
+1. Web Flasher → deixe **Instalação limpa** marcada → **Gravar imagem oficial**. Se a placa não aparecer, segure BOOT, aperte RESET, solte BOOT e tente de novo.
+2. Ao terminar, aperte RST (ou desligue e ligue) com o MicroSD inserido.
+3. A tela deve mostrar "T-Embed AI", a versão e "Iniciando: …" trocando de etapa até a tela inicial.
+4. Siga a tabela da **Fase 1** em VALIDATION.md: boot, display, backlight, encoder, botões, LEDs, MicroSD.
+5. Abra **Sistema** e confira: Firmware v1.0.0-rc.2, Último reinício "ligada", Modo de segurança "não".
 
-Se a tela ficar preta: anote se o backlight acende, abra o console serial do Web Flasher (115200) e copie o que aparece. Se as cores vierem trocadas ou invertidas: Configurações → Tela → "Trocar vermelho e azul" ou "Inverter cores".
+Se a tela ficar parada em "Iniciando: <etapa>" ou mostrar "Boot anterior parou em: <etapa>", anote a etapa: ela diz onde o boot trava.
+
+Se a tela ficar totalmente preta:
+
+1. Anote se os LEDs em volta do encoder acendem (azul no boot).
+2. Web Flasher → **Reiniciar placa e ver log** e copie o registro inteiro.
+3. Web Flasher → **Gravar teste de tela**. Se ele alternar vermelho, verde, azul e branco, a gravação funciona e o problema está no firmware; se a tela continuar preta, o problema está na gravação ou na placa. Depois grave a imagem oficial de novo.
+
+Se as cores vierem trocadas ou invertidas: Configurações → Tela → "Trocar vermelho e azul" ou "Inverter cores".
 
 ## Rodada 2: interface, Wi-Fi e IA (20 min)
 
