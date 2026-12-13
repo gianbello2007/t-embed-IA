@@ -349,7 +349,7 @@ async function withFirmwareConsole(task) {
     // Let the firmware's boot messages drain, then start from a clean line.
     await new Promise((resolve) => setTimeout(resolve, 300));
     await writer.write(encoder.encode("\n"));
-    await task({ send, collect });
+    await task({ send, collect, port });
 
     writer.releaseLock();
     await reader.cancel();
@@ -396,6 +396,21 @@ elements.wifiForm.querySelector("#wifiScanButton").addEventListener("click", () 
     await send("wifi scan");
     await collect((line) => /rede\(s\) encontrada/.test(line), 20000);
     await collect(() => false, 400);  // the list lines that follow
+  }));
+
+document.querySelector("#bootLogButton").addEventListener("click", () =>
+  withFirmwareConsole(async ({ collect, port }) => {
+    log("Reiniciando a placa para capturar o log de inicialização…");
+    // ESP32-S3 USB-Serial/JTAG: RTS pulses EN (reset) while DTR stays low, so
+    // the chip boots the installed firmware, not the ROM downloader.
+    await port.setSignals({ dataTerminalReady: false, requestToSend: true });
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+    const gotOutput = await collect((line) => /^Console:/.test(line), 10000);
+    await collect(() => false, 800);
+    if (!gotOutput) {
+      log("Nenhum log completo chegou. Se a porta sumiu no reinício, clique de novo e escolha a porta outra vez.");
+    }
   }));
 
 elements.wifiForm.querySelector("#wifiStatusButton").addEventListener("click", () =>

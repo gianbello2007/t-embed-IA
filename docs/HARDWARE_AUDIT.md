@@ -46,6 +46,7 @@ Consequência: `nRF24` permanece desabilitado por padrão. Antes de ativá-lo, c
 3. O I2C é sondado sem escrever em registros. A tela só indica a presença física dos endereços 0x24, 0x55 e 0x6B.
 4. O firmware não reconfigura o carregador nesta versão. Quando o driver BQ25896 entrar, a corrente rápida será limitada a no máximo 600 mA, conforme a recomendação da LilyGO para a bateria de 1300 mAh.
 5. O backlight AW9364 recebe pulsos discretos. A implementação não usa PWM.
+6. O display usa a porta HSPI do TFT_eSPI (`USE_HSPI_PORT`), como na configuração oficial da LilyGo; o MicroSD reutiliza o mesmo `SPIClass` (`Display::spi()`). Nenhum outro código deve chamar `SPI.begin()` no barramento compartilhado.
 
 ## Matriz de viabilidade
 

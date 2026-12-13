@@ -9,7 +9,11 @@ void Display::begin() {
   tft_.init();
   tft_.setRotation(3);
   tft_.fillScreen(TFT_BLACK);
-  setBacklight(12);
+  // Immediate, dependency-free proof of life while the rest of boot runs.
+  tft_.setTextColor(TFT_WHITE, TFT_BLACK);
+  tft_.drawCentreString("T-Embed AI", tft_.width() / 2, tft_.height() / 2 - 13, 4);
+  setBacklight(16);
+  Serial.printf("Display: ST7789 %dx%d iniciado (HSPI)\n", tft_.width(), tft_.height());
 }
 
 void Display::setBacklight(uint8_t level) {
@@ -20,23 +24,34 @@ void Display::setBacklight(uint8_t level) {
     return;
   }
 
-  // AW9364 accepts a reset-low interval followed by short pulses.  This is
-  // intentionally not PWM.  The bounded 3ms reset belongs to hardware setup,
-  // never to the animation path.
+  // AW9364 one-wire dimming (not PWM): holding the pin low for >2.5 ms shuts
+  // the driver down; the first rising edge afterwards turns it on at full
+  // brightness (16/16) and every further low-high pulse steps it down by one.
+  // The bounded 3 ms reset belongs to setup, never to the animation path.
   digitalWrite(pins::kBacklight, LOW);
   delayMicroseconds(3000);
-  for (uint8_t pulse = 0; pulse < level; ++pulse) {
-    digitalWrite(pins::kBacklight, HIGH);
-    delayMicroseconds(10);
-    digitalWrite(pins::kBacklight, LOW);
-    delayMicroseconds(10);
-  }
-  if (level > 0) {
-    digitalWrite(pins::kBacklight, HIGH);
-  }
   brightness_ = level;
+  if (level == 0) {
+    return;
+  }
+  digitalWrite(pins::kBacklight, HIGH);
+  delayMicroseconds(30);
+  for (uint8_t step = 0; step < 16 - level; ++step) {
+    digitalWrite(pins::kBacklight, LOW);
+    delayMicroseconds(2);
+    digitalWrite(pins::kBacklight, HIGH);
+    delayMicroseconds(2);
+  }
 }
 
 TFT_eSPI& Display::tft() {
   return tft_;
+}
+
+SPIClass& Display::spi() {
+  return TFT_eSPI::getSPIinstance();
+}
+
+uint8_t Display::backlight() const {
+  return brightness_;
 }

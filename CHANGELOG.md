@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1 — 2026-12-12
+
+### Corrigido
+
+- Tela sem imagem no primeiro teste na placa (v0.2.0). O display passa a usar a porta **HSPI**, como na configuração oficial da LilyGo para esta placa (`Setup214_LilyGo_T_Embed_PN532.h`); no ESP32-S3 com `espressif32` 6.x, a porta FSPI padrão do TFT_eSPI deixa o ST7789 em branco.
+- O MicroSD agora usa o mesmo `SPIClass` do display. Antes, display e SD ficavam em controladores SPI diferentes sobre os mesmos pinos, e o último a iniciar "roubava" os pinos do outro.
+- Backlight AW9364: sequência corrigida (a primeira borda de subida acende no máximo; cada pulso extra reduz um nível). O brilho inicial é o máximo, 16/16.
+- USB no modo "CDC and JTAG" (`ARDUINO_USB_MODE=1`), igual ao recomendado pela LilyGo: o console e a gravação usam a mesma porta USB.
+
+### Adicionado
+
+- Texto "T-Embed AI" logo após iniciar o display, antes do restante do boot.
+- Web Flasher: botão **Reiniciar placa e ver log**, que reinicia a placa pela porta USB e mostra o log de inicialização.
+
 ## 0.2.0 — 2026-12-12
 
 ### Adicionado

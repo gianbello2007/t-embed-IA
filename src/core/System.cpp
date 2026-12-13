@@ -17,7 +17,7 @@ void System::begin() {
   rgb_.begin();
   display_.begin();
 
-  const bool storageAvailable = storage_.begin();
+  const bool storageAvailable = storage_.begin(display_.spi());
   diagnostics_.begin();
   battery_.begin(diagnostics_.i2c().bq27220, diagnostics_.i2c().bq25896);
   wifi_.begin();
