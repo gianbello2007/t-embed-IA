@@ -8,12 +8,17 @@ class Storage {
   // `spi` must be the display's SPIClass (Display::spi()): one host for the
   // whole shared bus.
   bool begin(SPIClass& spi);
+  // Tries to mount again (card inserted after boot).  Caller holds the SPI lock.
+  bool remount();
   bool isMounted() const;
   uint64_t totalBytes() const;
   uint64_t usedBytes() const;
   const char* lastError() const;
+  // "/", "/T-EMBED-AI" and its standard folders.
+  static bool isSystemPath(const char* path);
 
  private:
+  SPIClass* spi_{nullptr};
   bool mounted_{false};
   const char* lastError_{"not initialized"};
 };

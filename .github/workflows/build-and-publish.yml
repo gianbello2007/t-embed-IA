@@ -11,6 +11,7 @@ on:
       - "partitions.csv"
       - "webflasher/**"
       - "tools/**"
+      - "tests/**"
       - ".github/workflows/build-and-publish.yml"
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - "partitions.csv"
       - "webflasher/**"
       - "tools/**"
+      - "tests/**"
       - ".github/workflows/build-and-publish.yml"
   workflow_dispatch:
 
@@ -60,13 +62,16 @@ jobs:
       - name: Verify project contracts
         run: node tools/check-project.mjs
 
+      - name: Host unit tests (editor, diff, syntax, rich text)
+        run: bash tests/host/run.sh
+
       - name: Build firmware
         run: pio run -e t_embed_ai
 
       - name: Determine release version
         id: version
         shell: bash
-        run: echo "value=0.4.0+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "value=0.5.0+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Create Web Flasher release package
         shell: bash

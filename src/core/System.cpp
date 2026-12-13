@@ -25,6 +25,8 @@ void System::begin() {
   display_.applyPanelOptions(cfg.invertColors, cfg.swapRedBlue);
 
   const bool storageAvailable = storage_.begin(display_.spi());
+  files_.begin(storage_, spiBus_);
+  if (storageAvailable) files_.recover();
   diagnostics_.begin();
   battery_.begin(diagnostics_.i2c().bq27220, diagnostics_.i2c().bq25896);
   clock_.begin(settings_.timezonePosix());
@@ -50,6 +52,11 @@ void System::begin() {
   services_.ai = &ai_;
   services_.chats = &chats_;
   services_.mic = &mic_;
+  services_.files = &files_;
+  services_.clipboard = &clipboard_;
+  services_.chatApp = &chatApp_;
+  services_.filesApp = &filesApp_;
+  services_.editorApp = &editorApp_;
 
   if (!gfx_.begin(display_.tft())) {
     TFT_eSPI& tft = display_.tft();
@@ -63,7 +70,11 @@ void System::begin() {
   chatApp_.begin(aiConfig_, ai_, chats_, mic_);
   aiSettingsApp_.begin(aiConfig_, ai_);
   settingsApp_.setAiPage(&aiSettingsApp_);
+  filesApp_.begin(files_);
+  editorApp_.begin(ai_);
   home_.add(&chatApp_);
+  home_.add(&filesApp_);
+  home_.add(&editorApp_);
   home_.add(&systemApp_);
   home_.add(&settingsApp_);
   apps_.begin(services_, &home_);
@@ -88,6 +99,9 @@ void System::tick() {
   console_.tick();
   clock_.tick(wifi_);
   rgb_.tick();
-  if (gfx_.ready()) apps_.tick();
+  if (gfx_.ready()) {
+    chatApp_.service();
+    apps_.tick();
+  }
   vTaskDelay(1);
 }

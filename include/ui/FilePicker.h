@@ -8,8 +8,9 @@
 #include "core/Psram.h"
 #include "ui/ListView.h"
 
-// Browses the MicroSD and returns one file through a callback.
-//   rotate: move · press: open folder / choose file · user button: up / close
+// Browses the MicroSD and returns one file (or, in folder mode, one folder)
+// through a callback.
+//   rotate: move · press: open folder / choose · user button: up / close
 class FilePicker : public App {
  public:
   using Done = std::function<void(const PString& path, uint32_t size)>;
@@ -22,7 +23,11 @@ class FilePicker : public App {
     bool directory{false};
   };
 
+  using FolderDone = std::function<void(const PString& directory)>;
+
   void open(const char* title, const char* startDirectory, Filter filter, Done done);
+  // Folder mode: lists only folders; the first row chooses the current one.
+  void openFolder(const char* title, const char* startDirectory, FolderDone done);
 
   const char* name() const override { return "Arquivos"; }
   const char* title() const override { return title_; }
@@ -41,12 +46,15 @@ class FilePicker : public App {
  private:
   void load(const char* path);
   void goUp();
+  uint16_t extraRows() const;
 
   const char* title_{"Escolher arquivo"};
   PString directory_{"/"};
   PString start_{"/"};
   Filter filter_{};
   Done done_{};
+  FolderDone folderDone_{};
+  bool folderMode_{false};
   PVector<Entry> entries_;
   ListView list_;
   bool error_{false};

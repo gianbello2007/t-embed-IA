@@ -21,6 +21,10 @@ const required = [
   "src/ai/ClaudeProvider.cpp",
   "src/ai/GeminiProvider.cpp",
   "src/apps/ChatApp.cpp",
+  "src/services/FileOps.cpp",
+  "src/editor/TextBuffer.cpp",
+  "src/apps/EditorApp.cpp",
+  "src/apps/FilesApp.cpp",
 ];
 
 const absent = required.filter((file) => !existsSync(file));

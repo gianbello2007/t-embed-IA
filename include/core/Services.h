@@ -3,7 +3,12 @@
 class AiConfig;
 class AiService;
 class AppManager;
+class ChatApp;
+struct Clipboard;
 class ConversationStore;
+class EditorApp;
+class FileOps;
+class FilesApp;
 class Microphone;
 class Battery;
 class Diagnostics;
@@ -35,4 +40,10 @@ struct Services {
   AiService* ai{nullptr};
   ConversationStore* chats{nullptr};
   Microphone* mic{nullptr};
+  FileOps* files{nullptr};
+  Clipboard* clipboard{nullptr};
+  // Apps that other apps open directly (editor from files, chat from editor…).
+  ChatApp* chatApp{nullptr};
+  FilesApp* filesApp{nullptr};
+  EditorApp* editorApp{nullptr};
 };

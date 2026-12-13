@@ -2,7 +2,7 @@
 
 Firmware modular para transformar a LILYGO T-Embed CC1101 Plus em um assistente de produtividade portátil. A inteligência artificial é sempre remota: este firmware nunca tenta executar um modelo de linguagem no ESP32-S3.
 
-A imagem atual (Fase 3, v0.4.0) traz chat com **Claude** e **Gemini** por API, com respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo. Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
+A imagem atual (Fase 4, v0.5.0) traz chat com **Claude** e **Gemini** por API (respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo), um **gerenciador de arquivos** do MicroSD e um **editor de texto e código** com destaque de sintaxe e alterações propostas pela IA, revisadas linha a linha antes de aplicar. Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
 
 ## Estado atual
 
@@ -21,7 +21,9 @@ A imagem atual (Fase 3, v0.4.0) traz chat com **Claude** e **Gemini** por API, c
 | Chat com IA (Fase 3) | Claude e Gemini em streaming, Markdown e TeX, anexos, histórico JSONL no MicroSD, troca de provedor e modelo |
 | Voz | Ditado pelo microfone PDM com transcrição pelo Gemini |
 | Chaves de API | NVS (não criptografada), configuráveis na placa, no console USB ou no Web Flasher |
-| Arquivos, editor, terminal, USB HID | Ainda não implementados |
+| Arquivos (Fase 4) | Navegar, copiar, mover, renomear, apagar, buscar e enviar ao chat, com progresso e cancelamento |
+| Editor (Fase 4) | Arquivos até 8 MB, destaque de sintaxe, desfazer, buscar e substituir, salvamento atômico, alteração pela IA com revisão das diferenças |
+| Terminal, USB HID, interpretadores | Ainda não implementados |
 | CC1101 / nRF24 / IR | Não inicializados nesta etapa; nenhuma transmissão é feita |
 
 ## Compilar
@@ -79,7 +81,11 @@ A chave nunca é exibida de volta. Ela fica na NVS, que não é criptografada: u
 
 Para conectar ao Wi-Fi na própria placa: Configurações → Wi-Fi → Buscar redes → escolha a rede → digite a senha no teclado → OK.
 
-No Chat, clique em uma conversa para abri-la (segure para apagar). Dentro dela: gire para rolar, clique para escrever e segure para abrir o menu (ditar, anexar, trocar provedor ou modelo, nova conversa). O botão de usuário cancela uma resposta em andamento.
+No Chat, clique em uma conversa para abri-la (segure para apagar). Dentro dela: gire para rolar, clique para escrever e segure para abrir o menu (ditar, anexar, trocar provedor ou modelo, renomear, nova conversa). O botão de usuário cancela uma resposta em andamento.
+
+Em Arquivos, clique em uma pasta para entrar e em `..` (ou no botão de usuário) para subir. Clique em um arquivo, ou segure sobre qualquer item, para abrir a folha de ações: abrir no editor, enviar ao chat, renomear, copiar, recortar, duplicar, apagar e propriedades, seguidas das ações da pasta atual (colar, nova pasta, novo arquivo, buscar, ir para, ordenar, espaço do cartão). As pastas do sistema ficam protegidas.
+
+No Editor, gire para mover a linha atual, clique para editá-la no teclado e segure para abrir o menu (linhas, desfazer, buscar, substituir, salvar, pedir alteração à IA, analisar no chat). A proposta da IA aparece como diferenças: gire para rolar e clique para escolher entre aplicar, salvar como novo arquivo, pedir outra alteração ou descartar.
 
 ## Documentação
 

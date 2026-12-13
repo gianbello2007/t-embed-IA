@@ -13,15 +13,17 @@
 src/
   core/       System (boot e laço principal), AppManager (pilha de apps, transições, barra de status, toasts)
   hardware/   placa, SPI, display, entrada (encoder por interrupção), LEDs, MicroSD, bateria, sondagem I2C, microfone PDM
-  services/   Wi-Fi, console USB, configurações (NVS), relógio (NTP)
+  services/   Wi-Fi, console USB, configurações (NVS), relógio (NTP), FileOps (operações no MicroSD, diário, jobs em fatias)
   net/        HttpsClient (TLS com pacote de CAs embutido, corpo em streaming, SSE/chunked)
   ai/         AiConfig (preferências e chaves na NVS), AiService (tarefa de rede), ClaudeProvider, GeminiProvider, histórico JSONL
-  ui/         tema, Gfx (fontes suaves, ícones, componentes, animações), ListView, teclado virtual, RichText (Markdown e TeX), FilePicker
-  apps/       Início, Chat, Ditado, IA (configurações), Sistema, Configurações
+  editor/     TextBuffer (documento por linhas sobre o MicroSD), Syntax (destaque), LineDiff (diferenças linha a linha)
+  ui/         tema, Gfx (fontes suaves, ícones, componentes, animações), ListView, teclado virtual, RichText (Markdown e TeX), FilePicker, Sheet (folha de ações e cartão de progresso)
+  apps/       Início, Chat, Ditado, IA (configurações), Arquivos, Editor, Sistema, Configurações
   main.cpp    ponto de entrada Arduino mínimo
 include/      contratos públicos dos módulos
 data/cert/    pacote de autoridades raiz embutido no firmware
 tools/        geração de fontes, geração do pacote de CAs e checagem estrutural
+tests/host/   testes de lógica compilados para o computador (AddressSanitizer e UBSan), executados no CI
 ```
 
 ## Boot
@@ -33,6 +35,7 @@ boot
   -> Input: encoder decodificado em interrupção (tabela de quadratura), botões com clique e toque longo
   -> RGB + Display ST7789 (HSPI) + backlight AW9364 + opções do painel (inversão, ordem RGB/BGR)
   -> MicroSD no mesmo SPIClass do display + diretórios /T-EMBED-AI
+  -> FileOps::recover: conclui uma troca de arquivo interrompida (diário), recupera conversas .tmp, limpa TEMP
   -> I2C passivo (PN532 / BQ27220 / BQ25896) e Battery somente leitura
   -> WiFiService (redes da NVS), TimeService (NTP quando houver rede)
   -> AiConfig (tembed-ai e tembed-keys), ConversationStore, AiService (cria a tarefa de IA no núcleo 0)
@@ -47,6 +50,7 @@ boot
 System::tick (sem bloqueio):
   Input::poll -> AppManager::handle (app do topo; clique não tratado do botão de usuário volta)
   WiFiService / Battery / SerialConsole / TimeService / Rgb::tick
+  ChatApp::service (guarda a resposta da IA que terminou, mesmo com outro app na tela)
   AppManager::tick -> desenha somente quando o app pede (16 ms em animação, 1 s parado)
 ```
 
@@ -64,6 +68,20 @@ System::tick (sem bloqueio):
 - `HttpsClient` escreve o corpo em duas passagens (contagem e envio) e lê anexos do MicroSD em blocos, sempre com o `SpiBus` travado, porque o MicroSD divide o barramento com o display.
 - Detalhes de endpoints, modelos e chaves em [API_INTEGRATION.md](API_INTEGRATION.md).
 
+### Arquivos e escrita segura
+
+- `FileOps` é a única porta dos apps para o MicroSD. Cada método público trava o `SpiBus` (o mutex não é recursivo, então os métodos nunca se chamam travados).
+- Substituir um arquivo (`commitReplace`): o conteúdo novo é escrito em `<arquivo>.tmp`; um diário em `/T-EMBED-AI/CONFIG/commit.journal` registra origem e destino; o destino é apagado, o `.tmp` renomeado e o diário removido. No boot, `recover()` termina qualquer troca registrada no diário.
+- `FileJob` executa cópia, movimento, exclusão, medição e busca em duas etapas: planejamento (percorre a árvore com uma pilha, até 5000 itens, e confere o espaço livre na cópia) e execução (blocos de 8 KB; exclusão de trás para frente). O app chama `step()` com orçamento de 25 ms por quadro, desenha o progresso e pode cancelar entre passos. Mover dentro do cartão é um `rename` instantâneo.
+- `/T-EMBED-AI` e suas pastas de primeiro nível são protegidas: não podem ser renomeadas, movidas nem apagadas.
+
+### Editor
+
+- `TextBuffer` guarda cada linha como referência (deslocamento e tamanho) no arquivo original ou como texto editado na PSRAM. A leitura passa por um cache LRU de 6 blocos de 4 KB, então um arquivo de 8 MB abre sem ser carregado inteiro. A indexação roda em fatias (detecta BOM, CRLF/LF, terminações misturadas e binário).
+- Edições são operações de substituição de intervalos de linhas, agrupáveis, com 64 passos de desfazer. Salvar escreve no `.tmp`, troca pelo diário e reancora as linhas no arquivo novo.
+- `Syntax` colore uma linha por vez (até 2048 bytes) para 7 linguagens; `LineDiff` usa o algoritmo de Myers com hash de linhas e, acima de 800 edições, recai em uma troca do bloco do meio.
+- A alteração pela IA usa o mesmo `AiService` do chat, com prompt de sistema próprio, e nunca grava sozinha: a proposta vira uma revisão de diferenças e só entra no buffer quando o usuário escolhe "Aplicar".
+
 ### Texto rico
 
 `RichText` diagrama a resposta em linhas: títulos, listas, citações, regras, blocos de código com fundo, tabelas em fonte mono, **negrito**, `código` e matemática (`$…$`, `\(…\)`, `$$…$$`), que é convertida de TeX para Unicode (frações, índices, raízes, letras gregas, ℝ, ∑, ∫…). Caracteres que as fontes não têm são trocados por equivalentes ou descartados, nunca viram quadrados.
@@ -79,7 +97,7 @@ App empilhável que devolve o texto por callback. Categorias `abc`, `àé`, `123
 | UI (AppManager) | 1 | fila de UI | nunca bloquear em rede, SD ou áudio |
 | eventos de entrada | 1 | `Queue<InputEvent>` | debounce e repetição contextual |
 | rede/IA (`AiService`, implementada) | 0 | estado atômico + texto sob mutex | HTTPS, timeouts e cancelamento |
-| armazenamento | 0 | fila de jobs + `SpiBus` | leitura por streaming, escrita atômica |
+| armazenamento (`FileJob`, implementado) | 1 (fatias de 25 ms) | `SpiBus` | leitura por streaming, escrita atômica, cancelável |
 | captura/reprodução de áudio | 0 | buffer PSRAM + fila | sem competir com renderização |
 | USB | 0 | fila de frames/comandos | confirmação do usuário para ações |
 
@@ -87,7 +105,7 @@ As demais tarefas só serão criadas quando uma fase precisar delas e depois da 
 
 ## Dados persistentes
 
-- MicroSD: conversas JSONL, documentos, projetos, scripts, cache, logs, temporários e backups dentro de `/T-EMBED-AI`.
+- MicroSD: conversas JSONL, documentos, projetos, scripts, cache, logs, temporários e backups dentro de `/T-EMBED-AI`. Recentes do editor em `/T-EMBED-AI/CONFIG/recent.txt`; diário de troca em `/T-EMBED-AI/CONFIG/commit.journal`.
 - NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5), configurações da interface (`tembed-cfg`), preferências de IA (`tembed-ai`) e chaves de API (`tembed-keys`). A NVS não é criptografada: acesso físico à flash permite extrair senhas e chaves. Ativar criptografia de flash exige queimar eFuses (irreversível) e por isso não é feito pelo firmware; a decisão fica para a fase de refinamento, com o usuário.
 - Flash interna: apenas NVS e armazenamento técnico do firmware; não contém chats nem chaves em texto simples.
 
@@ -97,4 +115,4 @@ A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um s
 
 ## Próximo marco
 
-Fases 4 e 5: gerenciador de arquivos, editor de texto e terminal de IA.
+Fase 5: terminal de IA com comandos internos e blocos de código salváveis.

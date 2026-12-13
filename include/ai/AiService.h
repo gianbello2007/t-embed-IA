@@ -30,7 +30,8 @@ class AiService {
   void begin(AiConfig& config, WiFiService& wifi, SpiBus& bus);
 
   // Each returns false and sets reply().error when the job cannot start.
-  bool startChat(const Conversation& conversation);
+  // `system` replaces the chat system prompt (editor and terminal requests).
+  bool startChat(const Conversation& conversation, const char* system = nullptr);
   bool startTranscription(const uint8_t* wav, size_t length);  // buffer must outlive the job
   bool startModelList(AiProviderId provider);
   void cancel();
