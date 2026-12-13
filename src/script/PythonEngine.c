@@ -719,7 +719,10 @@ void script_python_run(const script_run_t *run, script_result_t *result) {
   gc_init(heap, (uint8_t *)heap + run->heap_bytes);
   mp_init();
 
-  qstr main_name = MP_QSTRnull;
+  // Set after nlr_push() and read after a raise lands back here (longjmp with
+  // MICROPY_NLR_SETJMP): it must be volatile or it may come back as its value
+  // at the time of the push.
+  volatile qstr main_name = MP_QSTRnull;
   nlr_buf_t nlr;
   nlr.ret_val = NULL;
   if (nlr_push(&nlr) == 0) {
