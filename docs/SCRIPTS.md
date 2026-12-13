@@ -67,7 +67,7 @@ Escolha: **MicroPython 1.29.0**, porta embed, configurado em `lib/micropython/mp
 
 Escolha: **QuickJS-ng 0.18.0**. Código gerado por IA usa `const`, arrow functions, template strings, classes e `async/await` quase sempre; Duktape e JerryScript recusariam boa parte dele, e mJS e Elk têm licenças e subconjuntos que não servem. O QuickJS-ng tem limite de memória (`JS_SetMemoryLimit`), limite de pilha (`JS_SetMaxStackSize`), *interrupt handler* para parar, alocador próprio (usamos a PSRAM) e laço de jobs para Promises, que é o que o executor precisa. Compilamos sem `Atomics` (`__STDC_NO_ATOMICS__`) e sem asserts no firmware.
 
-O tamanho medido no firmware está no relatório do PR da Fase 7 e no CHANGELOG.
+Tamanho medido no firmware (CI da Fase 7): a imagem passou de 23,0% para 31,9% da partição do app (2.341.173 de 7.340.032 bytes), cerca de 650 KB para os dois motores, e a RAM estática de 27,1% para 29,5% (96.556 bytes). O heap de cada execução vem da PSRAM e só existe enquanto o script roda.
 
 ## Como os motores entram no build
 

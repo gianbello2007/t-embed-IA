@@ -25,6 +25,12 @@
 
 - O Início passou a ter Chat, Terminal, Arquivos, Editor, Scripts, USB, Sistema e Configurações.
 - Para compilar é preciso rodar `bash tools/runtimes/fetch.sh` uma vez (veja [docs/BUILD.md](docs/BUILD.md)).
+- Tamanho medido no CI: RAM estática 29,5% (96.556 de 327.680 bytes; era 27,1% na 0.7.0) e flash 31,9% (2.341.173 de 7.340.032 bytes da partição do app; era 23,0%). Os dois motores somam cerca de 650 KB de flash.
+
+### Corrigido
+
+- A linha do erro de um script Python voltava como 0: o nome do script era guardado depois do `nlr_push()` (setjmp) sem `volatile` e se perdia quando a exceção voltava pelo `longjmp`.
+- O MicroPython não compilava com a newlib do ESP-IDF (`SSIZE_MAX` ausente): `MP_SSIZE_MAX` e `sys/types.h` vêm do `mpconfigport.h`, como na porta oficial do esp32.
 
 ### Conhecidas / pendentes
 
