@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0-rc.5 — 2026-12-13
+
+Wi-Fi: a busca de redes não é mais dada como falha aos 6 s, e a rede salva é tentada mesmo quando não aparece na busca.
+
+### Corrigido
+
+- **Busca de redes "falhou (-2)" e a placa nunca conectava.** O log da placa mostrou `Wi-Fi: a busca falhou (-2)` 6 s depois de cada busca, seguido de "nenhuma rede salva conectou". No Arduino-ESP32 2.0.x a busca assíncrona tem um limite fixo de 20 × 300 ms = 6 s; passado esse tempo, `WiFi.scanComplete()` devolve -2 mesmo com o rádio ainda procurando, e buscas de 6 a 10 s são comuns com a faixa de 2,4 GHz movimentada (a própria Espressif subiu o limite do WiFiMulti para 60 s por isso). Agora a busca espera o resultado até 20 s (`wifi::scanStep`, em `include/services/WiFiLogic.h`); se não terminar, é parada antes de conectar.
+- **Rede salva que não aparece na busca nunca era tentada.** Sem a rede na lista da busca (busca que falhou, rede oculta ou que não respondeu a tempo), a rodada terminava sem tentar nada. Agora, depois das redes vistas na busca, as redes salvas que não apareceram são tentadas pelo nome, e o próprio driver procura por elas (também serve para rede oculta).
+
+### Adicionado
+
+- Serial: duração da busca e número de redes. `LOGS/system.log`: busca que não terminou e busca sem nenhuma rede salva à vista.
+- `tests/host/test_wifi.cpp`: a busca continua esperando depois do -2 dos 6 s, termina com o resultado, desiste no limite próprio e quando não começou.
+
+### Alterado
+
+- Versão 1.0.0-rc.5.
+
 ## 1.0.0-rc.4 — 2026-12-13
 
 Wi-Fi: conexão que não fica tentando sem parar, e o motivo de cada falha à vista.

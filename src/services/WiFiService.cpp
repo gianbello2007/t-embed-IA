@@ -2,11 +2,11 @@
 
 #include <Preferences.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <stdarg.h>
 
 namespace {
 constexpr const char* kNamespace = "tembed-wifi";
-constexpr uint32_t kScanTimeoutMs = 15000;
 constexpr uint32_t kBackoffMinMs = 5000;
 constexpr uint32_t kBackoffMaxMs = 60000;
 constexpr uint32_t kQuickReconnectMs = 2000;
@@ -238,7 +238,8 @@ void WiFiService::startScan() {
   }
   WiFi.scanDelete();
   // Asynchronous, includes hidden networks = false, passive = false.
-  WiFi.scanNetworks(true, false);
+  scanStartFailed_ = WiFi.scanNetworks(true, false) == WIFI_SCAN_FAILED;
+  if (scanStartFailed_) Serial.println("Wi-Fi: a busca não começou");
   state_ = State::kScanning;
   stateSince_ = millis();
 }
@@ -307,6 +308,20 @@ void WiFiService::collectScan(int16_t found) {
       memcpy(candidate.bssid, scan_[i].bssid, sizeof(candidate.bssid));
       candidate.channel = scan_[i].channel;
     }
+  }
+  visibleCandidates_ = candidateCount_;
+  // Saved networks the scan did not show (hidden network, scan that failed
+  // or missed it) are still tried, by name: the driver searches for them.
+  for (uint8_t k = 0; k < knownCount_ && candidateCount_ < kMaxKnown; ++k) {
+    bool seen = false;
+    for (uint8_t c = 0; c < visibleCandidates_; ++c) {
+      if (candidates_[c].known == static_cast<int8_t>(k)) seen = true;
+    }
+    if (seen) continue;
+    Candidate& candidate = candidates_[candidateCount_++];
+    candidate.known = static_cast<int8_t>(k);
+    memset(candidate.bssid, 0, sizeof(candidate.bssid));
+    candidate.channel = 0;
   }
 }
 
@@ -404,8 +419,19 @@ void WiFiService::tick() {
 
     case State::kScanning: {
       const int16_t found = WiFi.scanComplete();
-      if (found == WIFI_SCAN_RUNNING && now - stateSince_ < kScanTimeoutMs) {
+      // -2 before our limit may be only the core's own 6 s limit
+      // (wifi::scanStep).
+      if (wifi::scanStep(found, scanStartFailed_, now - stateSince_) == wifi::ScanStep::kWait) {
         break;
+      }
+      if (found >= 0) {
+        Serial.printf("Wi-Fi: busca com %d rede(s) em %lu ms\n", static_cast<int>(found),
+                      static_cast<unsigned long>(now - stateSince_));
+      } else {
+        // Stop it, or the connection attempt below finds the radio busy.
+        esp_wifi_scan_stop();
+        logLine("a busca de redes não terminou em %lu s (%d)", static_cast<unsigned long>((now - stateSince_) / 1000),
+                static_cast<int>(found));
       }
       collectScan(found > 0 ? found : 0);
       if (WiFi.status() == WL_CONNECTED) {
@@ -419,8 +445,9 @@ void WiFiService::tick() {
         stateSince_ = now;
         break;
       }
-      if (found < 0) {
-        Serial.printf("Wi-Fi: a busca falhou (%d)\n", static_cast<int>(found));
+      if (visibleCandidates_ == 0) {
+        logLine("busca: %d rede(s), nenhuma salva à vista; tentando pelo nome (rede oculta?)",
+                static_cast<int>(found > 0 ? found : 0));
       }
       if (!beginBestCandidate()) {
         roundFailed();

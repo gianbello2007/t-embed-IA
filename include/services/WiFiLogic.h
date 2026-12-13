@@ -67,6 +67,21 @@ inline bool voluntary(uint8_t reason) {
   return reason == kAssocLeave;
 }
 
+// Scans: the Arduino core (2.0.x) gives up on an asynchronous scan after
+// 20 x 300 ms = 6 s and reports -2 (WIFI_SCAN_FAILED) while the radio is
+// still scanning; scans of 6 to 10 s are common on a busy 2.4 GHz band.  We
+// keep waiting for the result up to our own limit.
+constexpr uint32_t kScanTimeoutMs = 20000;
+enum class ScanStep : uint8_t { kWait, kDone, kGiveUp };
+
+// found: WiFi.scanComplete() (networks found, -1 running, -2 failed or past
+// the core's limit); startFailed: WiFi.scanNetworks() refused to start.
+inline ScanStep scanStep(int16_t found, bool startFailed, uint32_t elapsedMs) {
+  if (found >= 0) return ScanStep::kDone;
+  if (startFailed || elapsedMs >= kScanTimeoutMs) return ScanStep::kGiveUp;
+  return ScanStep::kWait;
+}
+
 constexpr uint32_t kConnectTimeoutMs = 15000;
 // After a disconnect event the attempt is over unless the core's own
 // one-time retry connects within this time.

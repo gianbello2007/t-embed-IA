@@ -14,7 +14,8 @@
 // Connecting: a scan picks the strongest access point of each saved network,
 // and WiFi.begin() goes straight to it (BSSID and channel, as the Bruce
 // firmware does); if a whole round fails, the next one lets the driver look
-// for the network itself.  An attempt is judged by the driver's disconnect
+// for the network itself.  Saved networks the scan did not show (hidden, or
+// a scan that failed) are tried by name after the visible ones.  An attempt is judged by the driver's disconnect
 // events (wifi::Attempt), because WiFi.status() keeps showing the previous
 // failure.  Every failure and drop is kept with its reason for the log, the
 // settings page and the diagnostic report.
@@ -124,6 +125,8 @@ class WiFiService {
   Candidate candidates_[kMaxKnown]{};
   uint8_t candidateCount_{0};
   uint8_t candidateNext_{0};
+  uint8_t visibleCandidates_{0};  // the first ones, seen in the scan
+  bool scanStartFailed_{false};
   uint8_t failedRounds_{0};  // in a row; odd rounds do not pin the access point
   char currentSsid_[kSsidMax + 1]{};
 

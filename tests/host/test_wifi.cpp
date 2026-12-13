@@ -1,8 +1,9 @@
-// Host tests: Wi-Fi connection attempt logic (services/WiFiLogic.h).
+// Host tests: Wi-Fi connection logic (services/WiFiLogic.h).
 //
-// The bug these cover: WiFi.status() in the Arduino core 2.0.x keeps the
+// The bugs these cover: WiFi.status() in the Arduino core 2.0.x keeps the
 // previous attempt's failure, so the old code cut every retry short 2 s
-// after WiFi.begin(), before the router could answer, and the board kept
+// after WiFi.begin(); and the core reports an asynchronous scan as failed
+// after 6 s, which the old code took as "no network", so the board kept
 // "trying many times" without connecting.
 #include <cstdio>
 #include <cstring>
@@ -73,6 +74,20 @@ static void testClockWrap() {
   CHECK(attempt.reason() == wifi::kHandshakeTimeout);
 }
 
+static void testScanWaitsPastTheCoreLimit() {
+  // The board's report: "a busca falhou (-2)" 6 s after every scan.  The
+  // core's async limit is 6 s; the scan may still deliver later.
+  using wifi::ScanStep;
+  CHECK(wifi::scanStep(-1, false, 1000) == ScanStep::kWait);
+  CHECK(wifi::scanStep(-2, false, 6100) == ScanStep::kWait);
+  CHECK(wifi::scanStep(9, false, 8200) == ScanStep::kDone);
+  CHECK(wifi::scanStep(0, false, 3000) == ScanStep::kDone);  // nothing around: done, not failed
+  CHECK(wifi::scanStep(-2, false, wifi::kScanTimeoutMs) == ScanStep::kGiveUp);
+  CHECK(wifi::scanStep(-1, false, wifi::kScanTimeoutMs + 1) == ScanStep::kGiveUp);
+  // Refused to start: no point waiting.
+  CHECK(wifi::scanStep(-2, true, 10) == ScanStep::kGiveUp);
+}
+
 static void testLabels() {
   CHECK(std::strcmp(wifi::reasonLabel(wifi::kAuthFail), "senha incorreta") == 0);
   CHECK(std::strcmp(wifi::reasonLabel(wifi::kBeaconTimeout), "sinal do roteador perdido") == 0);
@@ -89,6 +104,7 @@ int main() {
   testOurOwnDisconnectIsIgnored();
   testRealFailureEndsAfterGrace();
   testClockWrap();
+  testScanWaitsPastTheCoreLimit();
   testLabels();
   if (failures != 0) {
     std::fprintf(stderr, "wifi: %d falha(s)\n", failures);
