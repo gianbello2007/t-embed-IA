@@ -39,7 +39,8 @@ const char* SettingsApp::title() const {
 }
 
 void SettingsApp::onEnter() {
-  open(Page::kRoot);
+  open(startOnWifi_ ? Page::kWifi : Page::kRoot);
+  startOnWifi_ = false;
 }
 
 void SettingsApp::onResume() {

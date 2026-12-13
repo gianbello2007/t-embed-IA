@@ -13,6 +13,7 @@
 #include "apps/HomeApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/SystemApp.h"
+#include "apps/TerminalApp.h"
 #include "core/AppManager.h"
 #include "core/Clipboard.h"
 #include "core/Services.h"
@@ -65,6 +66,7 @@ class System {
   ChatApp chatApp_;
   FilesApp filesApp_;
   EditorApp editorApp_;
+  TerminalApp terminalApp_;
   SettingsApp settingsApp_;
   AiSettingsApp aiSettingsApp_;
   SystemApp systemApp_;

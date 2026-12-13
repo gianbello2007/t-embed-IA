@@ -109,9 +109,29 @@ Cada conversa é um arquivo JSONL em `/T-EMBED-AI/CHATS/<id>.jsonl` no MicroSD: 
 
 "Analisar no chat" e "Enviar ao chat" abrem uma conversa comum com o arquivo como anexo (até 64 KB para texto e 4 MB para imagens e PDF), com as mesmas regras da seção de anexos.
 
+## IA no terminal
+
+O terminal mantém uma sessão própria (uma `Conversation` salva com as conversas, com título "Terminal · …") e usa o provedor e o modelo escolhidos para o chat, com outro prompt de sistema:
+
+- Respostas curtas em português, adequadas à tela de 320x170.
+- Código em blocos cercados com a linguagem e um nome de arquivo na linha de abertura (```` ```python ola.py ````), sempre com o arquivo completo.
+- A IA é avisada de que não executa código, não acessa a internet, o MicroSD nem o computador e de que nunca deve dizer que executou, testou ou salvou algo. Para mexer em arquivos, ela sugere comandos do terminal, que o usuário digita.
+
+Pedidos sobre arquivos:
+
+| Comando | O que vai na requisição |
+| --- | --- |
+| `explain`, `review` | o arquivo como anexo (texto até 64 KB; imagens e PDF até 4 MB) e a instrução da tarefa |
+| `fix`, `refactor`, `optimize` | o arquivo de texto como anexo; a instrução pede o arquivo completo num bloco com o mesmo nome |
+| `log` | até 64 KB: o arquivo inteiro como anexo; acima disso, os últimos 32 KB no texto da mensagem |
+| `organize` | só a lista de nomes da pasta (até 3 níveis e 160 itens), nunca o conteúdo dos arquivos |
+| `change <n>` | o bloco n inteiro dentro da mensagem, com o pedido |
+
+Uma observação digitada depois do caminho (`fix a.py faltou import`) é acrescentada ao pedido.
+
 ## Dados enviados
 
-- Somente o texto confirmado pelo usuário, o histórico da conversa aberta e os anexos escolhidos explicitamente; no editor, o arquivo aberto, e só quando o usuário pede uma alteração.
+- Somente o texto confirmado pelo usuário, o histórico da conversa aberta e os anexos escolhidos explicitamente; no editor, o arquivo aberto, e só quando o usuário pede uma alteração; no terminal, o arquivo, o trecho de log ou a lista de nomes indicados no comando.
 - Áudio somente depois de o usuário iniciar e parar a gravação.
 - Nada é enviado por causa da simples presença de um arquivo no MicroSD.
 - O que é enviado fica sujeito às políticas de retenção do provedor escolhido.

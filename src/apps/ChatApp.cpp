@@ -99,11 +99,13 @@ const char* ChatApp::title() const {
 
 bool ChatApp::animating() const {
   if (page_ == Page::kList) return list_.animating();
-  return streaming_ || menu_.animating() || fabsf(scroll_ - scrollTarget_) > 0.5f ||
+  return streaming_ || menu_.animating() || blockSheet_.animating() || fabsf(scroll_ - scrollTarget_) > 0.5f ||
          (menuOpen_ && millis() - menuOpenedAt_ < 200);
 }
 
 void ChatApp::onEnter() {
+  actions_.attach(*services_);
+  blockSheet_.close();
   if (streaming_) {
     pendingStart_.active = false;
     page_ = Page::kChat;  // a reply kept streaming while we were away
@@ -426,6 +428,22 @@ void ChatApp::finishReply() {
 }
 
 bool ChatApp::handleChat(const InputEvent& event) {
+  const int chosen = blockSheet_.handle(event);
+  if (chosen != Sheet::kIgnored) {
+    if (chosen >= 0 && static_cast<size_t>(chosen) < blocks_.size()) {
+      const size_t index = static_cast<size_t>(chosen);
+      viewer_.open(blocks_[index], index + 1, actions_, [this](size_t number) {
+        const PString name = codeblocks::suggestedName(blocks_[number - 1], number);
+        PString suggestion("No arquivo `");
+        suggestion += name;
+        suggestion += "`, ";
+        compose(suggestion);
+      });
+      services_->apps->push(&viewer_);
+    }
+    invalidate();
+    return true;
+  }
   if (menuOpen_) {
     if (menu_.handle(event)) {
       confirmDeleteChat_ = false;
@@ -641,7 +659,33 @@ void ChatApp::drawChat(Gfx& gfx) {
 
 // ------------------------------------------------------------------ menu
 
+void ChatApp::collectBlocks() {
+  blocks_.clear();
+  for (const ChatMessage& message : conversation_.messages) {
+    if (message.role != ChatRole::kAssistant || message.excluded) continue;
+    codeblocks::extract(message.text.data(), message.text.size(), blocks_);
+  }
+}
+
+void ChatApp::openBlocks() {
+  blockSheet_.open("Blocos de código");
+  const size_t count = std::min<size_t>(blocks_.size(), Sheet::kMaxItems);
+  for (size_t i = 0; i < count; ++i) {
+    const size_t index = blocks_.size() - 1 - i;  // newest first
+    const CodeBlock& block = blocks_[index];
+    const PString name = codeblocks::suggestedName(block, index + 1);
+    char title[40];
+    snprintf(title, sizeof(title), "[%u] %s", static_cast<unsigned>(index + 1), name.c_str());
+    char detail[28];
+    snprintf(detail, sizeof(detail), "%u linha%s", static_cast<unsigned>(block.lines),
+             block.lines == 1 ? "" : "s");
+    blockSheet_.add(static_cast<int>(index), Icon::kCode, title, detail);
+  }
+  invalidate();
+}
+
 void ChatApp::openMenu() {
+  collectBlocks();
   menuOpen_ = true;
   confirmDeleteChat_ = false;
   menuOpenedAt_ = millis();
@@ -652,16 +696,18 @@ void ChatApp::openMenu() {
 uint8_t ChatApp::menuCount() const {
   uint8_t count = 6;  // write, dictate, attach, provider, model, new chat
   if (!pending_.empty()) ++count;
+  if (!blocks_.empty()) ++count;
   if (!conversation_.messages.empty()) count += 2;  // rename, delete
   return count;
 }
 
 ChatApp::MenuItem ChatApp::menuItem(uint8_t row) const {
-  static const MenuItem kOrder[] = {kWrite, kDictate, kAttach, kClearAttachments,
+  static const MenuItem kOrder[] = {kWrite, kCodeBlocks, kDictate, kAttach, kClearAttachments,
                                     kProvider, kModel, kNewChat, kRename, kDeleteChat};
   uint8_t visible = 0;
   for (MenuItem item : kOrder) {
     if (item == kClearAttachments && pending_.empty()) continue;
+    if (item == kCodeBlocks && blocks_.empty()) continue;
     if ((item == kDeleteChat || item == kRename) && conversation_.messages.empty()) continue;
     if (visible == row) return item;
     ++visible;
@@ -739,6 +785,10 @@ void ChatApp::activateMenu(MenuItem item) {
       menuOpen_ = false;
       compose(PString());
       break;
+    case kCodeBlocks:
+      menuOpen_ = false;
+      openBlocks();
+      break;
     case kDictate:
       menuOpen_ = false;
       dictate();
@@ -810,6 +860,13 @@ void ChatApp::drawMenu(Gfx& gfx) {
       case kWrite:
         r.title = "Escrever mensagem";
         r.icon = Icon::kKeyboard;
+        break;
+      case kCodeBlocks:
+        r.title = "Blocos de código";
+        r.icon = Icon::kCode;
+        snprintf(s, n, "%u", static_cast<unsigned>(blocks_.size()));
+        r.detail = s;
+        r.detailColor = theme::kAccent;
         break;
       case kDictate:
         r.title = "Ditar por voz";
@@ -889,5 +946,6 @@ void ChatApp::draw(Gfx& gfx) {
     drawList(gfx);
   } else {
     drawChat(gfx);
+    blockSheet_.draw(gfx);
   }
 }

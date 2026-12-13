@@ -1,6 +1,7 @@
 #pragma once
 
 class AiConfig;
+class App;
 class AiService;
 class AppManager;
 class ChatApp;
@@ -17,6 +18,8 @@ class Gfx;
 class Input;
 class Rgb;
 class Settings;
+class SettingsApp;
+class TerminalApp;
 class SpiBus;
 class Storage;
 class TimeService;
@@ -46,4 +49,7 @@ struct Services {
   ChatApp* chatApp{nullptr};
   FilesApp* filesApp{nullptr};
   EditorApp* editorApp{nullptr};
+  TerminalApp* terminalApp{nullptr};
+  SettingsApp* settingsApp{nullptr};
+  App* systemApp{nullptr};
 };

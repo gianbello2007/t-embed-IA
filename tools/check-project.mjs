@@ -25,6 +25,10 @@ const required = [
   "src/editor/TextBuffer.cpp",
   "src/apps/EditorApp.cpp",
   "src/apps/FilesApp.cpp",
+  "src/apps/TerminalApp.cpp",
+  "src/apps/TerminalCommands.cpp",
+  "src/ai/CodeBlocks.cpp",
+  "src/terminal/CommandLine.cpp",
 ];
 
 const absent = required.filter((file) => !existsSync(file));

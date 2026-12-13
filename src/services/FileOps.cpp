@@ -214,6 +214,12 @@ uint64_t FileOps::freeBytes() const {
   return total > used ? total - used : 0;
 }
 
+uint64_t FileOps::totalBytes() const {
+  if (!available()) return 0;
+  BusLock lock(bus_);
+  return SD.totalBytes();
+}
+
 bool FileOps::isProtected(const char* path) const {
   return Storage::isSystemPath(path);
 }
@@ -309,6 +315,25 @@ bool FileOps::readText(const char* path, PString& out, size_t maxBytes) {
   const size_t size = std::min<size_t>(file.size(), maxBytes);
   out.resize(size);
   const size_t got = file.read(reinterpret_cast<uint8_t*>(&out[0]), size);
+  out.resize(got);
+  file.close();
+  return true;
+}
+
+bool FileOps::readRange(const char* path, uint32_t offset, size_t maxBytes, PString& out) {
+  out.clear();
+  if (!available()) return false;
+  BusLock lock(bus_);
+  File file = SD.open(path);
+  if (!file || file.isDirectory()) return false;
+  const uint32_t size = static_cast<uint32_t>(file.size());
+  if (offset >= size || !file.seek(offset)) {
+    file.close();
+    return offset == size;
+  }
+  const size_t length = std::min<size_t>(size - offset, maxBytes);
+  out.resize(length);
+  const size_t got = file.read(reinterpret_cast<uint8_t*>(&out[0]), length);
   out.resize(got);
   file.close();
   return true;

@@ -10,7 +10,7 @@
 | Instalação isolada do toolchain | Não concluída: o `curl.exe` do ambiente falhou ao adquirir credenciais TLS (`SEC_E_NO_CREDENTIALS`) ao buscar Python oficial. Nenhuma instalação global foi feita. |
 | Compilação cruzada | Feita no GitHub Actions a cada push e pull request (o ambiente local de desenvolvimento não alcança o registro do PlatformIO) |
 | Checagem estrutural | `node tools/check-project.mjs`, executada no CI a cada push e pull request |
-| Testes de lógica no computador | `bash tests/host/run.sh` (buffer do editor, desfazer, busca, substituição, salvamento, diff com 400 casos aleatórios, destaque de sintaxe, conversor de TeX), com AddressSanitizer e UBSan; executados no CI |
+| Testes de lógica no computador | `bash tests/host/run.sh` (buffer do editor, desfazer, busca, substituição, salvamento, diff com 400 casos aleatórios, destaque de sintaxe, conversor de TeX, blocos de código, argumentos e caminhos do terminal), com AddressSanitizer e UBSan; executados no CI |
 | Teste físico | Pendente: não há placa conectada a esta sessão |
 
 Uma compilação sem erros não é considerada prova de funcionamento no dispositivo.
@@ -100,6 +100,32 @@ Pré-requisitos: MicroSD inserido; para os itens de IA, Wi-Fi e uma chave config
 | Analisar no chat | menu → Analisar no chat | conversa nova com o arquivo anexado |
 | Resposta em segundo plano | envie uma pergunta no chat e vá para Arquivos | toast "Resposta do chat pronta"; resposta salva na conversa |
 
+## Protocolo de teste físico da Fase 5
+
+Pré-requisitos: MicroSD inserido; para os itens de IA, Wi-Fi e uma chave configurados.
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Abrir | Início → Terminal | mensagem de boas-vindas; barra inferior com `~ $` |
+| Ajuda | `help`, depois `help mv` | lista por módulo; uso e descrição do `mv` |
+| Sistema | `status`, `mem`, `battery`, `date` | valores reais (sem bateria: aviso claro) |
+| Navegar | `cd SCRIPTS`, `ls`, `cd ..`, `tree` | barra inferior acompanha a pasta; árvore com linhas de caixa |
+| Arquivos | `mkdir teste`, `touch teste/a.txt`, `mv teste/a.txt teste/b.txt`, `cat teste/b.txt` | cada passo confirma; `cat` mostra "(vazio)" |
+| Apagar | `rm -r teste` | pede confirmação; apaga com progresso |
+| Proteção | `rm -r ~/CHATS` | recusado: pasta do sistema |
+| Copiar | `cp ~/DOCUMENTS ~/BACKUPS` | progresso; botão de usuário cancela |
+| Wi-Fi | `wifi scan`; depois `wifi` | lista de redes; `wifi` abre a página de Wi-Fi das Configurações |
+| IA | `ai crie um script python ola.py que imprime a hora` | resposta em streaming; linha `[1] ola.py · N linhas` |
+| Salvar bloco | `save 1` → OK no nome → escolher a pasta | arquivo em `SCRIPTS/PYTHON/ola.py`; repetir cria `ola (2).py` |
+| Editar bloco | `edit 1` | abre o editor com o código |
+| Ver bloco | segurar → Blocos de código → [1] | visualizador colorido; clique mostra as ações |
+| Copiar bloco | `copy 1`, abrir um arquivo no editor → Linha → Colar | linhas coladas abaixo do cursor |
+| Alterar bloco | `change 1 use f-strings` | nova resposta com `[2]` |
+| Arquivo para a IA | `explain ~/SCRIPTS/PYTHON/ola.py`; `review` e `fix` no mesmo arquivo | respostas sobre o conteúdo; `fix` devolve um bloco novo |
+| Modo IA | `ai` sem texto; perguntar algo; `/ls`; `sair` | perguntas vão para a IA; `/ls` roda o comando; `sair` volta |
+| Segundo plano | perguntar algo e voltar ao Início | toast "Resposta do terminal pronta"; resposta no terminal ao voltar |
+| Histórico | reiniciar a placa; segurar → Recentes | comandos anteriores listados; a sessão aparece no Chat como "Terminal · …" |
+
 ## Bloqueadores antes da próxima fase
 
 - Confirmar revisão física e a presença ou ausência de nRF24L01.
@@ -107,3 +133,4 @@ Pré-requisitos: MicroSD inserido; para os itens de IA, Wi-Fi e uma chave config
 - Executar o protocolo físico acima e registrar resultados reais.
 - Executar o protocolo da Fase 3 com chaves reais e registrar tempos até o primeiro token e consumo de memória.
 - Executar o protocolo da Fase 4 e medir o tempo de abertura de um arquivo de 5 MB e a velocidade de cópia no cartão.
+- Executar o protocolo da Fase 5.

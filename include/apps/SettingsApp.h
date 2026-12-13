@@ -20,6 +20,9 @@ class SettingsApp : public App {
   void draw(Gfx& gfx) override;
   bool animating() const override;
 
+  // Before pushing: open straight on the Wi-Fi page (terminal "wifi").
+  void openWifiNext() { startOnWifi_ = true; }
+
   // Extension point for pages owned by other modules (the AI settings page).
   void setAiPage(App* page) { aiPage_ = page; }
 
@@ -42,4 +45,5 @@ class SettingsApp : public App {
   Keyboard keyboard_;
   App* aiPage_{nullptr};
   uint32_t scanSeenAt_{0};
+  bool startOnWifi_{false};
 };
