@@ -35,24 +35,29 @@ tests/host/   testes de lógica compilados para o computador (AddressSanitizer e
 
 ```text
 boot
-  -> HealthMonitor::begin: motivo do reinício + registro na RTC (falhas seguidas, sessão anterior); 3 falhas seguidas = modo de segurança
-  -> Settings: carrega brilho, cores, encoder, fuso, LEDs, tempos de tela e economia de energia da NVS (tembed-cfg)
   -> Board: CS SPI inativos, I2C, domínio GPIO15 ligado
+  -> HealthMonitor::begin: motivo do reinício + registro na RTC (falhas seguidas, sessão anterior, etapa onde o boot anterior parou); 3 falhas seguidas = modo de segurança
+  -> Display ST7789 (HSPI) + backlight AW9364: título, versão e "Boot anterior parou em: …" quando houver
+  -> cada etapa abaixo é marcada antes de rodar (System::step: RTC, serial e "Iniciando: <etapa>" na tela)
+  -> apps na PSRAM
+  -> Settings: carrega brilho, cores, encoder, fuso, LEDs, tempos de tela e economia de energia da NVS (tembed-cfg); opções do painel (inversão, ordem RGB/BGR)
   -> Input: encoder decodificado em interrupção (tabela de quadratura), botões com clique e toque longo
-  -> RGB + Display ST7789 (HSPI) + backlight AW9364 + opções do painel (inversão, ordem RGB/BGR)
+  -> RGB
   -> MicroSD no mesmo SPIClass do display + diretórios /T-EMBED-AI
   -> FileOps::recover: conclui uma troca de arquivo interrompida (diário), recupera conversas .tmp, limpa TEMP (pulado no modo de segurança)
   -> I2C passivo (PN532 / BQ27220 / BQ25896) e Battery somente leitura
-  -> WiFiService (redes da NVS; não conecta sozinho no modo de segurança), TimeService (NTP quando houver rede)
+  -> TimeService, WiFiService (redes da NVS; não conecta sozinho no modo de segurança)
   -> AiConfig (tembed-ai e tembed-keys), ConversationStore, AiService (cria a tarefa de IA no núcleo 0)
   -> SerialConsole
   -> UsbService: só carrega as preferências do teclado (tembed-usb); o USB continua no modo console
-  -> Gfx: sprite de quadro 320 x 170 na PSRAM + sprite de captura para transições
   -> CC1101: reset e SPWD (ocioso ele gasta cerca de 1,7 mA; dormindo, 200 nA)
   -> PowerManager, HealthMonitor::attach (registra o boot em LOGS/system.log quando o MicroSD está montado)
+  -> Gfx: sprite de quadro 320 x 170 na PSRAM + sprite de captura para transições
   -> AppManager com o app Início na base da pilha
-  -> HealthMonitor::startWatchdog: o laço principal entra no watchdog de tarefas (30 s)
+  -> HealthMonitor::finishBoot (limpa a etapa) e startWatchdog: o laço principal entra no watchdog de tarefas (30 s)
 ```
+
+A imagem de diagnóstico `env:display_test` (`src/diag/DisplayTest.cpp`, fora do build principal) faz só a sequência do firmware de fábrica da LilyGo: domínio GPIO15, CS altos, TFT_eSPI em HSPI, backlight, e alterna quatro cores na tela e nos LEDs. O Web Flasher a oferece como "Gravar teste de tela".
 
 ## Laço principal
 
@@ -179,4 +184,4 @@ A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um s
 
 ## Próximo marco
 
-As fases 0 a 9 estão completas no código (1.0.0-rc.1). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.
+As fases 0 a 9 estão completas no código (1.0.0-rc.2). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.

@@ -148,4 +148,42 @@ void formatDuration(uint32_t seconds, char* out, size_t capacity) {
   }
 }
 
+namespace {
+uint32_t stageChecksum(const StageRecord& record) {
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&record);
+  const size_t length = offsetof(StageRecord, checksum);
+  uint32_t hash = 2166136261u;
+  for (size_t i = 0; i < length; ++i) {
+    hash ^= bytes[i];
+    hash *= 16777619u;
+  }
+  return hash;
+}
+}  // namespace
+
+bool stageValid(const StageRecord& record) {
+  return record.magic == kStageMagic && record.checksum == stageChecksum(record) &&
+         memchr(record.stage, '\0', kStageMax) != nullptr;
+}
+
+void markStage(StageRecord& record, const char* stage) {
+  memset(record.stage, 0, kStageMax);
+  size_t length = stage == nullptr ? 0 : strlen(stage);
+  if (length > kStageMax - 1) {
+    length = kStageMax - 1;
+    // Never end on half of a multi-byte character.
+    while (length > 0 && (static_cast<uint8_t>(stage[length]) & 0xC0) == 0x80) --length;
+  }
+  if (length > 0) memcpy(record.stage, stage, length);
+  record.magic = kStageMagic;
+  record.checksum = stageChecksum(record);
+}
+
+void clearStage(StageRecord& record) { markStage(record, ""); }
+
+const char* interruptedStage(const StageRecord& record, ResetKind reason) {
+  if (reason == ResetKind::kPowerOn || !stageValid(record) || record.stage[0] == '\0') return nullptr;
+  return record.stage;
+}
+
 }  // namespace health

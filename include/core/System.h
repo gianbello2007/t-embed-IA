@@ -88,6 +88,8 @@ class System {
 
   // Apps in PSRAM (core/PsramBox.h), created at the start of begin().
   bool createApps();
+  // Marks a boot step (RTC record, serial) and shows it on the boot screen.
+  void step(const char* name);
   HomeApp home_;
   PsramBox<ChatApp> chatApp_;
   PsramBox<FilesApp> filesApp_;

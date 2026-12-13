@@ -4,6 +4,17 @@ import { existsSync } from "node:fs";
 import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Packs a PlatformIO build for the Web Flasher (webflasher/firmware/):
+//  * the T-Embed AI image as four files at their offsets (bootloader,
+//    partition table, boot_app0, application), written without touching
+//    their headers;
+//  * the same image merged into one file for offset 0x0, the format other
+//    flashers (ESP Web Tools, Espressif's online esptool, Bruce's flasher)
+//    take;
+//  * the display test image (env display_test), to tell a flashing problem
+//    from a firmware problem.
+// Every file gets a SHA-256 in manifest.json; the page refuses anything else.
+
 function argument(name) {
   const index = process.argv.indexOf(name);
   return index === -1 ? undefined : process.argv[index + 1];
@@ -15,6 +26,25 @@ function help(message) {
   process.exitCode = 1;
 }
 
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+
+// esptool merge_bin, raw format: every part at its offset, gaps filled with
+// 0xFF (erased flash), the file ends where the last part ends.
+function merge(parts) {
+  const end = Math.max(...parts.map((part) => part.offset + part.data.length));
+  const image = Buffer.alloc(end, 0xff);
+  const sorted = [...parts].sort((a, b) => a.offset - b.offset);
+  for (let i = 0; i < sorted.length; i += 1) {
+    const part = sorted[i];
+    const next = sorted[i + 1];
+    if (next && part.offset + part.data.length > next.offset) {
+      throw new Error(`${part.name} invade o offset de ${next.name}`);
+    }
+    part.data.copy(image, part.offset);
+  }
+  return image;
+}
+
 const version = argument("--version");
 const bootApp0 = argument("--boot-app0");
 if (!version || !/^[0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version)) {
@@ -24,40 +54,67 @@ if (!version || !/^[0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(vers
 } else {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const build = join(root, ".pio", "build", "t_embed_ai");
-  const releaseRelative = join("releases", version).replaceAll("\\", "/");
-  const releaseDirectory = join(root, "webflasher", "firmware", releaseRelative);
-  const sourceFiles = [
+  const testBuild = join(root, ".pio", "build", "display_test");
+  // "+" (build metadata) stays out of URLs and file names.
+  const slug = version.replaceAll("+", "-");
+  const releaseRelative = `releases/${slug}`;
+  const releaseDirectory = join(root, "webflasher", "firmware", "releases", slug);
+
+  const common = [
     { name: "bootloader.bin", source: join(build, "bootloader.bin"), output: "bootloader.bin", address: "0x0000" },
     { name: "partitions.bin", source: join(build, "partitions.bin"), output: "partitions.bin", address: "0x8000" },
     { name: "boot_app0.bin", source: resolve(bootApp0), output: "boot_app0.bin", address: "0xe000" },
-    { name: `t-embed-ai-${version}.bin`, source: join(build, "firmware.bin"), output: `t-embed-ai-${version}.bin`, address: "0x10000" },
+  ];
+  const firmware = [
+    ...common,
+    { name: `t-embed-ai-${slug}.bin`, source: join(build, "firmware.bin"), output: `t-embed-ai-${slug}.bin`, address: "0x10000" },
+  ];
+  const displayTest = [
+    ...common,
+    { name: `teste-de-tela-${slug}.bin`, source: join(testBuild, "firmware.bin"), output: `teste-de-tela-${slug}.bin`, address: "0x10000" },
   ];
 
-  const absent = sourceFiles.filter((file) => !existsSync(file.source)).map((file) => file.source);
+  const absent = [...firmware, ...displayTest].filter((file) => !existsSync(file.source)).map((file) => file.source);
   if (absent.length > 0) {
-    help(`artefatos ausentes:\n${absent.map((file) => `- ${file}`).join("\n")}`);
+    help(`artefatos ausentes:\n${[...new Set(absent)].map((file) => `- ${file}`).join("\n")}`);
   } else {
     await mkdir(releaseDirectory, { recursive: true });
-    const manifestFiles = [];
-    for (const file of sourceFiles) {
-      const destination = join(releaseDirectory, file.output);
-      await copyFile(file.source, destination);
-      const checksum = createHash("sha256").update(await readFile(destination)).digest("hex");
-      manifestFiles.push({
-        name: file.name,
-        path: `${releaseRelative}/${file.output}`,
-        address: file.address,
-        sha256: checksum,
-      });
-    }
+
+    const pack = async (files) => {
+      const entries = [];
+      for (const file of files) {
+        const destination = join(releaseDirectory, file.output);
+        await copyFile(file.source, destination);
+        const data = await readFile(destination);
+        entries.push({ name: file.name, path: `${releaseRelative}/${file.output}`, address: file.address, sha256: sha256(data), size: data.length });
+      }
+      return entries;
+    };
+    const writeMerged = async (files, output) => {
+      const parts = [];
+      for (const file of files) {
+        parts.push({ name: file.name, offset: Number.parseInt(file.address, 16), data: await readFile(file.source) });
+      }
+      const image = merge(parts);
+      await writeFile(join(releaseDirectory, output), image);
+      return { name: output, path: `${releaseRelative}/${output}`, address: "0x0", sha256: sha256(image), size: image.length };
+    };
+
     const manifest = {
-      schema: 1,
+      schema: 2,
       board: "t_embed_ai",
       chip: "ESP32-S3",
       available: true,
       version,
-      notes: `T-Embed AI ${version}. Gerado pelo empacotador local; teste a imagem na placa antes de publicar.`,
-      files: manifestFiles,
+      notes: `T-Embed AI ${version}. Compilada pelo GitHub Actions; ainda em validação na placa.`,
+      files: await pack(firmware),
+      merged: await writeMerged(firmware, `t-embed-ai-${slug}-completo.bin`),
+      diagnostic: {
+        name: "Teste de tela",
+        notes: "Imagem mínima: liga a tela e alterna vermelho, verde, azul e branco (os LEDs acompanham). Serve para saber se o problema é a gravação ou o firmware.",
+        files: await pack(displayTest),
+        merged: await writeMerged(displayTest, `teste-de-tela-${slug}-completo.bin`),
+      },
     };
     await writeFile(join(root, "webflasher", "firmware", "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
     // The USB file receiver is offered for download on the same page.

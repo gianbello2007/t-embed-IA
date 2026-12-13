@@ -85,4 +85,27 @@ bool shouldRotateLog(uint32_t currentBytes, uint32_t appendBytes, uint32_t limit
 // "1 h 02 min", "3 min 05 s", "42 s".
 void formatDuration(uint32_t seconds, char* out, size_t capacity);
 
+// Boot progress, also in RTC memory.  System marks each step of setup()
+// before running it and clears the mark when setup() ends, so after a crash
+// or a hang (watchdog) during boot the next start can say which step never
+// finished, on the screen, without a serial cable.
+constexpr uint32_t kStageMagic = 0x54535447;  // "TSTG"
+constexpr size_t kStageMax = 28;
+
+struct StageRecord {
+  uint32_t magic;
+  char stage[kStageMax];  // "" once setup() finished
+  uint32_t checksum;
+};
+
+bool stageValid(const StageRecord& record);
+// Copies `stage` (cut at a UTF-8 character boundary) and seals the record.
+void markStage(StageRecord& record, const char* stage);
+// setup() reached its end.
+void clearStage(StageRecord& record);
+// The step the previous boot never finished, or nullptr: the record is
+// garbage (power-on), setup() ended, or this start is a power-on reset (the
+// previous boot did not stop by itself).
+const char* interruptedStage(const StageRecord& record, ResetKind reason);
+
 }  // namespace health

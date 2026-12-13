@@ -9,44 +9,70 @@
 void System::begin() {
   board_.begin();
   Serial.printf("\nT-Embed AI v%s iniciando\n", kFirmwareVersion);
+  // The screen comes first: whatever fails later, the title and the step in
+  // progress are visible without a serial cable.
+  health_.begin();
+  health_.stage("tela");
+  display_.begin();
+  char line[48];
+  snprintf(line, sizeof(line), "v%s", kFirmwareVersion);
+  display_.bootText(0, line, TFT_DARKGREY);
+  if (health_.interruptedStage()[0] != '\0') {
+    snprintf(line, sizeof(line), "Boot anterior parou em: %s", health_.interruptedStage());
+    display_.bootText(1, line, TFT_YELLOW);
+  }
   Serial.printf("PSRAM: %s, %u KB livres\n", psramFound() ? "encontrada" : "ausente",
                 heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
-  health_.begin();
   const bool safeMode = health_.safeMode();
+
+  step("apps");
   const bool appsReady = createApps();
 
+  step("ajustes");
   settings_.begin();
   const SettingsData& cfg = settings_.data();
+  display_.applyPanelOptions(cfg.invertColors, cfg.swapRedBlue);
 
+  step("entrada");
   spiBus_.begin();
   events_ = xQueueCreate(32, sizeof(InputEvent));
   input_.begin(events_);
   input_.configure(cfg.invertEncoder, cfg.encoderStep);
 
+  step("LEDs");
   rgb_.begin();
   rgb_.setBrightness(cfg.ledBrightness);
-  display_.begin();
-  display_.applyPanelOptions(cfg.invertColors, cfg.swapRedBlue);
 
+  step("microSD");
   const bool storageAvailable = storage_.begin(display_.spi());
+  step("arquivos");
   files_.begin(storage_, spiBus_);
   if (storageAvailable && !safeMode) files_.recover();  // safe mode leaves the journal for a normal boot
+  step("sensores");
   diagnostics_.begin();
   battery_.begin(diagnostics_.i2c().bq27220, diagnostics_.i2c().bq25896);
+  step("hora");
   clock_.begin(settings_.timezonePosix());
+  step("Wi-Fi");
   wifi_.begin(!safeMode);
+  step("IA");
   aiConfig_.begin();
   chats_.begin(storage_, spiBus_);
   ai_.begin(aiConfig_, wifi_, spiBus_);
+  step("console");
   console_.begin(wifi_, battery_, aiConfig_);
   console_.setHealth(&health_);
+  step("USB");
   usb_.begin(spiBus_);
+  step("scripts");
   scripts_.begin(files_, rgb_);
+  step("CC1101 e nRF24");
   cc1101_.begin(display_.spi(), spiBus_);
   health_.noteCc1101(cc1101_.powerDown());  // idle CC1101 draws ~1.7 mA; asleep, ~200 nA
   nrf24_.begin(display_.spi(), spiBus_);
   sdBench_.begin(storage_, spiBus_);
 
+  step("interface");
   power_.begin(display_, rgb_, settings_, spiBus_);
   services_.health = &health_;
   services_.power = &power_;
@@ -93,6 +119,7 @@ void System::begin() {
     tft.setTextColor(TFT_RED, TFT_BLACK);
     tft.drawString("Sem memoria para a interface (PSRAM?)", 8, 70, 2);
     rgb_.setStatus(LedStatus::kError);
+    health_.finishBoot();
     health_.startWatchdog();
     return;
   }
@@ -127,7 +154,18 @@ void System::begin() {
   const I2cDiagnostics& i2c = diagnostics_.i2c();
   Serial.printf("I2C: %u dispositivos; PN532=%d BQ27220=%d BQ25896=%d\n", i2c.deviceCount,
                 i2c.pn532, i2c.bq27220, i2c.bq25896);
+  health_.finishBoot();
   health_.startWatchdog();
+}
+
+void System::step(const char* name) {
+  health_.stage(name);
+  // Before the interface takes over the screen, show the step in progress.
+  if (!gfx_.ready()) {
+    char line[48];
+    snprintf(line, sizeof(line), "Iniciando: %s", name);
+    display_.bootText(2, line, TFT_LIGHTGREY);
+  }
 }
 
 bool System::createApps() {

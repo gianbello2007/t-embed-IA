@@ -6,6 +6,7 @@
 #include <esp_task_wdt.h>
 #include <freertos/task.h>
 #include <stdarg.h>
+#include <string.h>
 
 #include "ai/AiConfig.h"
 #include "core/App.h"
@@ -27,6 +28,8 @@ namespace {
 // Survives panics, watchdog and software resets; random after power-on
 // (health::valid() tells them apart).
 RTC_NOINIT_ATTR health::BootRecord gBootRecord;
+// Step of setup() in progress (health::markStage); "" once setup() ended.
+RTC_NOINIT_ATTR health::StageRecord gBootStage;
 
 constexpr const char* kLogFolder = "/T-EMBED-AI/LOGS";
 constexpr const char* kLogPath = "/T-EMBED-AI/LOGS/system.log";
@@ -62,7 +65,14 @@ health::ResetKind resetKind(esp_reset_reason_t reason) {
 }  // namespace
 
 void HealthMonitor::begin() {
-  report_ = health::onBoot(gBootRecord, resetKind(esp_reset_reason()));
+  const health::ResetKind reason = resetKind(esp_reset_reason());
+  const char* stopped = health::interruptedStage(gBootStage, reason);
+  if (stopped != nullptr) {
+    strncpy(interruptedStage_, stopped, sizeof(interruptedStage_) - 1);
+    Serial.printf("Saúde: a inicialização anterior parou na etapa \"%s\" (%s)\n", interruptedStage_,
+                  health::resetLabel(reason));
+  }
+  report_ = health::onBoot(gBootRecord, reason);
   minFreeInternal_ = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   Serial.printf("Saúde: último reinício: %s · falhas seguidas: %u · inicialização %lu desde que ligou\n",
                 health::resetLabel(report_.reason), report_.crashStreak,
@@ -76,6 +86,15 @@ void HealthMonitor::begin() {
   if (report_.safeMode) {
     Serial.println("Saúde: MODO DE SEGURANÇA (Wi-Fi não conecta sozinho, diário de arquivos não é aplicado)");
   }
+}
+
+void HealthMonitor::stage(const char* name) {
+  health::markStage(gBootStage, name);
+  Serial.printf("Inicialização: %s\n", name);
+}
+
+void HealthMonitor::finishBoot() {
+  health::clearStage(gBootStage);
 }
 
 void HealthMonitor::attach(Services& services) {
@@ -143,6 +162,9 @@ void HealthMonitor::logBoot() {
     log("a sessão anterior caiu depois de %s na tela \"%s\" (memória interna mínima %lu bytes)", uptime,
         report_.previousApp[0] != '\0' ? report_.previousApp : "?",
         static_cast<unsigned long>(report_.previousMinFreeInternal));
+  }
+  if (interruptedStage_[0] != '\0') {
+    log("a inicialização anterior parou na etapa \"%s\"", interruptedStage_);
   }
 }
 

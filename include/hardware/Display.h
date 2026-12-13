@@ -6,6 +6,8 @@
 class Display {
  public:
   void begin();
+  // Boot screen lines under the title (row 0..2).  Built-in font: ASCII only.
+  void bootText(uint8_t row, const char* text, uint16_t color);
   void setBacklight(uint8_t level);
   TFT_eSPI& tft();
   // The SPIClass TFT_eSPI owns (HSPI); shared with the MicroSD.

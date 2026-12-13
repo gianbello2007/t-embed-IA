@@ -29,8 +29,15 @@ class HealthMonitor {
   static constexpr uint32_t kLogLimitBytes = 64 * 1024;
   static constexpr size_t kReportBytes = 4096;
 
-  // First thing in setup(): reads the reset reason and the boot record.
+  // First thing in setup(): reads the reset reason, the boot record and the
+  // step where an interrupted previous boot stopped.
   void begin();
+  // Boot progress: marks the step setup() is about to run (RTC memory and
+  // serial).  finishBoot() clears it at the end of setup().
+  void stage(const char* name);
+  void finishBoot();
+  // The step the previous boot never finished ("" when it finished).
+  const char* interruptedStage() const { return interruptedStage_; }
   // Once the services exist (logs the boot when the card is mounted).
   void attach(Services& services);
   // End of setup(): the main loop joins the task watchdog.
@@ -72,4 +79,5 @@ class HealthMonitor {
   uint32_t averageFrameUs_{0};
   uint32_t worstFrameUs_{0};
   int8_t cc1101_{-1};
+  char interruptedStage_[health::kStageMax]{};
 };

@@ -9,11 +9,21 @@ void Display::begin() {
   tft_.init();
   tft_.setRotation(3);
   tft_.fillScreen(TFT_BLACK);
-  // Immediate, dependency-free proof of life while the rest of boot runs.
+  // Immediate, dependency-free proof of life: System calls this before any
+  // other subsystem, so the boot steps below the title (bootText) show where
+  // a start stops.
   tft_.setTextColor(TFT_WHITE, TFT_BLACK);
-  tft_.drawCentreString("T-Embed AI", tft_.width() / 2, tft_.height() / 2 - 13, 4);
+  tft_.drawCentreString("T-Embed AI", tft_.width() / 2, tft_.height() / 2 - 40, 4);
   setBacklight(16);
   Serial.printf("Display: ST7789 %dx%d iniciado (HSPI)\n", tft_.width(), tft_.height());
+}
+
+void Display::bootText(uint8_t row, const char* text, uint16_t color) {
+  if (row > 2) return;
+  const int16_t y = tft_.height() / 2 - 4 + row * 22;
+  tft_.fillRect(0, y, tft_.width(), 18, TFT_BLACK);
+  tft_.setTextColor(color, TFT_BLACK);
+  tft_.drawCentreString(text, tft_.width() / 2, y, 2);
 }
 
 void Display::setBacklight(uint8_t level) {
