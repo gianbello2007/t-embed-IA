@@ -16,9 +16,19 @@ constexpr uint8_t kCmdTimeToEmpty = 0x16;         // min
 constexpr uint8_t kCmdTimeToFull = 0x18;          // min
 constexpr uint8_t kCmdStateOfCharge = 0x2C;       // %
 constexpr uint8_t kCmdStateOfHealth = 0x2E;       // %
+constexpr uint8_t kCmdBatteryStatus = 0x0A;       // flags
+constexpr uint8_t kCmdAverageCurrent = 0x14;      // mA, signed
+constexpr uint8_t kCmdAveragePower = 0x24;        // mW, signed
+constexpr uint8_t kCmdInternalTemperature = 0x28; // 0.1 K
+constexpr uint8_t kCmdCycleCount = 0x2A;
+constexpr uint8_t kCmdChargingVoltage = 0x30;     // mV
+constexpr uint8_t kCmdChargingCurrent = 0x32;     // mA
+constexpr uint8_t kCmdDesignCapacity = 0x3C;      // mAh
 
 // BQ25896 REG0B: VBUS_STAT[7:5], CHRG_STAT[4:3], PG_STAT[2].
 constexpr uint8_t kChargerStatusRegister = 0x0B;
+constexpr uint8_t kChargerFaultRegister = 0x0C;
+constexpr uint8_t kChargerPartRegister = 0x14;
 
 bool readBytes(uint8_t address, uint8_t reg, uint8_t* out, uint8_t length) {
   Wire.beginTransmission(address);
@@ -113,6 +123,27 @@ void Battery::poll() {
       reading_.charge = Charge::kUnknown;
     }
   }
+}
+
+bool Battery::readDetails(Details& out) {
+  out = Details();
+  poll();  // refresh the basic reading too
+  if (reading_.gaugePresent) {
+    uint16_t avgCurrent = 0, avgPower = 0, internal = 0;
+    out.gaugeOk = readWord(kCmdBatteryStatus, out.flags) && readWord(kCmdAverageCurrent, avgCurrent) &&
+                  readWord(kCmdAveragePower, avgPower) && readWord(kCmdInternalTemperature, internal) &&
+                  readWord(kCmdCycleCount, out.cycleCount) && readWord(kCmdChargingVoltage, out.chargeMillivolts) &&
+                  readWord(kCmdChargingCurrent, out.chargeMilliamps) && readWord(kCmdDesignCapacity, out.designMah);
+    out.averageMilliamps = static_cast<int16_t>(avgCurrent);
+    out.averageMilliwatts = static_cast<int16_t>(avgPower);
+    out.internalTemperatureC = internal / 10.0f - 273.15f;
+  }
+  if (reading_.chargerPresent) {
+    out.chargerOk = readBytes(pins::kBq25896Address, kChargerStatusRegister, &out.reg0b, 1) &&
+                    readBytes(pins::kBq25896Address, kChargerFaultRegister, &out.reg0c, 1) &&
+                    readBytes(pins::kBq25896Address, kChargerPartRegister, &out.reg14, 1);
+  }
+  return out.gaugeOk || out.chargerOk;
 }
 
 const Battery::Reading& Battery::reading() const {

@@ -117,7 +117,7 @@ void AppManager::handle(const InputEvent& event) {
   lastInput_ = millis();
   Display& display = *services_->display;
   const uint8_t brightness = services_->settings->data().brightness;
-  if (display.backlight() != brightness) {
+  if (display.backlight() != brightness && (top() == nullptr || !top()->ownsBacklight())) {
     // The first input after dimming only wakes the screen.
     display.setBacklight(brightness);
     requestFrame();
@@ -145,7 +145,7 @@ void AppManager::tick() {
 
   // Dim after inactivity.
   const uint16_t timeout = services_->settings->data().screenTimeoutS;
-  if (app->keepAwake()) lastInput_ = millis();
+  if (app->keepAwake() || app->ownsBacklight()) lastInput_ = millis();
   if (timeout > 0 && millis() - lastInput_ > timeout * 1000UL &&
       services_->display->backlight() > kDimLevel) {
     services_->display->setBacklight(kDimLevel);

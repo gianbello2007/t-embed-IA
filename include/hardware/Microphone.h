@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 
+#include "lab/AudioTools.h"
+
 // PDM microphone (SPM1423, data GPIO42, clock GPIO39) on I2S0 in PDM RX mode,
 // 16 kHz, 16-bit mono.  Records into a PSRAM buffer that already starts with
 // a 44-byte WAV header, so the result can be sent as audio/wav as is.
@@ -25,6 +27,14 @@ class Microphone {
   size_t wavBytes() const { return buffer_ != nullptr ? kHeaderBytes + samples_ * 2 : 0; }
   uint32_t durationMs() const { return samples_ * 1000 / kSampleRate; }
   const char* error() const { return error_; }
+  // Levels of the recording as captured (before the normalization in stop()),
+  // and the DC offset the tracker removed.  For the Hardware Lab.
+  const audio::LevelMeter& meter() const { return meter_; }
+  int32_t dcOffset() const { return dc_; }
+  const int16_t* samples() const {
+    return buffer_ != nullptr ? reinterpret_cast<const int16_t*>(buffer_ + kHeaderBytes) : nullptr;
+  }
+  size_t sampleCount() const { return samples_; }
 
  private:
   void writeHeader();
@@ -38,4 +48,5 @@ class Microphone {
   float level_{0};
   int32_t dc_{0};
   const char* error_{""};
+  audio::LevelMeter meter_{kSampleRate};
 };

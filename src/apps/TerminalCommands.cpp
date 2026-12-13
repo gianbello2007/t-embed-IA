@@ -57,6 +57,7 @@ const TerminalApp::Command TerminalApp::kCommands[] = {
   {"scripts",  "apps",     "scripts",                   "abre o app Scripts (Python e JavaScript)", &TerminalApp::cmdScripts},
   {"settings", "apps",     "settings",                  "abre as configurações", &TerminalApp::cmdSettings},
   {"system",   "apps",     "system",                    "abre o painel Sistema", &TerminalApp::cmdSystem},
+  {"lab",      "apps",     "lab",                       "abre o Hardware Lab (testes da placa)", &TerminalApp::cmdLab},
   // ia
   {"ai",       "ia",       "ai [pergunta]",             "pergunta à IA; sem texto liga o modo IA", &TerminalApp::cmdAi},
   {"explain",  "ia",       "explain <arquivo> [nota]",  "a IA explica um arquivo (texto, imagem ou PDF)", &TerminalApp::cmdFileTask},
@@ -742,6 +743,10 @@ void TerminalApp::cmdEditor(int argc, char* argv[], const char* line) {
   }
   services_->editorApp->openStart();
   services_->apps->push(services_->editorApp);
+}
+
+void TerminalApp::cmdLab(int, char**, const char*) {
+  if (services_->labApp != nullptr) services_->apps->push(services_->labApp);
 }
 
 void TerminalApp::cmdScripts(int, char**, const char*) {

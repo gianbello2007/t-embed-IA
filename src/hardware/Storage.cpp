@@ -51,6 +51,35 @@ bool Storage::isSystemPath(const char* path) {
   return false;
 }
 
+size_t Storage::systemFolderCount() {
+  return sizeof(kDirectories) / sizeof(kDirectories[0]);
+}
+
+const char* Storage::systemFolder(size_t index) {
+  return index < systemFolderCount() ? kDirectories[index] : "";
+}
+
+const char* Storage::cardTypeLabel() const {
+  if (!mounted_) return "sem cartão";
+  switch (SD.cardType()) {
+    case CARD_MMC:
+      return "MMC";
+    case CARD_SD:
+      return "SDSC";
+    case CARD_SDHC:
+      return "SDHC/SDXC";
+    case CARD_NONE:
+      return "sem cartão";
+    default:
+      break;
+  }
+  return "desconhecido";
+}
+
+uint64_t Storage::cardBytes() const {
+  return mounted_ ? SD.cardSize() : 0;
+}
+
 bool Storage::isMounted() const {
   return mounted_;
 }
