@@ -29,7 +29,10 @@ void System::begin() {
   battery_.begin(diagnostics_.i2c().bq27220, diagnostics_.i2c().bq25896);
   clock_.begin(settings_.timezonePosix());
   wifi_.begin();
-  console_.begin(wifi_, battery_);
+  aiConfig_.begin();
+  chats_.begin(storage_, spiBus_);
+  ai_.begin(aiConfig_, wifi_, spiBus_);
+  console_.begin(wifi_, battery_, aiConfig_);
 
   services_.apps = &apps_;
   services_.gfx = &gfx_;
@@ -43,6 +46,10 @@ void System::begin() {
   services_.wifi = &wifi_;
   services_.settings = &settings_;
   services_.clock = &clock_;
+  services_.aiConfig = &aiConfig_;
+  services_.ai = &ai_;
+  services_.chats = &chats_;
+  services_.mic = &mic_;
 
   if (!gfx_.begin(display_.tft())) {
     TFT_eSPI& tft = display_.tft();
@@ -53,6 +60,10 @@ void System::begin() {
     return;
   }
 
+  chatApp_.begin(aiConfig_, ai_, chats_, mic_);
+  aiSettingsApp_.begin(aiConfig_, ai_);
+  settingsApp_.setAiPage(&aiSettingsApp_);
+  home_.add(&chatApp_);
   home_.add(&systemApp_);
   home_.add(&settingsApp_);
   apps_.begin(services_, &home_);

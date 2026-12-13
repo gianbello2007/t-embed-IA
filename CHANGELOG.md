@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.4.0 — 2026-12-13
+
+### Adicionado
+
+- **Chat com IA** (app Chat no Início) com dois provedores: **Claude** (Anthropic Messages API) e **Gemini** (Google Gemini API). Respostas em streaming desenhadas enquanto chegam, com indicador animado, rolagem que acompanha o texto e cabeçalho com modelo e tokens.
+- Respostas formatadas: títulos, listas, citações, blocos de código, tabelas, **negrito**, `código` e matemática em TeX convertida para Unicode (frações, potências, índices, raízes, letras gregas, ℝ, ∑, ∫).
+- Conversas salvas no MicroSD em `/T-EMBED-AI/CHATS/*.jsonl`, com lista, retomada e exclusão (toque longo). A resposta continua chegando se você sair da conversa.
+- **Anexos** do MicroSD (até 4 por mensagem): imagens e PDF até 4 MB, arquivos de texto e código até 64 KB; áudio WAV/MP3 no Gemini. Os arquivos são lidos e codificados em blocos durante o envio.
+- **Ditado**: gravação pelo microfone PDM (até 30 s) e transcrição pelo Gemini; o texto volta para o campo de mensagem para revisão.
+- **Configurações → Inteligência artificial**: provedor, chaves de API (teclado em modo senha), modelo de cada provedor (predefinidos, lista da conta ou ID digitado), esforço do Claude, limite de tokens, estilo das respostas, fallback em recusas e teste da chave.
+- Claude: `output_config.effort`, fallback no servidor em recusas (`server-side-fallback-2026-07-01`), aviso de recusa com a categoria, blocos de raciocínio preservados no histórico e repetição automática em modo compatível quando o modelo não aceita esses campos.
+- Console USB: `ai status`, `ai provider`, `ai model`, `ai key` e `ai forget`. A chave nunca é exibida.
+- Web Flasher: painel **Configurar IA**, que envia a chave e o provedor pela USB.
+- `HttpsClient` com validação TLS por um pacote de 117 autoridades raiz embutido (`data/cert/x509_crt_bundle.bin`, gerado por `tools/gen_ca_bundle.py`).
+- Fonte `FontBold` (Inter SemiBold) e caracteres de desenho de caixa na fonte mono.
+- `tools/check-project.mjs` verifica o pacote de CAs e falha se encontrar algo com formato de chave de API no repositório.
+
+### Alterado
+
+- O Início ganhou o app Chat como primeiro item.
+- `docs/API_INTEGRATION.md` deixou de ser um contrato planejado e descreve a integração real.
+
+### Conhecidas / pendentes
+
+- Nada desta versão foi validado na placa física ainda; a compilação no CI não prova o funcionamento.
+- As chaves ficam na NVS sem criptografia. Use chaves com limite de gasto.
+- A transcrição de voz exige a chave do Google, mesmo com o chat no Claude.
+- Uma conversa muito longa tem as mensagens mais antigas retiradas do envio (continuam salvas no MicroSD).
+
 ## 0.3.0 — 2026-12-13
 
 ### Adicionado

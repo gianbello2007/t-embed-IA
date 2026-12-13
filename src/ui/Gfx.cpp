@@ -1,6 +1,7 @@
 #include "ui/Gfx.h"
 
 #include "ui/fonts/FontBody.h"
+#include "ui/fonts/FontBold.h"
 #include "ui/fonts/FontClock.h"
 #include "ui/fonts/FontMono.h"
 #include "ui/fonts/FontSmall.h"
@@ -25,10 +26,66 @@ const uint8_t* fontData(Font font) {
       return FontTitle;
     case Font::kMono:
       return FontMono;
+    case Font::kBold:
+      return FontBold;
     case Font::kClock:
       return FontClock;
   }
   return FontBody;
+}
+uint32_t be32(const uint8_t* p) {
+  return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
+         (static_cast<uint32_t>(p[2]) << 8) | p[3];
+}
+
+// Glyph advances parsed from the .vlw arrays (header: 6 x int32; then 7 x
+// int32 per glyph, sorted by code point).  Code points below 256 are cached.
+struct FontTable {
+  const uint8_t* data{nullptr};
+  uint16_t count{0};
+  int16_t space{4};
+  int16_t height{0};
+  int16_t latin[256];
+  bool ready{false};
+};
+FontTable tables[kFontCount];
+
+FontTable& table(Font font) {
+  FontTable& t = tables[static_cast<uint8_t>(font)];
+  if (t.ready) return t;
+  t.data = fontData(font);
+  t.count = static_cast<uint16_t>(be32(t.data));
+  const int32_t ascent = static_cast<int32_t>(be32(t.data + 16));
+  const int32_t descent = static_cast<int32_t>(be32(t.data + 20));
+  t.space = static_cast<int16_t>((ascent + descent) * 2 / 7);
+  for (int16_t& value : t.latin) value = -1;
+  for (uint16_t i = 0; i < t.count; ++i) {
+    const uint8_t* g = t.data + 24 + static_cast<size_t>(i) * 28;
+    const uint32_t code = be32(g);
+    if (code >= 256) break;
+    t.latin[code] = static_cast<uint8_t>(be32(g + 12));
+  }
+  t.ready = true;
+  return t;
+}
+
+// Advance of a glyph, or -1 when the font has no such glyph.
+int16_t lookup(FontTable& t, uint32_t code) {
+  if (code < 256) return t.latin[code];
+  int32_t lo = 0;
+  int32_t hi = static_cast<int32_t>(t.count) - 1;
+  while (lo <= hi) {
+    const int32_t mid = (lo + hi) / 2;
+    const uint8_t* g = t.data + 24 + static_cast<size_t>(mid) * 28;
+    const uint32_t value = be32(g);
+    if (value == code) return static_cast<uint8_t>(be32(g + 12));
+    if (value < code) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return -1;
 }
 }  // namespace
 
@@ -51,7 +108,59 @@ bool Gfx::begin(TFT_eSPI& tft) {
   activeFrame = frame_;
   frame_->setCallback(readBackground);
   frame_->fillSprite(theme::kBackground);
+  for (uint8_t i = 0; i < kFontCount; ++i) {
+    FontTable& t = table(static_cast<Font>(i));
+    setFont(static_cast<Font>(i));
+    t.height = frame_->fontHeight();
+  }
   return true;
+}
+
+bool Gfx::hasGlyph(Font font, uint32_t codepoint) {
+  if (codepoint == ' ') return true;
+  return lookup(table(font), codepoint) >= 0;
+}
+
+int16_t Gfx::advance(Font font, uint32_t codepoint) {
+  FontTable& t = table(font);
+  if (codepoint == ' ') return t.space;
+  const int16_t value = lookup(t, codepoint);
+  return value >= 0 ? value : t.space + 1;
+}
+
+int16_t Gfx::measure(const char* text, size_t length, Font font) {
+  int32_t width = 0;
+  size_t index = 0;
+  while (index < length) {
+    width += advance(font, utf8::decode(text, length, index));
+  }
+  return static_cast<int16_t>(width);
+}
+
+int16_t Gfx::height(Font font) {
+  FontTable& t = table(font);
+  if (t.height == 0) {
+    setFont(font);
+    t.height = frame_->fontHeight();
+  }
+  return t.height;
+}
+
+void Gfx::textN(const char* text, size_t length, int16_t x, int16_t y, Font font,
+                uint16_t color) {
+  char buffer[192];
+  while (length > 0) {
+    // Split on a character boundary so long runs still draw completely.
+    size_t take = min(length, sizeof(buffer) - 1);
+    while (take < length && take > 0 && (static_cast<uint8_t>(text[take]) & 0xC0) == 0x80) --take;
+    if (take == 0) break;
+    memcpy(buffer, text, take);
+    buffer[take] = '\0';
+    this->text(buffer, x, y, font, color);
+    x += measure(text, take, font);
+    text += take;
+    length -= take;
+  }
 }
 
 bool Gfx::ready() const {
@@ -451,6 +560,66 @@ size_t previous(const char* text, size_t index) {
     --index;
   } while (index > 0 && (static_cast<uint8_t>(text[index]) & 0xC0) == 0x80);
   return index;
+}
+
+uint32_t decode(const char* text, size_t length, size_t& index) {
+  const uint8_t lead = static_cast<uint8_t>(text[index]);
+  if (lead < 0x80) {
+    ++index;
+    return lead;
+  }
+  uint8_t extra = 0;
+  uint32_t code = 0;
+  if ((lead & 0xE0) == 0xC0) {
+    extra = 1;
+    code = lead & 0x1F;
+  } else if ((lead & 0xF0) == 0xE0) {
+    extra = 2;
+    code = lead & 0x0F;
+  } else if ((lead & 0xF8) == 0xF0) {
+    extra = 3;
+    code = lead & 0x07;
+  } else {
+    ++index;
+    return 0xFFFD;
+  }
+  if (index + extra >= length) {
+    ++index;
+    return 0xFFFD;
+  }
+  for (uint8_t i = 1; i <= extra; ++i) {
+    const uint8_t next = static_cast<uint8_t>(text[index + i]);
+    if ((next & 0xC0) != 0x80) {
+      ++index;
+      return 0xFFFD;
+    }
+    code = (code << 6) | (next & 0x3F);
+  }
+  index += extra + 1;
+  return code;
+}
+
+uint8_t encode(uint32_t code, char* out) {
+  if (code < 0x80) {
+    out[0] = static_cast<char>(code);
+    return 1;
+  }
+  if (code < 0x800) {
+    out[0] = static_cast<char>(0xC0 | (code >> 6));
+    out[1] = static_cast<char>(0x80 | (code & 0x3F));
+    return 2;
+  }
+  if (code < 0x10000) {
+    out[0] = static_cast<char>(0xE0 | (code >> 12));
+    out[1] = static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+    out[2] = static_cast<char>(0x80 | (code & 0x3F));
+    return 3;
+  }
+  out[0] = static_cast<char>(0xF0 | (code >> 18));
+  out[1] = static_cast<char>(0x80 | ((code >> 12) & 0x3F));
+  out[2] = static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+  out[3] = static_cast<char>(0x80 | (code & 0x3F));
+  return 4;
 }
 
 size_t count(const char* text) {

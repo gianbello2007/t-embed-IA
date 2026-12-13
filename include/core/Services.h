@@ -1,6 +1,10 @@
 #pragma once
 
+class AiConfig;
+class AiService;
 class AppManager;
+class ConversationStore;
+class Microphone;
 class Battery;
 class Diagnostics;
 class Display;
@@ -27,4 +31,8 @@ struct Services {
   WiFiService* wifi{nullptr};
   Settings* settings{nullptr};
   TimeService* clock{nullptr};
+  AiConfig* aiConfig{nullptr};
+  AiService* ai{nullptr};
+  ConversationStore* chats{nullptr};
+  Microphone* mic{nullptr};
 };

@@ -2,7 +2,7 @@
 
 Firmware modular para transformar a LILYGO T-Embed CC1101 Plus em um assistente de produtividade portátil. A inteligência artificial é sempre remota: este firmware nunca tenta executar um modelo de linguagem no ESP32-S3.
 
-A imagem atual (Fase 2) tem interface própria com apps, transições animadas, fontes suaves, teclado virtual e configurações salvas na NVS, além da base da Fase 1: display, encoder, MicroSD, bateria, Wi-Fi e console USB. Recursos não implementados não aparecem como funcionais.
+A imagem atual (Fase 3, v0.4.0) traz chat com **Claude** e **Gemini** por API, com respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo. Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
 
 ## Estado atual
 
@@ -18,7 +18,10 @@ A imagem atual (Fase 2) tem interface própria com apps, transições animadas, 
 | Wi-Fi | Redes salvas na NVS, busca, reconexão automática; configuração na própria placa, pelo Web Flasher ou console USB |
 | Interface (Fase 2) | AppManager, Início com relógio e carrossel, teclado virtual, Configurações, Sistema |
 | Relógio | NTP com fuso configurável |
-| IA / voz / USB HID | Não implementados; sem respostas simuladas |
+| Chat com IA (Fase 3) | Claude e Gemini em streaming, Markdown e TeX, anexos, histórico JSONL no MicroSD, troca de provedor e modelo |
+| Voz | Ditado pelo microfone PDM com transcrição pelo Gemini |
+| Chaves de API | NVS (não criptografada), configuráveis na placa, no console USB ou no Web Flasher |
+| Arquivos, editor, terminal, USB HID | Ainda não implementados |
 | CC1101 / nRF24 / IR | Não inicializados nesta etapa; nenhuma transmissão é feita |
 
 ## Compilar
@@ -47,6 +50,23 @@ wifi scan
 status
 ```
 
+## Configurar a IA
+
+Você precisa de uma chave de API própria: da Anthropic para o Claude e/ou do Google para o Gemini. A chave do Google também é usada na transcrição de voz. Formas de enviar a chave:
+
+- **Na placa**: Configurações → Inteligência artificial → Chave da Anthropic ou Chave do Google.
+- **Web Flasher**: painel **Configurar IA**.
+- **Console USB** (115200 baud):
+
+```text
+ai key claude "sua-chave-da-anthropic"
+ai key gemini "sua-chave-do-google"
+ai provider claude
+ai status
+```
+
+A chave nunca é exibida de volta. Ela fica na NVS, que não é criptografada: use chaves com limite de gasto e revogue-as se perder a placa. Detalhes em [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md).
+
 ## Navegação
 
 | Controle | Ação |
@@ -58,6 +78,8 @@ status
 | Segurar o botão de usuário | voltar ao Início (no teclado: cancelar) |
 
 Para conectar ao Wi-Fi na própria placa: Configurações → Wi-Fi → Buscar redes → escolha a rede → digite a senha no teclado → OK.
+
+No Chat, clique em uma conversa para abri-la (segure para apagar). Dentro dela: gire para rolar, clique para escrever e segure para abrir o menu (ditar, anexar, trocar provedor ou modelo, nova conversa). O botão de usuário cancela uma resposta em andamento.
 
 ## Documentação
 

@@ -3,6 +3,11 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
+#include "ai/AiConfig.h"
+#include "ai/AiService.h"
+#include "ai/Conversation.h"
+#include "apps/AiSettingsApp.h"
+#include "apps/ChatApp.h"
 #include "apps/HomeApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/SystemApp.h"
@@ -13,6 +18,7 @@
 #include "hardware/Diagnostics.h"
 #include "hardware/Display.h"
 #include "hardware/Input.h"
+#include "hardware/Microphone.h"
 #include "hardware/Rgb.h"
 #include "hardware/SpiBus.h"
 #include "hardware/Storage.h"
@@ -40,12 +46,18 @@ class System {
   WiFiService wifi_;
   Settings settings_;
   TimeService clock_;
+  AiConfig aiConfig_;
+  AiService ai_;
+  ConversationStore chats_;
+  Microphone mic_;
   SerialConsole console_;
   Gfx gfx_;
   AppManager apps_;
   Services services_;
 
   HomeApp home_;
+  ChatApp chatApp_;
   SettingsApp settingsApp_;
+  AiSettingsApp aiSettingsApp_;
   SystemApp systemApp_;
 };

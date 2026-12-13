@@ -7,10 +7,11 @@ As fontes da interface são geradas por `tools/gen_fonts.py` no formato de fonte
 | `FontSmall.h` | Inter Medium | 12 px | cabeçalho, rótulos, dicas |
 | `FontBody.h` | Inter Regular + DejaVu Sans (símbolos que faltam) | 15 px | listas, texto do chat |
 | `FontTitle.h` | Inter SemiBold | 19 px | títulos |
-| `FontMono.h` | DejaVu Sans Mono | 13 px | código, terminal |
+| `FontBold.h` | Inter SemiBold + DejaVu Sans | 15 px | negrito e títulos no chat |
+| `FontMono.h` | DejaVu Sans Mono (com caracteres de caixa) | 13 px | código, terminal, tabelas |
 | `FontClock.h` | Inter Display Light (só dígitos e `:`) | 44 px | relógio da tela inicial |
 
-Cobertura: ASCII, Latin-1 e Latin Extended-A (acentos do português), pontuação tipográfica, setas, letras gregas e os símbolos matemáticos usados pelo teclado (∑ ∫ √ ∞ ≤ ≥ ≠ ≈ ± × ÷ ∂ ∇ ∈ ∀ ∃ …). Apenas o plano multilíngue básico (BMP) é suportado pelo TFT_eSPI.
+Cobertura: ASCII e Latin-1 (todos os acentos do português), pontuação tipográfica, setas, letras gregas e os símbolos matemáticos usados pelo teclado (∑ ∫ √ ∞ ≤ ≥ ≠ ≈ ± × ÷ ∂ ∇ ∈ ∀ ∃ …). Apenas o plano multilíngue básico (BMP) é suportado pelo TFT_eSPI.
 
 ## Licenças
 

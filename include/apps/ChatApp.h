@@ -1,0 +1,122 @@
+#pragma once
+
+#include "ai/Conversation.h"
+#include "apps/VoiceApp.h"
+#include "core/App.h"
+#include "core/Psram.h"
+#include "ui/FilePicker.h"
+#include "ui/Keyboard.h"
+#include "ui/ListView.h"
+#include "ui/RichText.h"
+
+class AiConfig;
+class AiService;
+class Microphone;
+
+// AI chat: conversation list, streamed replies with Markdown, attachments
+// from the MicroSD and voice dictation.
+//
+// List:  rotate select · press open · hold delete (press again to confirm)
+// Chat:  rotate scroll · press write · hold menu · button back / cancel reply
+class ChatApp : public App {
+ public:
+  void begin(AiConfig& config, AiService& ai, ConversationStore& store, Microphone& mic);
+
+  const char* name() const override { return "Chat IA"; }
+  const char* title() const override;
+  Icon icon() const override { return Icon::kChat; }
+  void onEnter() override;
+  void onResume() override;
+  bool handle(const InputEvent& event) override;
+  void tick() override;
+  void draw(Gfx& gfx) override;
+  bool animating() const override;
+
+ private:
+  enum class Page : uint8_t { kList, kChat };
+  enum MenuItem : uint8_t {
+    kWrite,
+    kDictate,
+    kAttach,
+    kClearAttachments,
+    kProvider,
+    kModel,
+    kNewChat,
+    kDeleteChat,
+  };
+
+  struct View {
+    RichText text;
+    int16_t top{0};
+    int16_t height{0};
+    uint8_t noticeLines{0};
+  };
+
+  // List page.
+  void showList();
+  void refreshList();
+  bool handleList(const InputEvent& event);
+  void drawList(Gfx& gfx);
+
+  // Chat page.
+  void openConversation(const ConversationSummary* summary);
+  void newConversation();
+  bool handleChat(const InputEvent& event);
+  void drawChat(Gfx& gfx);
+  void drawMessage(Gfx& gfx, size_t index, int16_t y, int16_t clipTop, int16_t clipBottom);
+  void drawStreaming(Gfx& gfx, int16_t y, int16_t clipTop, int16_t clipBottom);
+  void drawEmpty(Gfx& gfx);
+  void drawFooter(Gfx& gfx);
+  void layoutAll();
+  void layoutView(size_t index);
+  void relayoutPositions();
+  int16_t contentHeight() const;
+  int16_t streamingHeight() const;
+  void scrollToEnd(bool animate);
+
+  void compose(const PString& initial);
+  void send(const PString& text);
+  void finishReply();
+  void save();
+
+  // Menu.
+  void openMenu();
+  uint8_t menuCount() const;
+  MenuItem menuItem(uint8_t row) const;
+  void activateMenu(MenuItem item);
+  void drawMenu(Gfx& gfx);
+  void attachFile();
+  void dictate();
+
+  AiConfig* config_{nullptr};
+  AiService* ai_{nullptr};
+  ConversationStore* store_{nullptr};
+  Microphone* mic_{nullptr};
+
+  Page page_{Page::kList};
+  PVector<ConversationSummary> summaries_;
+  ListView list_;
+  int16_t confirmDelete_{-1};
+
+  Conversation conversation_;
+  PVector<View> views_;
+  PVector<ChatAttachment> pending_;
+  bool streaming_{false};
+  PString streamText_;
+  RichText streamView_;
+  uint32_t lastStreamLayout_{0};
+  float scroll_{0};
+  float scrollTarget_{0};
+  bool follow_{true};
+  uint32_t lastStep_{0};
+
+  bool menuOpen_{false};
+  bool confirmDeleteChat_{false};
+  ListView menu_;
+  uint32_t menuOpenedAt_{0};
+
+  Keyboard keyboard_;
+  FilePicker picker_;
+  VoiceApp voice_;
+  mutable char title_[64]{};
+};

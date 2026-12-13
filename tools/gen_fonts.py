@@ -65,6 +65,8 @@ SYMBOLS = [0x2713, 0x2717, 0x2318, 0x232B, 0x23CE, 0x2423, 0x25B2, 0x25BC, 0x25B
 
 TEXT_SET = sorted(set(ASCII + LATIN1 + GREEK + PUNCT + SUPERSUB + ARROWS + MATH + SYMBOLS))
 UI_SET = sorted(set(ASCII + LATIN1 + PUNCT + ARROWS + [0x2713, 0x2717, 0x25CF]))
+BOX = r(0x2500, 0x257F) + r(0x2580, 0x259F)
+MONO_SET = sorted(set(TEXT_SET + BOX))
 DIGITS = [ord(c) for c in "0123456789:"]
 
 
@@ -139,7 +141,9 @@ def main() -> None:
          "Inter Regular 15 px (+DejaVu Sans for math): body and chat text"),
         ("FontTitle", [Face(inter_semibold, 19), Face(dejavu, 18)], UI_SET, 19,
          "Inter SemiBold 19 px: titles and launcher labels"),
-        ("FontMono", [Face(mono, 13)], TEXT_SET, 13,
+        ("FontBold", [Face(inter_semibold, 15), Face(dejavu, 14)], TEXT_SET, 15,
+         "Inter SemiBold 15 px (+DejaVu Sans for math): emphasis in chat text"),
+        ("FontMono", [Face(mono, 13)], MONO_SET, 13,
          "DejaVu Sans Mono 13 px: code, terminal and editor"),
         ("FontClock", [Face(inter_display, 44)], DIGITS, 44,
          "Inter Display Light 44 px, digits only: home clock"),
