@@ -97,7 +97,8 @@ void GeminiProvider::writeChat(BodySink& sink, const Conversation& conversation,
   bool firstTurn = true;
   ChatRole last = ChatRole::kUser;
   size_t inTurn = 0;
-  for (const ChatMessage& m : conversation.messages) {
+  for (size_t index = settings.firstMessage; index < conversation.messages.size(); ++index) {
+    const ChatMessage& m = conversation.messages[index];
     if (m.excluded) continue;
     if (m.text.empty() && (m.role == ChatRole::kAssistant || m.attachments.empty())) continue;
     if (!open || m.role != last) {

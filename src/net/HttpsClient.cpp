@@ -12,15 +12,6 @@ const uint8_t* gBundle = nullptr;
 constexpr char kBase64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 constexpr size_t kFileChunk = 3072;  // multiple of 3: no carry between chunks
 
-class CountingSink : public BodySink {
- public:
-  using BodySink::write;
-  bool counting() const override { return true; }
-  // `data` may be null: only the length matters here.
-  void write(const char*, size_t length) override { total += length; }
-  size_t total{0};
-};
-
 class SocketSink : public BodySink {
  public:
   SocketSink(WiFiClientSecure& client, const std::atomic<bool>* cancel)

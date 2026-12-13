@@ -51,9 +51,32 @@ Uma compilação sem erros não é considerada prova de funcionamento no disposi
 | Brilho e escurecer | Ajuste o brilho; aguarde o tempo de tela | brilho muda na hora; a tela escurece e o primeiro toque só acorda |
 | Persistência | Mude brilho, fuso e LEDs e reinicie | valores mantidos |
 
+## Protocolo de teste físico da Fase 3
+
+Pré-requisitos: Wi-Fi configurado, MicroSD inserido e ao menos uma chave de API (Anthropic e/ou Google).
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Chave pelo console | `ai key claude "…"` e `ai status` | `OK chave salva`; o status mostra só `…` e os 4 últimos caracteres |
+| Chave pelo Web Flasher | painel Configurar IA → Salvar chave | `placa › OK chave salva` no registro; a chave não aparece no registro |
+| Chave pela placa | Configurações → Inteligência artificial → Chave → digitar → OK; depois "Testar chave" | toast "Chave válida · N modelos" |
+| Sem Wi-Fi ou sem chave | desligue o Wi-Fi ou apague a chave e envie uma mensagem | mensagem de erro clara; nenhuma resposta inventada |
+| Streaming Claude | nova conversa → "Explique a fórmula de Bhaskara com um exemplo" | o texto aparece aos poucos; fórmula legível (√, ±, frações); cabeçalho com modelo e tokens |
+| Streaming Gemini | troque o provedor no menu e repita | mesmo critério |
+| Markdown | peça "uma tabela comparando 3 linguagens e um trecho de código em Python" | tabela alinhada em fonte mono; código com fundo; sem quadrados no lugar de caracteres |
+| Cancelar | clique o botão de usuário durante uma resposta longa | "Cancelado" em até 2 s; a conversa continua utilizável |
+| Sair e voltar | saia do chat no meio da resposta e entre de novo | a resposta continua e termina normalmente |
+| Histórico | reinicie a placa e abra a conversa | mensagens e respostas iguais às anteriores; arquivo em `/T-EMBED-AI/CHATS/` |
+| Continuidade | pergunte "e se o delta for negativo?" na mesma conversa | a resposta usa o contexto anterior |
+| Anexo de imagem | menu → Anexar → escolha um `.jpg` do MicroSD → pergunte o que há na imagem | resposta descreve a imagem |
+| Anexo de texto | anexe um `.txt` ou `.py` | resposta usa o conteúdo do arquivo |
+| Ditado | menu → Ditar → fale 5 s → parar | texto transcrito aparece no teclado para revisão |
+| Troca de modelo | Configurações → Inteligência artificial → Modelo do Claude → Buscar modelos da conta | lista da conta aparece; o modelo escolhido aparece no cabeçalho da próxima resposta |
+| Memória | 10 trocas seguidas numa conversa; depois `status` no console | sem reinício; PSRAM livre estável |
+
 ## Bloqueadores antes da próxima fase
 
 - Confirmar revisão física e a presença ou ausência de nRF24L01.
 - Executar a compilação e corrigir qualquer incompatibilidade do pacote Arduino instalado.
 - Executar o protocolo físico acima e registrar resultados reais.
-- Definir o serviço de IA externo antes de criar o cliente de chat.
+- Executar o protocolo da Fase 3 com chaves reais e registrar tempos até o primeiro token e consumo de memória.

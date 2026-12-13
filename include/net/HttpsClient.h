@@ -50,6 +50,16 @@ class BodySink {
   uint8_t carryLength_{0};
 };
 
+// Counting pass: measures a body without reading files or sending anything.
+class CountingSink : public BodySink {
+ public:
+  using BodySink::write;
+  bool counting() const override { return true; }
+  // `data` may be null: only the length matters here.
+  void write(const char*, size_t length) override { total += length; }
+  size_t total{0};
+};
+
 struct HttpHeader {
   const char* name;
   String value;

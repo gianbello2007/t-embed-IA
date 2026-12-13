@@ -121,6 +121,36 @@
         <p class="fine-print">As respostas da placa aparecem no registro abaixo. A senha nunca é exibida.</p>
       </section>
 
+      <section class="panel wifi-panel">
+        <div class="panel-heading">
+          <div>
+            <span class="section-label">Depois de gravar</span>
+            <h2>Configurar IA</h2>
+          </div>
+          <span class="release-tag neutral">Console USB</span>
+        </div>
+        <p class="release-summary">
+          Envia a chave de API da Anthropic (Claude) ou do Google (Gemini) direto para a placa pelo cabo USB.
+          A chave fica na memória NVS da placa, que <strong>não é criptografada</strong>: use uma chave com limite
+          de gasto e revogue-a se perder a placa. A transcrição de voz usa a chave do Google.
+        </p>
+        <form class="wifi-form" id="aiForm" autocomplete="off">
+          <label>Provedor
+            <select id="aiProvider">
+              <option value="claude">Anthropic (Claude)</option>
+              <option value="gemini">Google (Gemini)</option>
+            </select>
+          </label>
+          <label>Chave de API<input id="aiKey" type="password" maxlength="220" spellcheck="false" placeholder="cole a chave aqui" /></label>
+          <div class="actions">
+            <button class="primary" id="aiKeyButton" type="submit">Salvar chave na placa</button>
+            <button class="secondary" id="aiProviderButton" type="button">Usar este provedor no chat</button>
+            <button class="secondary" id="aiStatusButton" type="button">Ver status da IA</button>
+          </div>
+        </form>
+        <p class="fine-print">A placa nunca devolve a chave: o status mostra só os 4 últimos caracteres. Nada passa por servidores deste site.</p>
+      </section>
+
       <section class="panel log-panel">
         <div class="panel-heading">
           <div><span class="section-label">Diagnóstico</span><h2>Registro da operação</h2></div>

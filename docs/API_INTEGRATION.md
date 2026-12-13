@@ -1,45 +1,105 @@
-# Contrato de integração de IA
+# Integração da IA
 
 ## Limite de responsabilidade
 
-O T-Embed AI não hospeda nem executa modelos de linguagem. Ele será um cliente HTTPS configurável para um agente remoto. A Fase 1 não faz chamadas e não armazena credenciais.
+O T-Embed AI não hospeda nem executa modelos de linguagem. Desde a versão 0.4.0 ele é um cliente HTTPS direto de dois provedores, escolhidos pelo usuário:
 
-## Interface planejada
+| Provedor | Endpoint | Autenticação |
+| --- | --- | --- |
+| Anthropic (Claude) | `POST https://api.anthropic.com/v1/messages` | header `x-api-key` + `anthropic-version: 2023-06-01` |
+| Google (Gemini) | `POST https://generativelanguage.googleapis.com/v1beta/models/{modelo}:streamGenerateContent?alt=sse` | header `x-goog-api-key` |
+
+As duas respostas chegam em streaming (Server-Sent Events) e são desenhadas na tela à medida que chegam. Sem chave configurada, o chat mostra "configure a chave" e nunca produz uma resposta simulada.
+
+Fontes consultadas em 13/12/2026: documentação da Messages API da Anthropic (streaming, `output_config.effort`, `refusal`, fallbacks no servidor) e documentação da Gemini API (`streamGenerateContent`, `systemInstruction`, `inlineData`, `usageMetadata`).
+
+## Arquitetura
 
 ```text
-AIService
-  configure(endpoint, authentication, model, custom_headers, timeout)
-  sendConversation(messages, attachments, streaming)
-  cancel(request_id)
-  receive token / complete / error
+ChatApp / VoiceApp / AiSettingsApp        (tarefa da UI, núcleo 1)
+        │  pedidos e leitura do texto parcial (mutex)
+AiService                                 (tarefa FreeRTOS, núcleo 0, 16 KB de pilha)
+        │  AiProvider: writeChat / headers / parseEvent / transcrição / modelos
+ClaudeProvider · GeminiProvider
+        │
+HttpsClient (WiFiClientSecure + pacote de CAs embutido)
 ```
 
-O adaptador de cada fornecedor fica atrás de uma interface comum. Isso permite trocar entre um servidor próprio, um gateway e um provedor de IA sem reescrever a UI ou o histórico.
+- `AiService` roda uma requisição por vez: chat, transcrição de áudio ou listagem de modelos. A UI consulta o estado (`Conectando`, `Aguardando`, `Recebendo`, `Concluído`, `Falhou`, `Cancelado`) e copia o texto parcial sob mutex.
+- O corpo JSON é gerado duas vezes pelo mesmo código: uma passagem só conta bytes (`Content-Length`) e a outra escreve direto no socket. Anexos são lidos do MicroSD em blocos e codificados em base64 durante o envio; nenhum arquivo inteiro é carregado na RAM.
+- A resposta é lida linha a linha (suporta `Transfer-Encoding: chunked`), com cancelamento e tempo limite de inatividade de 120 s no chat e 45 s nas demais operações.
+- O texto e o JSON ficam na PSRAM (`PString`, `PVector` e um alocador do ArduinoJson próprio).
+
+## Claude
+
+Corpo enviado:
+
+```json
+{
+  "model": "claude-opus-5-5",
+  "max_tokens": 8192,
+  "stream": true,
+  "system": "…",
+  "output_config": {"effort": "medium"},
+  "fallbacks": "default",
+  "messages": [ … ]
+}
+```
+
+- **Modelos**: `claude-opus-5-5` (padrão), `claude-sonnet-5-5` e `claude-haiku-5-5`, ou qualquer ID da conta obtido em `GET /v1/models` ("Buscar modelos da conta") ou digitado.
+- **Esforço** (`output_config.effort`): baixo, médio ou alto, enviado só para modelos que o aceitam (Opus/Sonnet/Haiku/Fable 5.x, Opus 4.5 a 4.8, Sonnet 4.6).
+- **Raciocínio**: o parâmetro `thinking` não é enviado; nos modelos 5.x o raciocínio adaptativo já é o padrão. Blocos `thinking` e `redacted_thinking` da resposta são guardados como vieram e reenviados sem alteração nas próximas mensagens da mesma conversa. Quando a conversa fica grande, mensagens antigas saem pelo início do histórico, nunca do meio.
+- **Recusa e fallback**: a opção "Fallback automático" envia `anthropic-beta: server-side-fallback-2026-07-01` com `"fallbacks": "default"` (somente em Opus 5.x, Fable 5.x e Sonnet 5.5). Se o modelo recusar (`stop_reason: "refusal"`), a resposta mostra o aviso e a categoria em `stop_details`. Se houver troca de modelo, o modelo que respondeu aparece no cabeçalho da mensagem.
+- **Modo compatível**: se a API responder 400 citando blocos, beta, esforço ou fallback, o pedido é repetido uma vez só com texto no histórico, sem beta e sem esforço. Isso cobre modelos antigos e históricos de outro provedor.
+- **Anexos**: imagens (`jpg`, `png`, `gif`, `webp`) como bloco `image`; PDF como bloco `document` em base64; arquivos de texto (`txt`, `md`, `csv`, `json`, código-fonte, `log`, `tex`…) como bloco `document` de texto com o nome do arquivo.
+- Não são enviados `temperature`, `top_p`, `top_k` nem prefill de assistente.
+
+## Gemini
+
+Corpo enviado:
+
+```json
+{
+  "systemInstruction": {"parts": [{"text": "…"}]},
+  "contents": [{"role": "user", "parts": [{"text": "…"}, {"inlineData": {"mimeType": "image/png", "data": "…"}}]}],
+  "generationConfig": {"maxOutputTokens": 8192}
+}
+```
+
+- **Modelos**: `gemini-3.6-flash` (padrão), `gemini-3.8-flash` e `gemini-3.5-flash-lite`, ou a lista da conta (`GET /v1beta/models`, só modelos com `generateContent`).
+- Partes com `thought: true` são ignoradas; o texto vem de `candidates[0].content.parts[].text`. `finishReason`, `promptFeedback.blockReason`, `usageMetadata` e `modelVersion` aparecem no cabeçalho ou no aviso da mensagem.
+- **Anexos**: imagens, PDF e áudio (`wav`, `mp3`) como `inlineData`; arquivos de texto como parte de texto com o nome do arquivo.
+
+## Voz
+
+O microfone PDM (SPM1423, dados no GPIO42 e clock no GPIO39) grava em 16 kHz, 16 bits, mono, até 30 s, num buffer da PSRAM. Ao parar, o áudio é normalizado e enviado como WAV `inlineData` ao Gemini com o pedido "transcreva fielmente". O modelo usado é `gemini-3.5-flash-lite`; se a conta não o tiver (404), o pedido é repetido com o modelo de chat do Gemini. O texto transcrito volta para o campo de mensagem, e o usuário revisa antes de enviar. **A transcrição exige a chave do Google**, mesmo quando o chat usa o Claude.
+
+## Chaves de API
+
+- Nunca ficam no código-fonte, no MicroSD nem em logs. O `tools/check-project.mjs` falha o build se encontrar algo com formato de chave (`sk-ant-…`, `AIza…`) no repositório.
+- São guardadas na NVS, namespace `tembed-keys` (`claude` e `gemini`). **A NVS não é criptografada**: quem tiver acesso físico à placa pode extrair as chaves da flash. Use chaves com limite de gasto e revogue-as se perder a placa.
+- Formas de configurar:
+  - Na placa: Configurações → Inteligência artificial → Chave da Anthropic / Chave do Google (teclado em modo senha). Segurar o item apaga a chave, com confirmação.
+  - Pelo console USB a 115200 baud: `ai key claude "<chave>"` ou `ai key gemini "<chave>"`. A chave nunca é exibida de volta; `ai status` mostra só os 4 últimos caracteres.
+  - Pelo painel **Configurar IA** do Web Flasher, que envia o mesmo comando pela USB.
+- A memória do cabeçalho HTTP que contém a chave é apagada após cada requisição.
+
+## TLS
+
+O certificado do servidor é sempre validado. O firmware embute um pacote de 117 autoridades raiz (`data/cert/x509_crt_bundle.bin`, formato do ESP-IDF), gerado por `tools/gen_ca_bundle.py` a partir do `certifi`. Para atualizar:
+
+```bash
+pip install cryptography certifi
+python tools/gen_ca_bundle.py
+```
+
+## Histórico
+
+Cada conversa é um arquivo JSONL em `/T-EMBED-AI/CHATS/<id>.jsonl` no MicroSD: uma linha de metadados e uma linha por mensagem (texto, anexos por caminho, provedor, modelo, tokens, avisos e os blocos brutos do Claude). A gravação é atômica (`.tmp` e depois renomeia). Sem MicroSD o chat funciona, mas a conversa não é salva.
 
 ## Dados enviados
 
-- Texto confirmado pelo usuário.
-- Metadados de conversa necessários à continuidade.
-- Anexos selecionados explicitamente, transmitidos em streaming e com limite de tamanho.
-- Áudio somente depois de o usuário iniciar e encerrar a gravação; a transcrição será serviço remoto.
-
-Nada é enviado automaticamente por causa da simples presença no MicroSD.
-
-## Segurança
-
-- Não compile chaves de API no firmware.
-- Não grave chaves em texto simples no MicroSD nem as imprima em logs.
-- Prefira um proxy próprio que preserve a chave no servidor.
-- Se a credencial ficar no dispositivo, use NVS e documente que acesso físico ainda pode permitir extração.
-- Valide certificado TLS, use timeout, limite de resposta e cancelamento.
-- Scripts gerados pela IA exigem visualização e confirmação antes de serem executados.
-
-## Informações necessárias para implementar a Fase 3
-
-1. URL HTTPS do endpoint ou do proxy.
-2. Esquema de autenticação (por exemplo, bearer, header proprietário ou mTLS).
-3. Formato de mensagens e de anexos.
-4. Modelo/versão de agente e suporte a streaming.
-5. Limites de requisição, timeout e política de retenção de dados.
-
-Sem esses dados, a Fase 3 deve exibir configuração ausente — nunca uma resposta de IA simulada.
+- Somente o texto confirmado pelo usuário, o histórico da conversa aberta e os anexos escolhidos explicitamente.
+- Áudio somente depois de o usuário iniciar e parar a gravação.
+- Nada é enviado por causa da simples presença de um arquivo no MicroSD.
+- O que é enviado fica sujeito às políticas de retenção do provedor escolhido.

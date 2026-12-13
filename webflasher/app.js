@@ -25,7 +25,10 @@ const elements = {
   wifiForm: document.querySelector("#wifiForm"),
   wifiSsid: document.querySelector("#wifiSsid"),
   wifiPassword: document.querySelector("#wifiPassword"),
-  wifiButtons: [...document.querySelectorAll("#wifiForm button")],
+  wifiButtons: [...document.querySelectorAll("#wifiForm button, #aiForm button")],
+  aiForm: document.querySelector("#aiForm"),
+  aiProvider: document.querySelector("#aiProvider"),
+  aiKey: document.querySelector("#aiKey"),
 };
 
 const state = {
@@ -279,7 +282,7 @@ elements.flashManual.addEventListener("click", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Firmware console (Wi-Fi provisioning).  Talks to the running T-Embed AI
+// Firmware console (Wi-Fi and AI key provisioning).  Talks to the running T-Embed AI
 // image over USB CDC at 115200 baud; see src/services/SerialConsole.cpp.
 
 function quoteArgument(value) {
@@ -416,6 +419,39 @@ document.querySelector("#bootLogButton").addEventListener("click", () =>
 elements.wifiForm.querySelector("#wifiStatusButton").addEventListener("click", () =>
   withFirmwareConsole(async ({ send, collect }) => {
     await send("status");
+    await collect(isFinalReply, 3000);
+    await collect(() => false, 400);
+  }));
+
+// AI keys: `ai key <provider> "<key>"`. The firmware validates the key
+// format, stores it in NVS and never echoes it; the key is not logged here.
+elements.aiForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const provider = elements.aiProvider.value;
+  const key = elements.aiKey.value.trim();
+  if (key.length < 20 || key.length > 220 || /\s/.test(key)) {
+    log("A chave deve ter de 20 a 220 caracteres, sem espaços.");
+    return;
+  }
+  log(`Enviando a chave ${provider === "claude" ? "da Anthropic" : "do Google"} para a placa…`);
+  await withFirmwareConsole(async ({ send, collect }) => {
+    await send(`ai key ${provider} ${quoteArgument(key)}`);
+    if (!(await collect(isFinalReply, 4000))) {
+      log("A placa não respondeu. Confirme que a imagem T-Embed AI 0.4.0 ou mais nova está rodando.");
+    }
+  });
+  elements.aiKey.value = "";
+});
+
+elements.aiForm.querySelector("#aiProviderButton").addEventListener("click", () =>
+  withFirmwareConsole(async ({ send, collect }) => {
+    await send(`ai provider ${elements.aiProvider.value}`);
+    await collect(isFinalReply, 3000);
+  }));
+
+elements.aiForm.querySelector("#aiStatusButton").addEventListener("click", () =>
+  withFirmwareConsole(async ({ send, collect }) => {
+    await send("ai status");
     await collect(isFinalReply, 3000);
     await collect(() => false, 400);
   }));

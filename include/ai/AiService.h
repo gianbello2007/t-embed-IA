@@ -54,6 +54,7 @@ class AiService {
   static void taskEntry(void* self);
   void run();
   void runChat();
+  size_t fitHistory(AiProvider& provider);
   void runTranscription();
   void runModels();
   bool prepare(Job job, AiProviderId provider);

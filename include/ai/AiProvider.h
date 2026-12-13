@@ -20,6 +20,9 @@ struct AiRequestSettings {
   // Retry mode after a 400 about replayed blocks: text-only history and no
   // beta features (the documented strip-and-retry recovery).
   bool compat{false};
+  // Index of the first conversation message to send.  Older messages are
+  // left out (from the front only) when the request would be too large.
+  size_t firstMessage{0};
 };
 
 // Filled by the provider while a reply streams (AI task only; the UI reads

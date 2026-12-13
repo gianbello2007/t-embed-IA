@@ -10,6 +10,10 @@ namespace {
 constexpr uint32_t kChatIdleTimeoutMs = 120000;   // long thinking pauses
 constexpr uint32_t kShortIdleTimeoutMs = 45000;   // model lists, transcription
 constexpr uint32_t kTaskStack = 16384;
+// Practical cap for one chat request.  Both APIs accept far more (Claude
+// 128 MB, Gemini 100 MB), but uploading over the ESP32 Wi-Fi gets slow, so
+// the oldest messages stop being sent beyond this size.
+constexpr size_t kMaxRequestBytes = 24UL * 1024UL * 1024UL;
 
 const char kSystemConcise[] =
     "Você é o assistente do T-Embed AI, um dispositivo de bolso com tela de 320x170 pixels. "
@@ -229,6 +233,8 @@ void AiService::runChat() {
     state_ = State::kStreaming;
   };
 
+  const size_t dropped = fitHistory(p);
+
   State result = State::kFailed;
   for (uint8_t attempt = 0; attempt < 2; ++attempt) {
     HttpHeader headers[AiProvider::kMaxHeaders];
@@ -293,7 +299,36 @@ void AiService::runChat() {
     break;
   }
   memset(key, 0, sizeof(key));
+  if (dropped > 0 && result == State::kDone) {
+    char note[96];
+    snprintf(note, sizeof(note), "%u mensagens antigas ficaram fora do envio (limite de tamanho).",
+             static_cast<unsigned>(dropped));
+    if (!reply_.notice.empty()) reply_.notice += " ";
+    reply_.notice += note;
+  }
   finish(result);
+}
+
+// Leaves the oldest messages out, always from the front and up to a user
+// message (so replayed Claude blocks stay valid and the history still starts
+// with the user), until the request fits kMaxRequestBytes.  Returns how many
+// messages were left out.
+size_t AiService::fitHistory(AiProvider& p) {
+  const PVector<ChatMessage>& messages = conversation_->messages;
+  for (;;) {
+    CountingSink counter;
+    p.writeChat(counter, *conversation_, settings_);
+    if (counter.total <= kMaxRequestBytes) break;
+    size_t next = settings_.firstMessage + 1;
+    while (next < messages.size() && messages[next].role != ChatRole::kUser) ++next;
+    if (next >= messages.size()) break;  // only the newest turn is left
+    settings_.firstMessage = next;
+  }
+  if (settings_.firstMessage > 0) {
+    Serial.printf("IA: %u mensagens antigas fora do envio\n",
+                  static_cast<unsigned>(settings_.firstMessage));
+  }
+  return settings_.firstMessage;
 }
 
 void AiService::runTranscription() {
