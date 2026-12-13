@@ -55,3 +55,13 @@ SPIClass& Display::spi() {
 uint8_t Display::backlight() const {
   return brightness_;
 }
+
+void Display::applyPanelOptions(bool invertColors, bool swapRedBlue) {
+  // TftSetup.h enables inversion (ST7789 INVON, 0x21); the option flips it
+  // to INVOFF (0x20).  Raw commands avoid TFT_eSPI's per-driver remapping.
+  tft_.writecommand(invertColors ? 0x20 : 0x21);
+  // Rotation 3 on the ST7789: MADCTL = MV | MY (0xA0) plus the colour-order
+  // bit (0x08 = BGR).  TftSetup.h selects RGB, so "swap" means BGR.
+  tft_.writecommand(0x36);
+  tft_.writedata(0xA0 | (swapRedBlue ? 0x08 : 0x00));
+}

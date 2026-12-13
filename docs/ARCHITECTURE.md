@@ -11,41 +11,57 @@
 
 ```text
 src/
-  core/       ciclo do sistema, filas de eventos e, nas próximas fases, AppManager
-  hardware/   placa, SPI, display, entrada, LEDs, MicroSD e sondagem I2C
-  services/   Wi-Fi agora; IA, áudio, storage e USB nas próximas fases
-  ui/         tema inicial e tela de início sem dependência de touch
+  core/       System (boot e laço principal), AppManager (pilha de apps, transições, barra de status, toasts)
+  hardware/   placa, SPI, display, entrada (encoder por interrupção), LEDs, MicroSD, bateria, sondagem I2C
+  services/   Wi-Fi, console USB, configurações (NVS), relógio (NTP)
+  ui/         tema, Gfx (fontes suaves, ícones, componentes, animações), ListView, teclado virtual, fontes geradas
+  apps/       Início (relógio e carrossel), Sistema, Configurações
   main.cpp    ponto de entrada Arduino mínimo
 include/      contratos públicos dos módulos
+tools/        geração de fontes e checagem estrutural
 ```
 
-## Fluxo da Fase 1
+## Boot
 
 ```text
 boot
-  -> Board: CS SPI inativos, SPI/I2C iniciados, domínio GPIO15 ligado
-  -> Input + fila de eventos
-  -> RGB + Display ST7789 + backlight AW9364
-  -> MicroSD + diretórios /T-EMBED-AI
-  -> I2C passivo (PN532 / BQ27220 / BQ25896)
-  -> Battery: leitura do BQ27220 e status do BQ25896, sem escrita
-  -> WiFiService: carrega redes da NVS; rádio ligado só se houver rede salva
-  -> SerialConsole (USB CDC, 115200)
-  -> HomeScreen (quadro em sprite na PSRAM)
-
-System::tick (loop principal, sem bloqueio):
-  encoder/botões -> Queue<InputEvent> -> HomeScreen
-  WiFiService::tick   máquina de estados: busca -> conecta -> conectado -> espera crescente
-  Battery::tick       leitura I2C a cada 2 s
-  SerialConsole::tick comandos de linha (Web Flasher / monitor serial)
-  HomeScreen::refresh a cada 1 s
+  -> Settings: carrega brilho, cores, encoder, fuso, LEDs e tempo de tela da NVS (tembed-cfg)
+  -> Board: CS SPI inativos, I2C, domínio GPIO15 ligado
+  -> Input: encoder decodificado em interrupção (tabela de quadratura), botões com clique e toque longo
+  -> RGB + Display ST7789 (HSPI) + backlight AW9364 + opções do painel (inversão, ordem RGB/BGR)
+  -> MicroSD no mesmo SPIClass do display + diretórios /T-EMBED-AI
+  -> I2C passivo (PN532 / BQ27220 / BQ25896) e Battery somente leitura
+  -> WiFiService (redes da NVS), TimeService (NTP quando houver rede), SerialConsole
+  -> Gfx: sprite de quadro 320 x 170 na PSRAM + sprite de captura para transições
+  -> AppManager com o app Início na base da pilha
 ```
+
+## Laço principal
+
+```text
+System::tick (sem bloqueio):
+  Input::poll -> AppManager::handle (app do topo; clique não tratado do botão de usuário volta)
+  WiFiService / Battery / SerialConsole / TimeService / Rgb::tick
+  AppManager::tick -> desenha somente quando o app pede (16 ms em animação, 1 s parado)
+```
+
+### AppManager
+
+- Pilha de até 8 apps. `push`/`pop`/`home` com transição deslizante de 220 ms entre um instantâneo do quadro anterior e o novo.
+- Botão de usuário: clique volta um nível (se o app não consumir o evento); toque longo volta ao Início.
+- Barra de status de 18 px: título do app à esquerda; relógio, MicroSD, sinal do Wi-Fi e bateria à direita.
+- Toasts com animação, escurecimento da tela após o tempo configurado (o primeiro toque só acorda a tela).
+- Os apps recebem um `Services` com ponteiros para display, entrada, LEDs, armazenamento, Wi-Fi, bateria, configurações e relógio; nenhum app toca GPIO ou SPI diretamente.
+
+### Teclado virtual
+
+App empilhável que devolve o texto por callback. Categorias `abc`, `àé`, `123`, `</>`, `∑` e `TeX`, com Shift; linha de funções (⇧, espaço, ⌫, ←, →, ↵, OK). Encoder gira com aceleração, clique digita, toque longo troca de categoria; botão de usuário apaga e, com toque longo, cancela. Modo senha mostra apenas pontos.
 
 ## Concorrência planejada
 
 | Tarefa | Núcleo sugerido | Comunicação | Requisito |
 | --- | ---: | --- | --- |
-| UI/LVGL | 1 | fila de UI | nunca bloquear em rede, SD ou áudio |
+| UI (AppManager) | 1 | fila de UI | nunca bloquear em rede, SD ou áudio |
 | eventos de entrada | 1 | `Queue<InputEvent>` | debounce e repetição contextual |
 | rede/IA | 0 | filas de requisição/resposta | HTTPS, timeouts e cancelamento |
 | armazenamento | 0 | fila de jobs + `SpiBus` | leitura por streaming, escrita atômica |
@@ -57,9 +73,13 @@ O detalhe de stacks, prioridades e afinidade será fechado depois da medição d
 ## Dados persistentes
 
 - MicroSD: conversas JSONL, documentos, projetos, scripts, cache, logs, temporários e backups dentro de `/T-EMBED-AI`.
-- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5). A NVS ainda não é criptografada; chaves de API seguirão a mesma regra e a criptografia de flash/NVS será avaliada antes da Fase 3 terminar.
+- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5) e configurações da interface (`tembed-cfg`). A NVS ainda não é criptografada; chaves de API seguirão a mesma regra e a criptografia de flash/NVS será avaliada antes da Fase 3 terminar.
 - Flash interna: apenas NVS e armazenamento técnico do firmware; não contém chats nem chaves em texto simples.
+
+## Renderização
+
+A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um sprite de 16 bits na PSRAM e enviado inteiro ao display (cerca de 22 ms a 40 MHz), o que elimina cintilação e permite transições. As fontes suaves são descritas em [FONTS.md](FONTS.md).
 
 ## Próximo marco
 
-Fase 2: encapsular a tela inicial atrás do futuro `AppManager`, criar o tema e os componentes visuais e o teclado virtual (que também servirá para digitar a senha do Wi-Fi na própria placa). LVGL será avaliado como substituto do renderer da Fase 1 após confirmação da taxa de atualização e do consumo de PSRAM do ST7789.
+Fase 3: chat com IA remota (Claude e Gemini) com streaming, histórico no MicroSD e chaves de API na NVS.

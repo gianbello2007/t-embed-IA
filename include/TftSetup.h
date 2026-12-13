@@ -20,6 +20,9 @@
 // TFT_eSPI drives the backlight high during init(); Display then applies the
 // AW9364 brightness sequence.
 #define TFT_BL 21
+
+// No touch controller on this board: silence the TOUCH_CS reminder.
+#define DISABLE_ALL_LIBRARY_WARNINGS
 #define TFT_BACKLIGHT_ON HIGH
 #define TFT_RGB_ORDER TFT_RGB
 #define TFT_INVERSION_ON

@@ -1,0 +1,493 @@
+#include "apps/SettingsApp.h"
+
+#include "core/AppManager.h"
+#include "core/Version.h"
+#include "hardware/Display.h"
+#include "hardware/Input.h"
+#include "hardware/Rgb.h"
+#include "services/Settings.h"
+#include "services/TimeService.h"
+#include "services/WiFiService.h"
+
+namespace {
+const uint16_t kDimOptions[] = {15, 30, 60, 120, 300, 0};
+constexpr uint8_t kDimCount = sizeof(kDimOptions) / sizeof(kDimOptions[0]);
+
+enum RootItem : uint8_t { kWifiItem, kAiItem, kDisplayItem, kInputItem, kTimeItem, kLedItem, kAboutItem };
+}  // namespace
+
+const char* SettingsApp::title() const {
+  switch (page_) {
+    case Page::kRoot:
+      return "Configurações";
+    case Page::kWifi:
+      return "Wi-Fi";
+    case Page::kSaved:
+      return "Redes salvas";
+    case Page::kDisplay:
+      return "Tela";
+    case Page::kInput:
+      return "Encoder e botões";
+    case Page::kTime:
+      return "Data e hora";
+    case Page::kLeds:
+      return "LEDs";
+    case Page::kAbout:
+      return "Sobre";
+  }
+  return "Configurações";
+}
+
+void SettingsApp::onEnter() {
+  open(Page::kRoot);
+}
+
+void SettingsApp::onResume() {
+  list_.setCount(rowCount());
+}
+
+void SettingsApp::open(Page page) {
+  page_ = page;
+  editing_ = false;
+  confirmForget_ = -1;
+  list_.reset(rowCount());
+  if (page == Page::kWifi && services_->wifi->scanCount() == 0) {
+    services_->wifi->requestScan();
+  }
+  invalidate();
+}
+
+uint16_t SettingsApp::rowCount() const {
+  switch (page_) {
+    case Page::kRoot:
+      return aiPage_ != nullptr ? 7 : 6;
+    case Page::kWifi:
+      return 3 + services_->wifi->scanCount();
+    case Page::kSaved:
+      return max<uint16_t>(1, services_->wifi->knownCount());
+    case Page::kDisplay:
+      return 4;
+    case Page::kInput:
+      return 2;
+    case Page::kTime:
+      return 3;
+    case Page::kLeds:
+      return 1;
+    case Page::kAbout:
+      return 5;
+  }
+  return 0;
+}
+
+bool SettingsApp::animating() const {
+  return list_.animating() || services_->wifi->state() == WiFiService::State::kScanning ||
+         services_->wifi->state() == WiFiService::State::kConnecting;
+}
+
+void SettingsApp::tick() {
+  // Keep the network list in step with background scans.
+  if (page_ == Page::kWifi && services_->wifi->scanCompletedAt() != scanSeenAt_) {
+    scanSeenAt_ = services_->wifi->scanCompletedAt();
+    list_.setCount(rowCount());
+    invalidate();
+  }
+}
+
+ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
+  ListRow r;
+  SettingsData& cfg = services_->settings->data();
+  WiFiService& wifi = *services_->wifi;
+  switch (page_) {
+    case Page::kRoot: {
+      uint8_t item = index;
+      if (aiPage_ == nullptr && item >= kAiItem) ++item;
+      r.chevron = true;
+      r.hasIcon = true;
+      switch (item) {
+        case kWifiItem:
+          r.title = "Wi-Fi";
+          r.icon = Icon::kWifi;
+          snprintf(s, n, "%s", wifi.connected() ? wifi.currentSsid() : wifi.stateLabel());
+          break;
+        case kAiItem:
+          r.title = "Inteligência artificial";
+          r.icon = Icon::kAi;
+          break;
+        case kDisplayItem:
+          r.title = "Tela";
+          r.icon = Icon::kSystem;
+          snprintf(s, n, "brilho %u/16", cfg.brightness);
+          break;
+        case kInputItem:
+          r.title = "Encoder e botões";
+          r.icon = Icon::kSettings;
+          break;
+        case kTimeItem:
+          r.title = "Data e hora";
+          r.icon = Icon::kInfo;
+          snprintf(s, n, "%s", services_->clock->valid() ? "sincronizada" : "sem hora");
+          break;
+        case kLedItem:
+          r.title = "LEDs";
+          r.icon = Icon::kLab;
+          break;
+        case kAboutItem:
+          r.title = "Sobre";
+          r.icon = Icon::kInfo;
+          snprintf(s, n, "v%s", kFirmwareVersion);
+          break;
+      }
+      break;
+    }
+
+    case Page::kWifi: {
+      const uint8_t scanCount = wifi.scanCount();
+      if (index == 0) {
+        r.title = "Wi-Fi";
+        const bool off = wifi.state() == WiFiService::State::kDisabled ||
+                         wifi.state() == WiFiService::State::kOff;
+        snprintf(s, n, "%s", off ? "desligado" : wifi.stateLabel());
+        r.detailColor = wifi.connected() ? theme::kGood : 0;
+      } else if (index == 1) {
+        r.title = "Buscar redes";
+        r.hasIcon = true;
+        r.icon = Icon::kWifi;
+        if (wifi.state() == WiFiService::State::kScanning) {
+          snprintf(s, n, "procurando…");
+        } else if (wifi.scanCompletedAt() > 0) {
+          snprintf(s, n, "%u encontrada(s)", scanCount);
+        }
+      } else if (index < 2 + scanCount) {
+        const WiFiService::ScanResult& net = wifi.scanResult(index - 2);
+        r.title = net.ssid;
+        const bool current = wifi.connected() && strcmp(net.ssid, wifi.currentSsid()) == 0;
+        snprintf(s, n, "%s%s%ld dBm", current ? "conectada · " : net.known ? "salva · " : "",
+                 net.secure ? "" : "aberta · ", static_cast<long>(net.rssi));
+        r.titleColor = current ? theme::kGood : 0;
+      } else {
+        r.title = "Redes salvas";
+        r.chevron = true;
+        snprintf(s, n, "%u", wifi.knownCount());
+      }
+      break;
+    }
+
+    case Page::kSaved:
+      if (wifi.knownCount() == 0) {
+        r.title = "Nenhuma rede salva";
+        r.titleColor = theme::kTextFaint;
+      } else {
+        r.title = wifi.knownSsid(index);
+        if (confirmForget_ == index) {
+          snprintf(s, n, "pressione para esquecer");
+          r.detailColor = theme::kError;
+        } else if (wifi.connected() && strcmp(wifi.currentSsid(), r.title) == 0) {
+          snprintf(s, n, "conectada");
+          r.detailColor = theme::kGood;
+        }
+      }
+      break;
+
+    case Page::kDisplay:
+      switch (index) {
+        case 0:
+          r.title = "Brilho";
+          snprintf(s, n, editing_ ? "◀ %u/16 ▶" : "%u/16", cfg.brightness);
+          r.detailColor = editing_ ? theme::kAccent : 0;
+          break;
+        case 1:
+          r.title = "Escurecer após";
+          if (cfg.screenTimeoutS == 0) {
+            snprintf(s, n, "nunca");
+          } else if (cfg.screenTimeoutS < 60) {
+            snprintf(s, n, "%u s", cfg.screenTimeoutS);
+          } else {
+            snprintf(s, n, "%u min", cfg.screenTimeoutS / 60);
+          }
+          break;
+        case 2:
+          r.title = "Inverter cores";
+          snprintf(s, n, "%s", cfg.invertColors ? "sim" : "não");
+          break;
+        case 3:
+          r.title = "Trocar vermelho e azul";
+          snprintf(s, n, "%s", cfg.swapRedBlue ? "sim" : "não");
+          break;
+      }
+      break;
+
+    case Page::kInput:
+      if (index == 0) {
+        r.title = "Inverter giro do encoder";
+        snprintf(s, n, "%s", cfg.invertEncoder ? "sim" : "não");
+      } else {
+        r.title = "Sensibilidade";
+        snprintf(s, n, "%s", cfg.encoderStep == 1 ? "alta" : cfg.encoderStep == 4 ? "baixa" : "normal");
+      }
+      break;
+
+    case Page::kTime:
+      if (index == 0) {
+        r.title = "Fuso horário";
+        snprintf(s, n, "%s", services_->settings->timezoneLabel());
+      } else if (index == 1) {
+        r.title = "Sincronização";
+        snprintf(s, n, "%s", services_->clock->valid() ? "NTP ok" : "aguardando Wi-Fi");
+        r.detailColor = services_->clock->valid() ? theme::kGood : theme::kWarning;
+      } else {
+        r.title = "Agora";
+        services_->clock->formatStamp(s, n);
+      }
+      break;
+
+    case Page::kLeds:
+      r.title = "Brilho dos LEDs";
+      snprintf(s, n, editing_ ? "◀ %u%% ▶" : "%u%%", cfg.ledBrightness * 100 / 255);
+      r.detailColor = editing_ ? theme::kAccent : 0;
+      break;
+
+    case Page::kAbout:
+      switch (index) {
+        case 0:
+          r.title = "T-Embed AI";
+          snprintf(s, n, "v%s", kFirmwareVersion);
+          break;
+        case 1:
+          r.title = "Placa";
+          snprintf(s, n, "LILYGO T-Embed CC1101");
+          break;
+        case 2:
+          r.title = "Licença";
+          snprintf(s, n, "MIT");
+          break;
+        case 3:
+          r.title = "Fontes";
+          snprintf(s, n, "Inter (OFL) · DejaVu");
+          break;
+        case 4:
+          r.title = "Console USB";
+          snprintf(s, n, "115200 baud · help");
+          break;
+      }
+      break;
+  }
+  r.detail = s[0] != '\0' ? s : nullptr;
+  return r;
+}
+
+void SettingsApp::applyDisplay() {
+  SettingsData& cfg = services_->settings->data();
+  services_->display->setBacklight(cfg.brightness);
+  services_->display->applyPanelOptions(cfg.invertColors, cfg.swapRedBlue);
+}
+
+void SettingsApp::applyInput() {
+  SettingsData& cfg = services_->settings->data();
+  services_->input->configure(cfg.invertEncoder, cfg.encoderStep);
+}
+
+bool SettingsApp::adjust(uint16_t index, int8_t direction) {
+  SettingsData& cfg = services_->settings->data();
+  if (page_ == Page::kDisplay && index == 0) {
+    cfg.brightness = constrain(cfg.brightness + direction, 1, 16);
+    services_->display->setBacklight(cfg.brightness);
+    return true;
+  }
+  if (page_ == Page::kLeds && index == 0) {
+    cfg.ledBrightness = constrain(cfg.ledBrightness + direction * 13, 0, 255);
+    services_->rgb->setBrightness(cfg.ledBrightness);
+    return true;
+  }
+  return false;
+}
+
+void SettingsApp::connectTo(uint8_t scanIndex) {
+  WiFiService& wifi = *services_->wifi;
+  const WiFiService::ScanResult& net = wifi.scanResult(scanIndex);
+  char ssid[WiFiService::kSsidMax + 1];
+  strncpy(ssid, net.ssid, sizeof(ssid) - 1);
+  ssid[sizeof(ssid) - 1] = '\0';
+
+  if (net.known || !net.secure) {
+    if (!net.known) wifi.addNetwork(ssid, "");
+    wifi.connectNow();
+    services_->apps->toast("Conectando…", theme::kAccent);
+    return;
+  }
+  Keyboard::Options options;
+  options.prompt = "Senha do Wi-Fi";
+  options.password = true;
+  options.maxBytes = WiFiService::kPasswordMax;
+  options.okLabel = "Conectar";
+  String target(ssid);
+  keyboard_.open(options, [this, target](bool accepted, const String& text) {
+    if (!accepted) return;
+    switch (services_->wifi->addNetwork(target.c_str(), text.c_str())) {
+      case WiFiService::AddResult::kAdded:
+      case WiFiService::AddResult::kUpdated:
+        services_->wifi->connectNow();
+        services_->apps->toast("Rede salva. Conectando…", theme::kGood);
+        break;
+      case WiFiService::AddResult::kInvalid:
+        services_->apps->toast("A senha precisa de 8 a 64 caracteres", theme::kError);
+        break;
+      case WiFiService::AddResult::kFull:
+        services_->apps->toast("Limite de 5 redes: esqueça uma antes", theme::kError);
+        break;
+      case WiFiService::AddResult::kStorageError:
+        services_->apps->toast("Falha ao gravar na memória", theme::kError);
+        break;
+    }
+  });
+  services_->apps->push(&keyboard_);
+}
+
+void SettingsApp::activate(uint16_t index) {
+  SettingsData& cfg = services_->settings->data();
+  WiFiService& wifi = *services_->wifi;
+  switch (page_) {
+    case Page::kRoot: {
+      uint8_t item = index;
+      if (aiPage_ == nullptr && item >= kAiItem) ++item;
+      switch (item) {
+        case kWifiItem:
+          open(Page::kWifi);
+          break;
+        case kAiItem:
+          if (aiPage_ != nullptr) services_->apps->push(aiPage_);
+          break;
+        case kDisplayItem:
+          open(Page::kDisplay);
+          break;
+        case kInputItem:
+          open(Page::kInput);
+          break;
+        case kTimeItem:
+          open(Page::kTime);
+          break;
+        case kLedItem:
+          open(Page::kLeds);
+          break;
+        case kAboutItem:
+          open(Page::kAbout);
+          break;
+      }
+      return;
+    }
+    case Page::kWifi: {
+      const uint8_t scanCount = wifi.scanCount();
+      if (index == 0) {
+        if (wifi.state() == WiFiService::State::kDisabled || wifi.state() == WiFiService::State::kOff) {
+          if (wifi.configured()) {
+            wifi.connectNow();
+            services_->apps->toast("Wi-Fi ligado", theme::kGood);
+          } else {
+            services_->apps->toast("Escolha uma rede abaixo", theme::kWarning);
+          }
+        } else {
+          wifi.disconnect();
+          services_->apps->toast("Wi-Fi desligado");
+        }
+      } else if (index == 1) {
+        wifi.requestScan();
+      } else if (index < 2 + scanCount) {
+        connectTo(index - 2);
+      } else {
+        open(Page::kSaved);
+      }
+      return;
+    }
+    case Page::kSaved:
+      if (wifi.knownCount() == 0) return;
+      if (confirmForget_ == static_cast<int16_t>(index)) {
+        char ssid[WiFiService::kSsidMax + 1];
+        strncpy(ssid, wifi.knownSsid(index), sizeof(ssid) - 1);
+        ssid[sizeof(ssid) - 1] = '\0';
+        wifi.forgetNetwork(ssid);
+        confirmForget_ = -1;
+        list_.setCount(rowCount());
+        services_->apps->toast("Rede esquecida");
+      } else {
+        confirmForget_ = index;
+      }
+      return;
+    case Page::kDisplay:
+      if (index == 0) {
+        editing_ = !editing_;
+      } else if (index == 1) {
+        uint8_t current = 0;
+        while (current < kDimCount && kDimOptions[current] != cfg.screenTimeoutS) ++current;
+        cfg.screenTimeoutS = kDimOptions[(current + 1) % kDimCount];
+      } else if (index == 2) {
+        cfg.invertColors = !cfg.invertColors;
+        applyDisplay();
+      } else {
+        cfg.swapRedBlue = !cfg.swapRedBlue;
+        applyDisplay();
+      }
+      services_->settings->save();
+      return;
+    case Page::kInput:
+      if (index == 0) {
+        cfg.invertEncoder = !cfg.invertEncoder;
+      } else {
+        cfg.encoderStep = cfg.encoderStep == 2 ? 4 : cfg.encoderStep == 4 ? 1 : 2;
+      }
+      applyInput();
+      services_->settings->save();
+      return;
+    case Page::kTime:
+      if (index == 0) {
+        cfg.timezone = (cfg.timezone + 1) % Settings::kTimezoneCount;
+        services_->clock->setTimezone(services_->settings->timezonePosix());
+        services_->settings->save();
+      }
+      return;
+    case Page::kLeds:
+      editing_ = !editing_;
+      services_->settings->save();
+      return;
+    case Page::kAbout:
+      return;
+  }
+}
+
+bool SettingsApp::handle(const InputEvent& event) {
+  const uint16_t index = list_.selected();
+  const bool rotate = event.type == InputEventType::kRotateClockwise ||
+                      event.type == InputEventType::kRotateCounterClockwise;
+  if (editing_ && rotate) {
+    adjust(index, event.type == InputEventType::kRotateClockwise ? 1 : -1);
+    return true;
+  }
+  if (rotate) {
+    confirmForget_ = -1;
+    return list_.handle(event);
+  }
+  if (event.type == InputEventType::kPrimaryClick) {
+    activate(index);
+    return true;
+  }
+  if (event.type == InputEventType::kBackClick) {
+    if (editing_) {
+      editing_ = false;
+      services_->settings->save();
+      return true;
+    }
+    if (page_ == Page::kSaved) {
+      open(Page::kWifi);
+      return true;
+    }
+    if (page_ != Page::kRoot) {
+      open(Page::kRoot);
+      return true;
+    }
+  }
+  return false;  // back on the root page closes the app
+}
+
+void SettingsApp::draw(Gfx& gfx) {
+  if (list_.count() != rowCount()) list_.setCount(rowCount());
+  list_.draw(gfx, theme::kContentTop + 2, theme::kContentHeight - 2,
+             [this](uint16_t i, char* s, size_t n) { return row(i, s, n); });
+}

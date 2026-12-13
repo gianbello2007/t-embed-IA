@@ -3,32 +3,65 @@
 #include <esp_heap_caps.h>
 
 #include "core/Event.h"
+#include "core/Version.h"
 
 void System::begin() {
   board_.begin();
-  Serial.println("\nT-Embed AI: Fase 1 booting");
-  Serial.printf("PSRAM: %s, %u KB free\n", psramFound() ? "found" : "not found",
+  Serial.printf("\nT-Embed AI v%s iniciando\n", kFirmwareVersion);
+  Serial.printf("PSRAM: %s, %u KB livres\n", psramFound() ? "encontrada" : "ausente",
                 heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
 
+  settings_.begin();
+  const SettingsData& cfg = settings_.data();
+
   spiBus_.begin();
-  events_ = xQueueCreate(16, sizeof(InputEvent));
+  events_ = xQueueCreate(32, sizeof(InputEvent));
   input_.begin(events_);
+  input_.configure(cfg.invertEncoder, cfg.encoderStep);
 
   rgb_.begin();
+  rgb_.setBrightness(cfg.ledBrightness);
   display_.begin();
+  display_.applyPanelOptions(cfg.invertColors, cfg.swapRedBlue);
 
   const bool storageAvailable = storage_.begin(display_.spi());
   diagnostics_.begin();
   battery_.begin(diagnostics_.i2c().bq27220, diagnostics_.i2c().bq25896);
+  clock_.begin(settings_.timezonePosix());
   wifi_.begin();
   console_.begin(wifi_, battery_);
 
-  home_.begin(display_, {&storage_, &diagnostics_, &wifi_, &battery_});
+  services_.apps = &apps_;
+  services_.gfx = &gfx_;
+  services_.display = &display_;
+  services_.input = &input_;
+  services_.rgb = &rgb_;
+  services_.spi = &spiBus_;
+  services_.storage = &storage_;
+  services_.diagnostics = &diagnostics_;
+  services_.battery = &battery_;
+  services_.wifi = &wifi_;
+  services_.settings = &settings_;
+  services_.clock = &clock_;
+
+  if (!gfx_.begin(display_.tft())) {
+    TFT_eSPI& tft = display_.tft();
+    tft.fillScreen(TFT_BLACK);
+    tft.setTextColor(TFT_RED, TFT_BLACK);
+    tft.drawString("Sem memoria para a interface (PSRAM?)", 8, 70, 2);
+    rgb_.setStatus(LedStatus::kError);
+    return;
+  }
+
+  home_.add(&systemApp_);
+  home_.add(&settingsApp_);
+  apps_.begin(services_, &home_);
+  display_.setBacklight(cfg.brightness);
   rgb_.setStatus(storageAvailable ? LedStatus::kReady : LedStatus::kWarning);
 
-  Serial.printf("microSD: %s\n", storageAvailable ? "mounted" : storage_.lastError());
+  Serial.printf("microSD: %s\n", storageAvailable ? "montado" : storage_.lastError());
   const I2cDiagnostics& i2c = diagnostics_.i2c();
-  Serial.printf("I2C: %u devices; PN532=%d BQ27220=%d BQ25896=%d\n", i2c.deviceCount,
+  Serial.printf("I2C: %u dispositivos; PN532=%d BQ27220=%d BQ25896=%d\n", i2c.deviceCount,
                 i2c.pn532, i2c.bq27220, i2c.bq25896);
 }
 
@@ -36,19 +69,14 @@ void System::tick() {
   input_.poll();
   InputEvent event{};
   while (events_ != nullptr && xQueueReceive(events_, &event, 0) == pdTRUE) {
-    home_.handle(event);
+    if (gfx_.ready()) apps_.handle(event);
   }
 
   wifi_.tick();
   battery_.tick();
   console_.tick();
-
-  // Rendering is event-driven.  A modest refresh keeps the real heap, SD, Wi-Fi
-  // and battery information current without a busy redraw loop.
-  static uint32_t lastRefresh = 0;
-  if (millis() - lastRefresh >= 1000) {
-    lastRefresh = millis();
-    home_.refresh();
-  }
-  delay(4);
+  clock_.tick(wifi_);
+  rgb_.tick();
+  if (gfx_.ready()) apps_.tick();
+  vTaskDelay(1);
 }
