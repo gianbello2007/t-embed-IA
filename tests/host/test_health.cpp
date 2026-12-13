@@ -302,6 +302,7 @@ static void testReportContents() {
   CHECK(contains(text, "Bateria 87% · 4012 mV · -183 mA · 29,6 °C"));
   CHECK(contains(text, "economia de energia: sim"));
   CHECK(contains(text, "Wi-Fi: conectado · -61 dBm · IP 192.168.0.42 · 2 rede(s) salva(s)"));
+  CHECK(!contains(text, "queda(s) desde o boot"));  // nothing to report
   CHECK(contains(text, "chave Claude configurada · chave Gemini ausente"));
   CHECK(contains(text, "CC1101: respondeu e está em repouso (SPWD)"));
   CHECK(!contains(text, "[relatório cortado]"));
@@ -332,6 +333,13 @@ static void testReportVariants() {
   CHECK(contains(text, "última leitura falhou"));
   CHECK(contains(text, "Wi-Fi: desligado · 2 rede(s) salva(s)"));
   CHECK(contains(text, "CC1101: não respondeu"));
+
+  s.wifiDrops = 3;
+  s.wifiLastReason = "sinal do roteador perdido";
+  diag::format(s, buffer, sizeof(buffer));
+  CHECK(contains(std::string(buffer), "Wi-Fi: 3 queda(s) desde o boot · último motivo: sinal do roteador perdido"));
+  s.wifiDrops = 0;
+  s.wifiLastReason = "";
 
   s.batteryValid = true;
   diag::format(s, buffer, sizeof(buffer));

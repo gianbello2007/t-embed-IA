@@ -170,6 +170,10 @@ size_t format(const Snapshot& s, char* out, size_t capacity) {
   } else {
     w.add("Wi-Fi: %s · %u rede(s) salva(s)\n", s.wifiState, s.knownNetworks);
   }
+  if (s.wifiDrops > 0 || s.wifiLastReason[0] != '\0') {
+    w.add("Wi-Fi: %u queda(s) desde o boot · último motivo: %s\n", static_cast<unsigned>(s.wifiDrops),
+          s.wifiLastReason[0] != '\0' ? s.wifiLastReason : "nenhum");
+  }
   w.add("IA: %s · chave Claude %s · chave Gemini %s\n", s.aiProvider, s.claudeKey ? "configurada" : "ausente",
         s.geminiKey ? "configurada" : "ausente");
 

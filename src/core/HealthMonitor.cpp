@@ -264,6 +264,8 @@ void HealthMonitor::collect(diag::Snapshot& s, char* stamp, size_t stampCapacity
     s.wifiState = sv.wifi->stateLabel();
     s.wifiConnected = sv.wifi->connected();
     s.knownNetworks = sv.wifi->knownCount();
+    s.wifiDrops = sv.wifi->dropCount();
+    if (sv.wifi->lastReason() != 0) s.wifiLastReason = wifi::reasonLabel(sv.wifi->lastReason());
     if (s.wifiConnected) {
       s.wifiRssi = sv.wifi->rssi();
       snprintf(ip, ipCapacity, "%s", sv.wifi->ipAddress().c_str());

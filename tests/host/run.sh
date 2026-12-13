@@ -16,7 +16,9 @@ for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagRepor
            src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
   g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
 done
-echo '#include "hardware/EncoderLogic.h"' | g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Iinclude -x c++ -
+for header in hardware/EncoderLogic.h services/WiFiLogic.h; do
+  echo "#include \"$header\"" | g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Iinclude -x c++ -
+done
 echo "C++11 check OK"
 
 g++ "${FLAGS[@]}" tests/host/test_editor.cpp src/editor/TextBuffer.cpp src/editor/Syntax.cpp \
@@ -26,6 +28,10 @@ g++ "${FLAGS[@]}" tests/host/test_editor.cpp src/editor/TextBuffer.cpp src/edito
 # Encoder: detents, chatter and bounce of a worn knob, sensitivities.
 g++ "${FLAGS[@]}" tests/host/test_input.cpp -o "$OUT/test_input"
 "$OUT/test_input"
+
+# Wi-Fi: connection attempts judged by the driver's events, reasons.
+g++ "${FLAGS[@]}" tests/host/test_wifi.cpp -o "$OUT/test_wifi"
+"$OUT/test_wifi"
 
 g++ "${FLAGS[@]}" tests/host/test_richtext.cpp src/ui/RichText.cpp tests/host/stubs/utf8.cpp \
     -o "$OUT/test_richtext"

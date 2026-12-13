@@ -75,6 +75,8 @@ struct Snapshot {
   int32_t wifiRssi{0};
   const char* localIp{""};
   uint8_t knownNetworks{0};
+  uint16_t wifiDrops{0};          // connections lost since boot
+  const char* wifiLastReason{""};  // last failure or drop, "" when none
   const char* aiProvider{""};
   bool claudeKey{false};
   bool geminiKey{false};
