@@ -13,7 +13,7 @@
 set -euo pipefail
 
 MP_VERSION=v1.29.0
-MP_COMMIT=23f16c8a0939d43736fa481227dffef984cbec7b
+MP_COMMIT=0fd6c573ea815774668bbb16b8e197c8822368b2
 MP_URL=https://github.com/micropython/micropython
 QJS_VERSION=v0.18.0
 QJS_COMMIT=d7215b0ad3fc2c562e8317fd9bca058fd4863804
@@ -26,7 +26,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 checkout() {  # url version commit dir
-  git clone --quiet --depth 1 --branch "$2" "$1" "$4"
+  git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$2" "$1" "$4"
   local got
   got=$(git -C "$4" rev-parse HEAD)
   if [ "$got" != "$3" ]; then

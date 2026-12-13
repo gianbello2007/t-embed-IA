@@ -71,7 +71,7 @@ O tamanho medido no firmware está no relatório do PR da Fase 7 e no CHANGELOG.
 
 ## Como os motores entram no build
 
-As fontes dos motores não ficam no repositório. `tools/runtimes/fetch.sh` baixa as duas versões fixadas, confere o commit exato (`23f16c8a…` para o MicroPython v1.29.0, `d7215b0a…` para o QuickJS-ng v0.18.0), gera as tabelas de QSTR e de módulos do MicroPython para a nossa configuração e copia o necessário para `lib/micropython` e `lib/quickjs`. O CI roda o script antes dos testes e do `pio run` (com cache). No computador:
+As fontes dos motores não ficam no repositório. `tools/runtimes/fetch.sh` baixa as duas versões fixadas, confere o commit exato (`0fd6c573…` para o MicroPython v1.29.0, `d7215b0a…` para o QuickJS-ng v0.18.0), gera as tabelas de QSTR e de módulos do MicroPython para a nossa configuração e copia o necessário para `lib/micropython` e `lib/quickjs`. O CI roda o script antes dos testes e do `pio run` (com cache). No computador:
 
 ```bash
 bash tools/runtimes/fetch.sh   # precisa de git, make, gcc e Python 3 (Linux, macOS ou WSL)

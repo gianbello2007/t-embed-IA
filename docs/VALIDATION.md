@@ -11,6 +11,7 @@
 | Compilação cruzada | Feita no GitHub Actions a cada push e pull request (o ambiente local de desenvolvimento não alcança o registro do PlatformIO) |
 | Checagem estrutural | `node tools/check-project.mjs`, executada no CI a cada push e pull request |
 | Testes de lógica no computador | `bash tests/host/run.sh` (buffer do editor, desfazer, busca, substituição, salvamento, diff com 400 casos aleatórios, destaque de sintaxe, conversor de TeX, blocos de código, argumentos e caminhos do terminal, tabelas de teclado USB e protocolo de envio), com AddressSanitizer e UBSan; executados no CI |
+| Scripts (lógica e motores) | `tests/host/test_script_sandbox.cpp` (regras de caminho) e `tests/host/test_scripts.cpp`: MicroPython e QuickJS reais no computador, com saída, linha do erro, entrada, parada e tempo máximo não capturáveis, falta de memória, recursão, permissões de arquivos e LEDs, saída da pasta, imports, timers e Promises; executados no CI. Não substituem o teste na placa (Xtensa, pilha de 32 KB, PSRAM) |
 | Envio USB ponta a ponta (lógica) | `tests/host/test_transfer.py`: o código de envio do firmware contra o receptor Python real por um pipe, com quadros perdidos e corrompidos, nomes perigosos e cancelamento; executado no CI. Não substitui o teste com o cabo |
 | Teste físico | Pendente: não há placa conectada a esta sessão |
 
@@ -162,6 +163,36 @@ Pré-requisitos: computador com Windows ou Linux (macOS é um teste extra), um e
 | Voltar | USB → Voltar ao modo console | a placa reinicia; o Web Flasher volta a falar com ela. Se não voltar, anotar e desligar/ligar |
 | Terminal | `usb`, `usb type 1` (com um bloco), `usb send ~/DOCUMENTS/x.txt` | estado correto; abrem as mesmas telas de confirmação |
 
+## Protocolo de teste físico da Fase 7
+
+Pré-requisitos: MicroSD inserido e Início → Scripts → Instalar exemplos.
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Versões | Scripts → Sobre e limites | mostra MicroPython 1.29.0 e QuickJS-ng 0.18.0 |
+| Olá Python | Executar script… → PYTHON/ola.py → Executar agora; digitar um nome | pergunta pelo teclado, mostra o nome e a tabuada; "Concluído em" com tempo e memória |
+| Olá JS | JAVASCRIPT/ola.js | idem; o objeto aparece em JSON |
+| Confirmação | abrir qualquer script e apertar o botão | volta sem executar nada |
+| Erro com linha | criar `erro.py` com `x = 1` e `y = x / 0` na linha 2 → Executar | "Erro na linha 2", ZeroDivisionError em vermelho; Abrir no editor vai à linha 2 |
+| IA corrige | no resultado do erro: Pedir à IA para corrigir | o editor abre com a proposta como diferença; nada é salvo sem aplicar |
+| Parar | `while True: pass` → Executar → clicar | "Parado" em menos de 1 s; a interface continua respondendo durante a execução |
+| Parar com except | `while True:` / `try: time.sleep(10)` / `except BaseException: pass` → Executar → clicar | para do mesmo jeito |
+| Tempo máximo | Tempo máximo 10 s; laço infinito | "Tempo máximo atingido" perto de 10 s |
+| Memória | Memória 256 KB; `x=[]` / `while True: x.append(bytearray(10000))` | MemoryError, sem reiniciar a placa |
+| Recursão | `def f(n): return f(n+1)` / `f(0)` em Python e `function f(){return f()} f()` em JS | erro de recursão; a placa não reinicia |
+| Arquivos negados | `arquivos.py` com Arquivos: ler a pasta | OSError de permissão; nada criado no cartão |
+| Arquivos | `arquivos.py` e `arquivos.js` com "ler e gravar na pasta", duas vezes | contador sobe; `contador.json` e `diario.txt` só na pasta do script |
+| Fora da pasta | `open('/T-EMBED-AI/CONFIG/ai.json').read()` | OSError; configurações intactas |
+| LEDs | `leds_arco_iris.py` sem e com LEDs permitidos | sem: erro de permissão; com: arco-íris, e no fim os LEDs voltam ao estado normal |
+| Async | `async.js` | contagem 3, 2, 1 e "pronto" com o número de ticks |
+| Primos | `primos.py` com 50000 | anotar o tempo |
+| Editor | abrir um `.py`, mudar uma linha sem salvar → Executar | roda o texto da tela; "Voltar ao editor" volta com a alteração intacta |
+| Terminal | `run ~/SCRIPTS/PYTHON/ola.py`, `py ola.py` (na pasta), `ai` pedindo um script Python → `run 1` | abrem a confirmação; o bloco da IA aparece como "Gerado pela IA" |
+| Chat | pedir um script JS no chat → Blocos de código → Executar | confirmação com o aviso de código da IA |
+| Saída | Salvar saída no MicroSD; Copiar saída e colar no editor | `<nome>-saida.txt` na pasta; texto colado igual ao console |
+| Sair rodando | executar laço infinito e sair da tela com o botão | o script para; outro script roda logo depois |
+| Memória livre | Sistema antes e depois de 10 execuções | PSRAM e RAM interna voltam ao mesmo nível |
+
 ## Bloqueadores antes da próxima fase
 
 - Confirmar revisão física e a presença ou ausência de nRF24L01.
@@ -171,3 +202,4 @@ Pré-requisitos: computador com Windows ou Linux (macOS é um teste extra), um e
 - Executar o protocolo da Fase 4 e medir o tempo de abertura de um arquivo de 5 MB e a velocidade de cópia no cartão.
 - Executar o protocolo da Fase 5.
 - Executar o protocolo da Fase 6 em Windows e Linux, e registrar se o console volta sem desligar a placa.
+- Executar o protocolo da Fase 7 e anotar o tempo do `primos.py` e a profundidade de recursão alcançada com a pilha de 32 KB.

@@ -11,6 +11,7 @@
 | Flash / PSRAM | 16 MB QIO / 8 MB OPI |
 | USB CDC | habilitado no boot |
 | Partições | duas imagens OTA de 7 MB + 2 MB SPIFFS técnico |
+| Motores de script | MicroPython v1.29.0 (`0fd6c573`) e QuickJS-ng v0.18.0 (`d7215b0a`), baixados por `tools/runtimes/fetch.sh` |
 
 O MicroSD é o armazenamento de usuário. A partição `storage` não substitui o cartão e não deve ser usada para segredos ou chats.
 
@@ -20,6 +21,7 @@ O MicroSD é o armazenamento de usuário. A partição `storage` não substitui 
 2. Instale PlatformIO Core: `python -m pip install --upgrade platformio`.
 3. Conecte a placa por USB-C usando um cabo de dados.
 4. Não mantenha o botão central (GPIO0/BOOT) pressionado ao resetar.
+5. Baixe os motores de script uma vez: `bash tools/runtimes/fetch.sh` (Linux, macOS ou WSL, com git, make, gcc e Python 3). O script confere o commit fixado de cada um e gera as tabelas do MicroPython para `lib/micropython/mpconfigport.h`; rode de novo depois de mudar essa configuração. Sem isso o build falha por faltar `py/` e `quickjs.c`.
 
 ## Comandos
 
