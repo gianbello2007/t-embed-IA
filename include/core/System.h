@@ -21,6 +21,7 @@
 #include "core/Clipboard.h"
 #include "core/HealthMonitor.h"
 #include "core/PowerManager.h"
+#include "core/PsramBox.h"
 #include "core/Services.h"
 #include "hardware/Battery.h"
 #include "hardware/Board.h"
@@ -85,15 +86,17 @@ class System {
   AppManager apps_;
   Services services_;
 
+  // Apps in PSRAM (core/PsramBox.h), created at the start of begin().
+  bool createApps();
   HomeApp home_;
-  ChatApp chatApp_;
-  FilesApp filesApp_;
-  EditorApp editorApp_;
-  TerminalApp terminalApp_;
-  UsbApp usbApp_;
-  ScriptsApp scriptsApp_;
-  SettingsApp settingsApp_;
-  AiSettingsApp aiSettingsApp_;
-  SystemApp systemApp_;
-  HardwareLabApp labApp_;
+  PsramBox<ChatApp> chatApp_;
+  PsramBox<FilesApp> filesApp_;
+  PsramBox<EditorApp> editorApp_;
+  PsramBox<TerminalApp> terminalApp_;
+  PsramBox<UsbApp> usbApp_;
+  PsramBox<ScriptsApp> scriptsApp_;
+  PsramBox<SettingsApp> settingsApp_;
+  PsramBox<AiSettingsApp> aiSettingsApp_;
+  PsramBox<SystemApp> systemApp_;
+  PsramBox<HardwareLabApp> labApp_;
 };

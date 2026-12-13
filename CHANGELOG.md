@@ -22,6 +22,7 @@ Fase 9 (refinamento). Todas as fases da especificação estão completas no cód
 - O CC1101 entra em repouso (SPWD) no boot; ocioso ele gasta cerca de 1,7 mA.
 - Escurecer a tela saiu do AppManager para o novo PowerManager.
 - O tempo de cada quadro (desenho e envio ao display) é medido.
+- **Memória**: os apps (Chat, Terminal, Arquivos, Editor, Scripts, USB, Hardware Lab, Sistema, Configurações e IA) passaram da RAM interna para a PSRAM (`core/PsramBox.h`). Eles só são usados pela tarefa da interface, nunca por interrupções. O relatório de memória do CI mostrou que o objeto do sistema ocupava 35,9 KB de RAM interna; esses cerca de 25 KB ficam livres para Wi-Fi, TLS e FreeRTOS.
 - Versão 1.0.0-rc.1. O empacotador do Web Flasher passou a aceitar versões com pré-lançamento e build, como `1.0.0-rc.1+abc1234`.
 
 ### Corrigido

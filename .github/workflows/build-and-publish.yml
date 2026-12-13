@@ -93,9 +93,10 @@ jobs:
             echo '```'
             "$SIZE" -A "$ELF" | grep -E '^\.(dram0|iram0|flash|rtc)' || true
             echo '```'
-            echo "### 30 maiores símbolos em RAM estática (.data e .bss, bytes)"
+            echo "### 30 maiores símbolos na RAM interna (DRAM 0x3FC88000–0x3FD00000; endereço, bytes, tipo, nome)"
             echo '```'
-            "$NM" --size-sort --print-size --demangle --radix=d "$ELF" | awk '$3 ~ /^[bBdD]$/' | tail -30
+            "$NM" --size-sort --print-size --demangle --radix=d "$ELF" \
+              | awk '$1 >= 1070104576 && $1 < 1070596096 && $3 ~ /^[bBdD]$/' | tail -30
             echo '```'
           } | tee memory-report.md
           cat memory-report.md >> "$GITHUB_STEP_SUMMARY"
