@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.5.0 — 2026-12-13
+
+### Adicionado
+
+- **Arquivos** (app no Início): navegação pelo MicroSD com pasta atual, espaço livre, ícones por tipo e ordenação por nome, tamanho ou data. Folha de ações por item: abrir, abrir no editor, enviar ao chat, renomear, copiar, recortar, duplicar, apagar (com confirmação) e propriedades (pastas mostram tamanho total e número de itens). Na pasta: colar ou mover para cá, nova pasta, novo arquivo, buscar por nome, ir para os locais do T-Embed AI e espaço do cartão.
+- Operações longas (copiar, mover entre pastas, apagar pastas, medir e buscar) rodam em fatias de 25 ms com cartão de progresso; o botão de usuário cancela. A cópia confere o espaço livre antes de começar. As pastas do sistema (`/T-EMBED-AI/...`) não podem ser renomeadas, movidas nem apagadas.
+- **Editor** (app no Início): novo documento Markdown, novo script Python ou JavaScript, novo `.txt`, abrir arquivo e recentes. Arquivos de até 8 MB e 200 mil linhas, lidos por demanda do MicroSD (só as linhas editadas ficam na memória). Preserva BOM, terminação CRLF ou LF e a quebra final; recusa arquivos binários.
+- Destaque de sintaxe para Python, JavaScript, C/C++, JSON, Markdown, HTML/XML e INI, com numeração de linhas e linha atual em várias linhas quando é longa.
+- Edição pelo encoder: girar move o cursor com aceleração, clicar edita a linha no teclado virtual (o texto com quebras vira várias linhas), segurar abre o menu. Menu com inserir, duplicar, copiar, recortar, colar e apagar linhas; desfazer (64 passos); ir para linha; buscar e buscar próxima; substituir na linha ou no arquivo; salvar; salvar como; informações.
+- Salvamento atômico com diário: o arquivo é escrito em `.tmp` e trocado pelo original com um registro em `/T-EMBED-AI/CONFIG/commit.journal`. Se a energia cair no meio da troca, o boot conclui a operação. O boot também recupera conversas `.tmp` órfãs e limpa `/T-EMBED-AI/TEMP`.
+- **IA no editor**: "Pedir alteração à IA" envia o arquivo (até 64 KB) e o pedido ao provedor escolhido. A resposta vira uma revisão com as diferenças linha a linha (removidas em vermelho, adicionadas em verde) e as notas da IA. Opções: aplicar no editor (uma etapa que pode ser desfeita, sem salvar sozinho), salvar como novo arquivo (`nome-ia.ext`), pedir outra alteração ou descartar. Respostas cortadas não podem ser aplicadas.
+- "Analisar no chat" (editor) e "Enviar ao chat" (arquivos) abrem uma conversa nova com o arquivo anexado.
+- Chat: "Renomear conversa" no menu; aviso "Resposta do chat pronta" quando a resposta termina com outro app na tela.
+- Testes de lógica no computador (`tests/host/`, com AddressSanitizer e UBSan): buffer de texto, desfazer, busca, substituição, salvamento, diff e destaque de sintaxe, além do conversor de TeX. Rodam no CI antes da compilação.
+
+### Alterado
+
+- O Início passou a ter Chat, Arquivos, Editor, Sistema e Configurações.
+- O seletor de arquivos ganhou o modo de escolha de pasta.
+- As respostas do chat são processadas a cada volta do laço principal, mesmo com outro app aberto.
+
+### Conhecidas / pendentes
+
+- Nada desta versão foi validado na placa física ainda; a compilação no CI não prova o funcionamento.
+- O editor edita uma linha por vez no teclado virtual (até 4000 bytes por edição); não há seleção de várias linhas.
+- A IA no editor aceita arquivos de até 64 KB e devolve o arquivo inteiro, o que gasta tokens proporcionais ao tamanho.
+- Mover entre pastas é instantâneo (renomear no cartão); copiar arquivos grandes leva tempo proporcional ao tamanho.
+
 ## 0.4.0 — 2026-12-13
 
 ### Adicionado

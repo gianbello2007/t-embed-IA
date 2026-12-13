@@ -118,14 +118,18 @@ bool AiService::prepare(Job job, AiProviderId id) {
   return true;
 }
 
-bool AiService::startChat(const Conversation& conversation) {
+bool AiService::startChat(const Conversation& conversation, const char* system) {
   const AiProviderId id = config_->prefs().provider;
   if (!prepare(Job::kChat, id)) return false;
   const AiPreferences& prefs = config_->prefs();
   settings_.maxTokens = prefs.maxTokens;
   settings_.effort = prefs.effort;
   settings_.fallback = prefs.fallback;
-  systemPrompt(settings_.system);
+  if (system != nullptr) {
+    settings_.system.assign(system);
+  } else {
+    systemPrompt(settings_.system);
+  }
   conversation_ = &conversation;
   cancel_ = false;
   startedAt_ = millis();

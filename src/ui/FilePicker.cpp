@@ -13,6 +13,21 @@ void FilePicker::open(const char* title, const char* startDirectory, Filter filt
   start_.assign(startDirectory != nullptr ? startDirectory : "/");
   filter_ = std::move(filter);
   done_ = std::move(done);
+  folderDone_ = nullptr;
+  folderMode_ = false;
+}
+
+void FilePicker::openFolder(const char* title, const char* startDirectory, FolderDone done) {
+  title_ = title;
+  start_.assign(startDirectory != nullptr ? startDirectory : "/");
+  filter_ = [](const char*) { return false; };
+  done_ = nullptr;
+  folderDone_ = std::move(done);
+  folderMode_ = true;
+}
+
+uint16_t FilePicker::extraRows() const {
+  return static_cast<uint16_t>((folderMode_ ? 1 : 0) + (directory_ == "/" ? 0 : 1));
 }
 
 void FilePicker::onEnter() {
@@ -65,8 +80,7 @@ void FilePicker::load(const char* path) {
   directory_.assign(path);
   if (directory_.empty()) directory_.assign("/");
   error_ = !readDirectory(*services_, directory_.c_str(), filter_, entries_);
-  const bool root = directory_ == "/";
-  list_.reset(static_cast<uint16_t>(entries_.size() + (root ? 0 : 1)));
+  list_.reset(static_cast<uint16_t>(entries_.size() + extraRows()));
   invalidate();
 }
 
@@ -88,6 +102,16 @@ bool FilePicker::handle(const InputEvent& event) {
   const bool root = directory_ == "/";
   if (event.type == InputEventType::kPrimaryClick) {
     uint16_t index = list_.selected();
+    if (folderMode_) {
+      if (index == 0) {
+        FolderDone done = folderDone_;
+        const PString chosen = directory_;
+        services_->apps->pop();
+        if (done) done(chosen);
+        return true;
+      }
+      --index;
+    }
     if (!root) {
       if (index == 0) {
         goUp();
@@ -127,7 +151,7 @@ void FilePicker::draw(Gfx& gfx) {
     return;
   }
   const bool root = directory_ == "/";
-  if (entries_.empty() && root) {
+  if (entries_.empty() && root && !folderMode_) {
     gfx.text("Nenhum arquivo compatível", theme::kWidth / 2, 90, Font::kBody, theme::kTextMuted,
              TC_DATUM);
     return;
@@ -136,6 +160,15 @@ void FilePicker::draw(Gfx& gfx) {
              [this, root](uint16_t i, char* s, size_t n) {
                ListRow r;
                r.hasIcon = true;
+               if (folderMode_) {
+                 if (i == 0) {
+                   r.title = "Escolher esta pasta";
+                   r.icon = Icon::kCheck;
+                   r.titleColor = theme::kAccent;
+                   return r;
+                 }
+                 --i;
+               }
                if (!root && i == 0) {
                  r.title = "..";
                  r.icon = Icon::kChevronLeft;

@@ -97,9 +97,21 @@ python tools/gen_ca_bundle.py
 
 Cada conversa é um arquivo JSONL em `/T-EMBED-AI/CHATS/<id>.jsonl` no MicroSD: uma linha de metadados e uma linha por mensagem (texto, anexos por caminho, provedor, modelo, tokens, avisos e os blocos brutos do Claude). A gravação é atômica (`.tmp` e depois renomeia). Sem MicroSD o chat funciona, mas a conversa não é salva.
 
+## IA no editor
+
+"Pedir alteração à IA" usa o mesmo `AiService` e o provedor e modelo escolhidos para o chat, numa requisição separada (não entra em nenhuma conversa salva):
+
+- Limite: arquivos de até 64 KB, para caber com folga no limite de saída do modelo, já que a resposta traz o arquivo inteiro.
+- Prompt de sistema próprio, em português, que pede o arquivo completo num único bloco cercado por crases, com a cerca mais longa que qualquer sequência de crases do arquivo, e até três linhas de notas depois do bloco.
+- A mensagem do usuário leva o nome do arquivo, a linguagem detectada, o pedido e o conteúdo dentro de uma cerca maior que qualquer sequência de crases do arquivo.
+- O firmware extrai o primeiro bloco cercado. Se a resposta foi cortada (limite de tokens) ou o bloco não fechou, a proposta é marcada como incompleta e não pode ser aplicada, só salva como arquivo novo para conferência.
+- Nada é gravado automaticamente: o usuário vê as diferenças e escolhe aplicar no buffer (desfazível), salvar como novo arquivo, pedir outra alteração ou descartar.
+
+"Analisar no chat" e "Enviar ao chat" abrem uma conversa comum com o arquivo como anexo (até 64 KB para texto e 4 MB para imagens e PDF), com as mesmas regras da seção de anexos.
+
 ## Dados enviados
 
-- Somente o texto confirmado pelo usuário, o histórico da conversa aberta e os anexos escolhidos explicitamente.
+- Somente o texto confirmado pelo usuário, o histórico da conversa aberta e os anexos escolhidos explicitamente; no editor, o arquivo aberto, e só quando o usuário pede uma alteração.
 - Áudio somente depois de o usuário iniciar e parar a gravação.
 - Nada é enviado por causa da simples presença de um arquivo no MicroSD.
 - O que é enviado fica sujeito às políticas de retenção do provedor escolhido.

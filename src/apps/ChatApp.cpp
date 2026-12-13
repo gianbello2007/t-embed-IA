@@ -105,11 +105,31 @@ bool ChatApp::animating() const {
 
 void ChatApp::onEnter() {
   if (streaming_) {
+    pendingStart_.active = false;
     page_ = Page::kChat;  // a reply kept streaming while we were away
     layoutAll();
     return;
   }
+  if (pendingStart_.active) {
+    pendingStart_.active = false;
+    newConversation();
+    pending_.push_back(pendingStart_.attachment);
+    compose(pendingStart_.suggestion);
+    return;
+  }
   showList();
+}
+
+void ChatApp::startWithAttachment(const PString& path, uint32_t size, const char* mime,
+                                  const char* suggestion) {
+  ChatAttachment attachment;
+  attachment.path = path;
+  attachment.name.assign(baseName(path));
+  attachment.mime.assign(mime);
+  attachment.size = size;
+  pendingStart_.attachment = std::move(attachment);
+  pendingStart_.suggestion.assign(suggestion != nullptr ? suggestion : "");
+  pendingStart_.active = true;
 }
 
 void ChatApp::onResume() {
@@ -401,6 +421,7 @@ void ChatApp::finishReply() {
   save();
   if (follow_) scrollToEnd(true);
   services_->rgb->setActivity(false, 0);
+  if (services_->apps->top() != this) services_->apps->toast("Resposta do chat pronta", theme::kGood);
   invalidate();
 }
 
@@ -631,17 +652,17 @@ void ChatApp::openMenu() {
 uint8_t ChatApp::menuCount() const {
   uint8_t count = 6;  // write, dictate, attach, provider, model, new chat
   if (!pending_.empty()) ++count;
-  if (!conversation_.messages.empty()) ++count;
+  if (!conversation_.messages.empty()) count += 2;  // rename, delete
   return count;
 }
 
 ChatApp::MenuItem ChatApp::menuItem(uint8_t row) const {
   static const MenuItem kOrder[] = {kWrite, kDictate, kAttach, kClearAttachments,
-                                    kProvider, kModel, kNewChat, kDeleteChat};
+                                    kProvider, kModel, kNewChat, kRename, kDeleteChat};
   uint8_t visible = 0;
   for (MenuItem item : kOrder) {
     if (item == kClearAttachments && pending_.empty()) continue;
-    if (item == kDeleteChat && conversation_.messages.empty()) continue;
+    if ((item == kDeleteChat || item == kRename) && conversation_.messages.empty()) continue;
     if (visible == row) return item;
     ++visible;
   }
@@ -683,6 +704,23 @@ void ChatApp::attachFile() {
         invalidate();
       });
   services_->apps->push(&picker_);
+}
+
+void ChatApp::renameConversation() {
+  Keyboard::Options options;
+  options.prompt = "Nome da conversa";
+  options.initial = String(conversation_.title.c_str());
+  options.maxBytes = 60;
+  keyboard_.open(options, [this](bool accepted, const String& text) {
+    if (!accepted) return;
+    PString title(text.c_str());
+    while (!title.empty() && title.back() == ' ') title.pop_back();
+    if (title.empty()) return;
+    conversation_.title = title;
+    save();
+    services_->apps->toast("Conversa renomeada", theme::kGood);
+  });
+  services_->apps->push(&keyboard_);
 }
 
 void ChatApp::dictate() {
@@ -736,6 +774,10 @@ void ChatApp::activateMenu(MenuItem item) {
     }
     case kNewChat:
       newConversation();
+      break;
+    case kRename:
+      menuOpen_ = false;
+      renameConversation();
       break;
     case kDeleteChat:
       if (streaming_) {
@@ -804,6 +846,10 @@ void ChatApp::drawMenu(Gfx& gfx) {
         r.title = "Nova conversa";
         r.icon = Icon::kPlus;
         break;
+      case kRename:
+        r.title = "Renomear conversa";
+        r.icon = Icon::kEditor;
+        break;
       case kDeleteChat:
         r.title = "Apagar conversa";
         r.icon = Icon::kTrash;
@@ -825,7 +871,9 @@ bool ChatApp::handle(const InputEvent& event) {
   return page_ == Page::kList ? handleList(event) : handleChat(event);
 }
 
-void ChatApp::tick() {
+void ChatApp::tick() {}
+
+void ChatApp::service() {
   if (!streaming_) return;
   const bool grew = ai_->takeText(streamText_) > 0;
   if (grew && millis() - lastStreamLayout_ > 90) {

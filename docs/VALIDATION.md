@@ -9,7 +9,8 @@
 | Versão do PlatformIO/Core | Ausente inicialmente; build pendente de instalação |
 | Instalação isolada do toolchain | Não concluída: o `curl.exe` do ambiente falhou ao adquirir credenciais TLS (`SEC_E_NO_CREDENTIALS`) ao buscar Python oficial. Nenhuma instalação global foi feita. |
 | Compilação cruzada | Feita no GitHub Actions a cada push e pull request (o ambiente local de desenvolvimento não alcança o registro do PlatformIO) |
-| Checagem estrutural | Aprovada em 25/11/2026 com `node tools/check-project.mjs` |
+| Checagem estrutural | `node tools/check-project.mjs`, executada no CI a cada push e pull request |
+| Testes de lógica no computador | `bash tests/host/run.sh` (buffer do editor, desfazer, busca, substituição, salvamento, diff com 400 casos aleatórios, destaque de sintaxe, conversor de TeX), com AddressSanitizer e UBSan; executados no CI |
 | Teste físico | Pendente: não há placa conectada a esta sessão |
 
 Uma compilação sem erros não é considerada prova de funcionamento no dispositivo.
@@ -74,9 +75,35 @@ Pré-requisitos: Wi-Fi configurado, MicroSD inserido e ao menos uma chave de API
 | Troca de modelo | Configurações → Inteligência artificial → Modelo do Claude → Buscar modelos da conta | lista da conta aparece; o modelo escolhido aparece no cabeçalho da próxima resposta |
 | Memória | 10 trocas seguidas numa conversa; depois `status` no console | sem reinício; PSRAM livre estável |
 
+## Protocolo de teste físico da Fase 4
+
+Pré-requisitos: MicroSD inserido; para os itens de IA, Wi-Fi e uma chave configurados.
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Navegar | Arquivos → entre em `T-EMBED-AI` → `..` | lista correta, espaço livre no cabeçalho, ícones por tipo |
+| Ordenar | ações da pasta → Ordenar (três vezes) | ordem muda entre nome, tamanho e data |
+| Nova pasta e renomear | Nova pasta "teste" → segurar → Renomear para "teste2" | nomes atualizados; nome inválido (`a/b`) recusado |
+| Copiar pasta | copie uma pasta com vários arquivos e cole em outra | cartão de progresso; conteúdo idêntico; contagem em Propriedades igual |
+| Cancelar | copie uma pasta grande e clique o botão de usuário | "Cancelado"; nenhuma pasta parcial esquecida além do que já foi copiado |
+| Proteção | segure em `T-EMBED-AI/CHATS` | sem Renomear, Recortar nem Apagar |
+| Apagar | apague a pasta de teste | pede confirmação; some da lista |
+| Buscar | Buscar nesta pasta → "py" na raiz | resultados com caminho; clicar leva ao arquivo |
+| Remontar | retire o cartão, clique na tela de cartão ausente, recoloque | lista volta sem reiniciar |
+| Editor novo | Editor → Novo script Python → edite a linha → Salvar | arquivo em `SCRIPTS/PYTHON`; reabrir mostra o texto; destaque colorido |
+| Arquivo grande | abra um texto de 1 a 5 MB | abre sem travar; rolagem fluida; "Informações" mostra linhas e tamanho |
+| CRLF | edite e salve um `.txt` criado no Windows | terminações CRLF preservadas (conferir no PC) |
+| Desfazer e buscar | apague 3 linhas, desfaça; busque uma palavra; substitua no arquivo | conteúdo restaurado; ocorrências trocadas de uma vez e desfeitas em um passo |
+| Queda de energia | salve um arquivo grande e desligue a placa durante "Salvando" | ao ligar, o arquivo está inteiro (versão antiga ou nova), nunca truncado |
+| IA no editor | em um `.py`, menu → Pedir alteração à IA → "adicione tratamento de erro" | revisão com linhas vermelhas e verdes e notas; Aplicar muda o buffer; Desfazer volta |
+| Salvar proposta | na revisão, Salvar como novo arquivo | `nome-ia.py` criado ao lado; original intacto |
+| Analisar no chat | menu → Analisar no chat | conversa nova com o arquivo anexado |
+| Resposta em segundo plano | envie uma pergunta no chat e vá para Arquivos | toast "Resposta do chat pronta"; resposta salva na conversa |
+
 ## Bloqueadores antes da próxima fase
 
 - Confirmar revisão física e a presença ou ausência de nRF24L01.
 - Executar a compilação e corrigir qualquer incompatibilidade do pacote Arduino instalado.
 - Executar o protocolo físico acima e registrar resultados reais.
 - Executar o protocolo da Fase 3 com chaves reais e registrar tempos até o primeiro token e consumo de memória.
+- Executar o protocolo da Fase 4 e medir o tempo de abertura de um arquivo de 5 MB e a velocidade de cópia no cartão.

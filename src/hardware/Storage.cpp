@@ -16,6 +16,7 @@ constexpr const char* kDirectories[] = {
 }
 
 bool Storage::begin(SPIClass& spi) {
+  spi_ = &spi;
   digitalWrite(pins::kSdCs, HIGH);
   if (!SD.begin(pins::kSdCs, spi, 25000000)) {
     mounted_ = false;
@@ -34,6 +35,20 @@ bool Storage::begin(SPIClass& spi) {
   mounted_ = true;
   lastError_ = "";
   return true;
+}
+
+bool Storage::remount() {
+  if (spi_ == nullptr) return false;
+  SD.end();
+  return begin(*spi_);
+}
+
+bool Storage::isSystemPath(const char* path) {
+  if (strcmp(path, "/") == 0) return true;
+  for (const char* system : kDirectories) {
+    if (strcmp(path, system) == 0) return true;
+  }
+  return false;
 }
 
 bool Storage::isMounted() const {

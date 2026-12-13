@@ -8,10 +8,13 @@
 #include "ai/Conversation.h"
 #include "apps/AiSettingsApp.h"
 #include "apps/ChatApp.h"
+#include "apps/EditorApp.h"
+#include "apps/FilesApp.h"
 #include "apps/HomeApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/SystemApp.h"
 #include "core/AppManager.h"
+#include "core/Clipboard.h"
 #include "core/Services.h"
 #include "hardware/Battery.h"
 #include "hardware/Board.h"
@@ -22,6 +25,7 @@
 #include "hardware/Rgb.h"
 #include "hardware/SpiBus.h"
 #include "hardware/Storage.h"
+#include "services/FileOps.h"
 #include "services/SerialConsole.h"
 #include "services/Settings.h"
 #include "services/TimeService.h"
@@ -50,6 +54,8 @@ class System {
   AiService ai_;
   ConversationStore chats_;
   Microphone mic_;
+  FileOps files_;
+  Clipboard clipboard_;
   SerialConsole console_;
   Gfx gfx_;
   AppManager apps_;
@@ -57,6 +63,8 @@ class System {
 
   HomeApp home_;
   ChatApp chatApp_;
+  FilesApp filesApp_;
+  EditorApp editorApp_;
   SettingsApp settingsApp_;
   AiSettingsApp aiSettingsApp_;
   SystemApp systemApp_;

@@ -21,6 +21,13 @@ class Microphone;
 class ChatApp : public App {
  public:
   void begin(AiConfig& config, AiService& ai, ConversationStore& store, Microphone& mic);
+  // Called every loop, also while another app is on screen, so a reply that
+  // keeps streaming in the background is stored as soon as it ends.
+  void service();
+  // Before pushing: start a new conversation with this file attached and
+  // open the keyboard with `suggestion` (editor and file manager).
+  void startWithAttachment(const PString& path, uint32_t size, const char* mime,
+                           const char* suggestion);
 
   const char* name() const override { return "Chat IA"; }
   const char* title() const override;
@@ -42,6 +49,7 @@ class ChatApp : public App {
     kProvider,
     kModel,
     kNewChat,
+    kRename,
     kDeleteChat,
   };
 
@@ -87,6 +95,7 @@ class ChatApp : public App {
   void drawMenu(Gfx& gfx);
   void attachFile();
   void dictate();
+  void renameConversation();
 
   AiConfig* config_{nullptr};
   AiService* ai_{nullptr};
@@ -114,6 +123,12 @@ class ChatApp : public App {
   bool confirmDeleteChat_{false};
   ListView menu_;
   uint32_t menuOpenedAt_{0};
+
+  struct PendingStart {
+    bool active{false};
+    ChatAttachment attachment;
+    PString suggestion;
+  } pendingStart_;
 
   Keyboard keyboard_;
   FilePicker picker_;
