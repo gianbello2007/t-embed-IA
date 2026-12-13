@@ -157,7 +157,14 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
         r.title = "Wi-Fi";
         const bool off = wifi.state() == WiFiService::State::kDisabled ||
                          wifi.state() == WiFiService::State::kOff;
-        snprintf(s, n, "%s", off ? "desligado" : wifi.stateLabel());
+        if (off) {
+          snprintf(s, n, "desligado");
+        } else if (!wifi.connected() && wifi.lastReason() != 0) {
+          // Why the last attempt failed or the connection dropped.
+          snprintf(s, n, "%s · %s", wifi.stateLabel(), wifi::reasonLabel(wifi.lastReason()));
+        } else {
+          snprintf(s, n, "%s", wifi.stateLabel());
+        }
         r.detailColor = wifi.connected() ? theme::kGood : 0;
       } else if (index == 1) {
         r.title = "Buscar redes";

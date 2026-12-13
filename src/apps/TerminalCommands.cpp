@@ -216,6 +216,11 @@ void TerminalApp::cmdStatus(int, char**, const char*) {
     snprintf(line, sizeof(line), "Wi-Fi: %s\n", wifi.stateLabel());
   }
   text += line;
+  if (wifi.dropCount() > 0 || (!wifi.connected() && wifi.lastReason() != 0)) {
+    snprintf(line, sizeof(line), "Wi-Fi: %u queda(s) desde o boot · último motivo: %s\n",
+             static_cast<unsigned>(wifi.dropCount()), wifi::reasonLabel(wifi.lastReason()));
+    text += line;
+  }
   if (files_->available()) {
     char free[16];
     cmdline::formatSize(files_->freeBytes(), free, sizeof(free));

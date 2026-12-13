@@ -2,11 +2,11 @@
 
 #include <Preferences.h>
 #include <WiFi.h>
+#include <stdarg.h>
 
 namespace {
 constexpr const char* kNamespace = "tembed-wifi";
 constexpr uint32_t kScanTimeoutMs = 15000;
-constexpr uint32_t kConnectTimeoutMs = 15000;
 constexpr uint32_t kBackoffMinMs = 5000;
 constexpr uint32_t kBackoffMaxMs = 60000;
 constexpr uint32_t kQuickReconnectMs = 2000;
@@ -23,6 +23,24 @@ void ssidKey(char* key, uint8_t index) {
 void passwordKey(char* key, uint8_t index) {
   snprintf(key, 4, "p%u", index);
 }
+
+// Station disconnect events, written by the Wi-Fi event task and read by
+// tick() in the main loop.
+portMUX_TYPE dropMux = portMUX_INITIALIZER_UNLOCKED;
+uint32_t dropSeq = 0;
+uint8_t dropReason = 0;
+uint32_t dropMs = 0;
+
+void onStaDisconnected(arduino_event_t* event) {
+  if (event == nullptr) return;
+  const uint8_t reason = event->event_info.wifi_sta_disconnected.reason;
+  const uint32_t now = millis();
+  portENTER_CRITICAL(&dropMux);
+  ++dropSeq;
+  dropReason = reason;
+  dropMs = now;
+  portEXIT_CRITICAL(&dropMux);
+}
 }  // namespace
 
 void WiFiService::begin(bool autoConnect) {
@@ -30,6 +48,13 @@ void WiFiService::begin(bool autoConnect) {
   // keep its own copy and must not reconnect behind the state machine's back.
   WiFi.persistent(false);
   WiFi.setAutoReconnect(false);
+  // Applied by the core when the station starts; changed by setLowPower().
+  WiFi.setSleep(WIFI_PS_NONE);
+  static bool eventRegistered = false;
+  if (!eventRegistered) {
+    WiFi.onEvent(onStaDisconnected, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    eventRegistered = true;
+  }
   load();
   if (!autoConnect) {
     autoConnect_ = false;
@@ -190,6 +215,13 @@ void WiFiService::connectNow() {
   }
 }
 
+void WiFiService::setLowPower(bool lowPower) {
+  if (lowPower == lowPower_) return;
+  lowPower_ = lowPower;
+  // With the radio off this only stores the choice for the next start.
+  WiFi.setSleep(lowPower ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+}
+
 void WiFiService::disconnect() {
   autoConnect_ = false;
   WiFi.disconnect(true);
@@ -211,6 +243,19 @@ void WiFiService::startScan() {
   stateSince_ = millis();
 }
 
+// Address and channel of scan entry `item`; channel 0 when unknown (then the
+// connection does not pin the access point).
+static void copyAccessPoint(WiFiService::ScanResult& result, int16_t item) {
+  const uint8_t* bssid = WiFi.BSSID(static_cast<uint8_t>(item));
+  if (bssid == nullptr) {
+    memset(result.bssid, 0, sizeof(result.bssid));
+    result.channel = 0;
+    return;
+  }
+  memcpy(result.bssid, bssid, sizeof(result.bssid));
+  result.channel = WiFi.channel(static_cast<uint8_t>(item));
+}
+
 void WiFiService::collectScan(int16_t found) {
   scanCount_ = 0;
   for (int16_t i = 0; i < found && scanCount_ < kMaxScanResults; ++i) {
@@ -222,7 +267,10 @@ void WiFiService::collectScan(int16_t found) {
     bool duplicate = false;
     for (uint8_t j = 0; j < scanCount_; ++j) {
       if (strcmp(scan_[j].ssid, ssid.c_str()) == 0) {
-        scan_[j].rssi = max(scan_[j].rssi, WiFi.RSSI(i));
+        if (WiFi.RSSI(i) > scan_[j].rssi) {
+          scan_[j].rssi = WiFi.RSSI(i);
+          copyAccessPoint(scan_[j], i);
+        }
         duplicate = true;
         break;
       }
@@ -235,6 +283,7 @@ void WiFiService::collectScan(int16_t found) {
     result.rssi = WiFi.RSSI(i);
     result.secure = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
     result.known = findKnown(result.ssid) >= 0;
+    copyAccessPoint(result, i);
   }
   // Strongest first.
   for (uint8_t i = 1; i < scanCount_; ++i) {
@@ -253,7 +302,10 @@ void WiFiService::collectScan(int16_t found) {
   for (uint8_t i = 0; i < scanCount_ && candidateCount_ < kMaxKnown; ++i) {
     const int8_t index = findKnown(scan_[i].ssid);
     if (index >= 0) {
-      candidates_[candidateCount_++] = index;
+      Candidate& candidate = candidates_[candidateCount_++];
+      candidate.known = index;
+      memcpy(candidate.bssid, scan_[i].bssid, sizeof(candidate.bssid));
+      candidate.channel = scan_[i].channel;
     }
   }
 }
@@ -262,12 +314,68 @@ bool WiFiService::beginBestCandidate() {
   if (candidateNext_ >= candidateCount_) {
     return false;
   }
-  const Known& entry = known_[candidates_[candidateNext_++]];
+  const Candidate& candidate = candidates_[candidateNext_++];
+  const Known& entry = known_[candidate.known];
   copyBounded(currentSsid_, sizeof(currentSsid_), entry.ssid);
-  Serial.printf("Wi-Fi: conectando a \"%s\"\n", entry.ssid);
-  WiFi.begin(entry.ssid, entry.password[0] == '\0' ? nullptr : entry.password);
-  state_ = State::kConnecting;
+  const char* password = entry.password[0] == '\0' ? nullptr : entry.password;
+  // Straight to the strongest access point seen in the scan; after a failed
+  // round, let the driver search (the router may have changed channel).
+  const bool pinned = failedRounds_ % 2 == 0 && candidate.channel > 0;
+  Serial.printf("Wi-Fi: conectando a \"%s\"%s\n", entry.ssid, pinned ? "" : " (busca do driver)");
   stateSince_ = millis();
+  attempt_.start(stateSince_);
+  if (pinned) {
+    Serial.printf("Wi-Fi: ponto de acesso %02X:%02X:%02X:%02X:%02X:%02X, canal %ld\n", candidate.bssid[0],
+                  candidate.bssid[1], candidate.bssid[2], candidate.bssid[3], candidate.bssid[4],
+                  candidate.bssid[5], static_cast<long>(candidate.channel));
+    WiFi.begin(entry.ssid, password, candidate.channel, candidate.bssid);
+  } else {
+    WiFi.begin(entry.ssid, password);
+  }
+  state_ = State::kConnecting;
+  return true;
+}
+
+void WiFiService::roundFailed() {
+  if (failedRounds_ < 255) ++failedRounds_;
+  backoffMs_ = backoffMs_ == 0 ? kBackoffMinMs : min(backoffMs_ * 2, kBackoffMaxMs);
+  logLine("nenhuma rede salva conectou; nova tentativa em %lu s", static_cast<unsigned long>(backoffMs_ / 1000));
+  enterIdle(backoffMs_);
+}
+
+void WiFiService::readDropEvents() {
+  portENTER_CRITICAL(&dropMux);
+  const uint32_t seq = dropSeq;
+  const uint8_t reason = dropReason;
+  const uint32_t at = dropMs;
+  portEXIT_CRITICAL(&dropMux);
+  if (seq == dropSeqSeen_) return;
+  dropSeqSeen_ = seq;
+  // Only the latest event is kept; for the attempt in progress it is the one
+  // that matters.
+  if (!wifi::voluntary(reason)) lastReason_ = reason;
+  Serial.printf("Wi-Fi: desconectado, motivo %u (%s)\n", reason, wifi::reasonLabel(reason));
+  if (state_ == State::kConnecting) attempt_.drop(reason, at);
+}
+
+void WiFiService::logLine(const char* format, ...) {
+  char* line = log_[(logHead_ + logCount_) % kLogLines];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(line, kLogLineMax, format, args);
+  va_end(args);
+  if (logCount_ < kLogLines) {
+    ++logCount_;
+  } else {
+    logHead_ = (logHead_ + 1) % kLogLines;  // full: the oldest line goes
+  }
+}
+
+bool WiFiService::takeLogLine(char* out, size_t capacity) {
+  if (logCount_ == 0 || capacity == 0) return false;
+  copyBounded(out, capacity, log_[logHead_]);
+  logHead_ = (logHead_ + 1) % kLogLines;
+  --logCount_;
   return true;
 }
 
@@ -278,6 +386,7 @@ void WiFiService::enterIdle(uint32_t delayMs) {
 }
 
 void WiFiService::tick() {
+  readDropEvents();
   const uint32_t now = millis();
   switch (state_) {
     case State::kOff:
@@ -310,33 +419,37 @@ void WiFiService::tick() {
         stateSince_ = now;
         break;
       }
+      if (found < 0) {
+        Serial.printf("Wi-Fi: a busca falhou (%d)\n", static_cast<int>(found));
+      }
       if (!beginBestCandidate()) {
-        backoffMs_ = backoffMs_ == 0 ? kBackoffMinMs : min(backoffMs_ * 2, kBackoffMaxMs);
-        enterIdle(backoffMs_);
+        roundFailed();
       }
       break;
     }
 
     case State::kConnecting: {
-      const wl_status_t status = WiFi.status();
-      if (status == WL_CONNECTED) {
+      if (WiFi.status() == WL_CONNECTED) {
         backoffMs_ = 0;
+        failedRounds_ = 0;
         state_ = State::kConnected;
         stateSince_ = now;
-        Serial.printf("Wi-Fi: conectado a \"%s\", IP %s, %ld dBm\n", currentSsid_,
-                      WiFi.localIP().toString().c_str(), static_cast<long>(WiFi.RSSI()));
+        Serial.printf("Wi-Fi: conectado a \"%s\", IP %s, %ld dBm, canal %ld\n", currentSsid_,
+                      WiFi.localIP().toString().c_str(), static_cast<long>(WiFi.RSSI()),
+                      static_cast<long>(WiFi.channel()));
+        logLine("conectado · %ld dBm · canal %ld", static_cast<long>(WiFi.RSSI()),
+                static_cast<long>(WiFi.channel()));
         break;
       }
-      const bool failedEarly = now - stateSince_ > 2000 &&
-                               (status == WL_CONNECT_FAILED || status == WL_NO_SSID_AVAIL);
-      if (failedEarly || now - stateSince_ >= kConnectTimeoutMs) {
-        Serial.printf("Wi-Fi: falha ao conectar a \"%s\" (status %d)\n", currentSsid_,
-                      static_cast<int>(status));
+      if (attempt_.failed(now)) {
+        const uint8_t reason = attempt_.reason();
+        Serial.printf("Wi-Fi: falha ao conectar a \"%s\" (%s)\n", currentSsid_,
+                      reason != 0 ? wifi::reasonLabel(reason) : "tempo esgotado");
+        logLine("falha ao conectar: %s", reason != 0 ? wifi::reasonLabel(reason) : "tempo esgotado");
         WiFi.disconnect();
         currentSsid_[0] = '\0';
         if (!beginBestCandidate()) {
-          backoffMs_ = backoffMs_ == 0 ? kBackoffMinMs : min(backoffMs_ * 2, kBackoffMaxMs);
-          enterIdle(backoffMs_);
+          roundFailed();
         }
       }
       break;
@@ -344,7 +457,11 @@ void WiFiService::tick() {
 
     case State::kConnected:
       if (WiFi.status() != WL_CONNECTED) {
-        Serial.printf("Wi-Fi: conexao com \"%s\" perdida\n", currentSsid_);
+        ++drops_;
+        const uint32_t minutes = (now - stateSince_) / 60000;
+        Serial.printf("Wi-Fi: conexao com \"%s\" perdida (%s)\n", currentSsid_, wifi::reasonLabel(lastReason_));
+        logLine("conexão perdida depois de %lu min: %s", static_cast<unsigned long>(minutes),
+                wifi::reasonLabel(lastReason_));
         currentSsid_[0] = '\0';
         enterIdle(kQuickReconnectMs);
       } else if (userScanPending_) {
@@ -402,4 +519,12 @@ const WiFiService::ScanResult& WiFiService::scanResult(uint8_t index) const {
 
 uint32_t WiFiService::scanCompletedAt() const {
   return scanCompletedAt_;
+}
+
+uint16_t WiFiService::dropCount() const {
+  return drops_;
+}
+
+uint8_t WiFiService::lastReason() const {
+  return lastReason_;
 }

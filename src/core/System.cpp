@@ -188,7 +188,10 @@ void System::tick() {
     if (gfx_.ready()) apps_.handle(event);
   }
 
+  wifi_.setLowPower(power_.screenOff());
   wifi_.tick();
+  char wifiLine[96];
+  while (wifi_.takeLogLine(wifiLine, sizeof(wifiLine))) health_.log("Wi-Fi: %s", wifiLine);
   battery_.tick();
   console_.tick();
   clock_.tick(wifi_);

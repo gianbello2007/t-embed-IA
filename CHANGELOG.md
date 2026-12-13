@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0-rc.4 — 2026-12-13
+
+Wi-Fi: conexão que não fica tentando sem parar, e o motivo de cada falha à vista.
+
+### Corrigido
+
+- **Novas tentativas de conexão abortadas em 2 s.** No Arduino-ESP32 2.0.x, `WiFi.status()` não volta ao estado inicial quando `WiFi.begin()` começa outra tentativa: depois da primeira falha ele continua mostrando "rede não encontrada" ou "falha". O código tratava esse resto da tentativa anterior como falha da nova e desistia 2 s depois de começar, antes de o roteador responder (autenticação, chave e DHCP levam de 2 a 5 s). Resultado: depois de uma queda ou falha, a placa ficava tentando várias vezes sem conseguir. Agora cada tentativa é julgada pelos eventos de desconexão do driver que chegam depois de ela começar (`include/services/WiFiLogic.h`): a desconexão pedida pelo próprio firmware não conta, uma falha real encerra a tentativa 1,5 s depois (o núcleo do Arduino pode tentar de novo uma vez sozinho) e, sem evento, o limite continua 15 s.
+- **Ponto de acesso escolhido pelo driver.** Sem o BSSID, o driver procura a rede de novo e conecta no primeiro ponto de acesso que achar com aquele nome, que pode ser o mais fraco (repetidores, redes mesh). Agora a conexão vai direto ao ponto de acesso mais forte da busca, com BSSID e canal, como o Bruce faz; se uma rodada inteira falhar, a seguinte deixa o driver procurar (o roteador pode ter mudado de canal).
+- **Economia do rádio com a tela ligada.** O padrão do ESP32 é o modem dormir entre os beacons do roteador, o que aumenta a latência e, com alguns roteadores e sinal fraco, derruba a conexão ("sinal do roteador perdido"). Agora o rádio fica sempre acordado com a tela ligada e só economiza com a tela desligada.
+
+### Adicionado
+
+- **Motivo de cada falha e queda.** Configurações → Wi-Fi mostra o motivo da última falha ("senha incorreta", "rede não encontrada", "sinal do roteador perdido", "senha recusada ou sinal fraco"…); `status` no terminal e o relatório de diagnóstico mostram as quedas desde o boot e o último motivo; `LOGS/system.log` registra conexões (sinal e canal), falhas e quedas com o motivo, sem o nome da rede nem a senha.
+- `tests/host/test_wifi.cpp`: roteador lento não é abortado, evento da tentativa anterior e desconexão do próprio firmware ignorados, falha real com espera, volta do relógio, textos dos motivos. O relatório de diagnóstico ganhou o teste da linha de quedas.
+
+### Alterado
+
+- Versão 1.0.0-rc.4.
+
 ## 1.0.0-rc.3 — 2026-12-13
 
 Encoder: um clique, um passo, mesmo com o encoder do T-Embed gasto, e o clique do encoder sem mexer na seleção.
