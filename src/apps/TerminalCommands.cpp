@@ -11,11 +11,13 @@
 #include "apps/FilesApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/TerminalApp.h"
+#include "apps/UsbApp.h"
 #include "core/AppManager.h"
 #include "hardware/Battery.h"
 #include "services/TimeService.h"
 #include "services/WiFiService.h"
 #include "terminal/CommandLine.h"
+#include "usb/UsbService.h"
 
 // clang-format off
 const TerminalApp::Command TerminalApp::kCommands[] = {
@@ -73,6 +75,8 @@ const TerminalApp::Command TerminalApp::kCommands[] = {
   {"edit",     "código",   "edit <n>",                  "salva o bloco n e abre no editor", &TerminalApp::cmdEdit},
   {"copy",     "código",   "copy <n>",                  "copia o bloco n (cole no editor)", &TerminalApp::cmdCopy},
   {"change",   "código",   "change <n> <pedido>",       "pede à IA uma alteração no bloco n", &TerminalApp::cmdChange},
+  // usb
+  {"usb",      "usb",      "usb [abrir|type <n>|type <arquivo>|send <arquivo>]", "estado do USB; digitar no computador ou enviar arquivo (sempre com confirmação na tela)", &TerminalApp::cmdUsb},
 };
 // clang-format on
 const size_t TerminalApp::kCommandCount = sizeof(kCommands) / sizeof(kCommands[0]);
@@ -984,4 +988,68 @@ void TerminalApp::cmdChange(int argc, char* argv[], const char* line) {
   prompt += block.code;
   prompt += fence;
   askAi(prompt);
+}
+
+// ------------------------------------------------------------------ usb
+
+void TerminalApp::cmdUsb(int argc, char* argv[], const char*) {
+  UsbService* usb = services_->usb;
+  UsbApp* app = services_->usbApp;
+  if (usb == nullptr || app == nullptr) {
+    print(Kind::kError, "USB indisponível neste firmware");
+    return;
+  }
+  if (argc < 2 || strcmp(argv[1], "status") == 0) {
+    const UsbService::Prefs& p = usb->prefs();
+    printFormat(Kind::kOutput, "modo: %s", usb->active() ? "USB (teclado + porta de dados)" : "console (Web Flasher)");
+    if (usb->active()) {
+      printFormat(Kind::kOutput, "computador: %s", !usb->mounted() ? "não conectado" : (usb->suspended() ? "em repouso" : "conectado"));
+      printFormat(Kind::kOutput, "receptor: %s · Caps Lock: %s", usb->receiverConnected() ? "conectado" : "não",
+                  usb->capsLock() ? "ligado" : "desligado");
+    }
+    printFormat(Kind::kOutput, "teclado: %s · %s (%u teclas/s) · quebra de linha: %s", hid::shortName(p.layout),
+                UsbService::speedLabel(p.speed), UsbService::kSpeeds[p.speed], UsbService::newlineLabel(p.newline));
+    print(Kind::kMuted, "usb abrir · usb type <n> (bloco) · usb type <arquivo> · usb send <arquivo>");
+    return;
+  }
+  if (strcmp(argv[1], "abrir") == 0 || strcmp(argv[1], "open") == 0) {
+    services_->apps->push(app);
+    return;
+  }
+  if (strcmp(argv[1], "type") == 0 || strcmp(argv[1], "digitar") == 0) {
+    if (argc < 3) {
+      print(Kind::kError, "uso: usb type <n do bloco> | usb type <arquivo>");
+      return;
+    }
+    char* end = nullptr;
+    strtol(argv[2], &end, 10);
+    if (end != argv[2] && *end == '\0') {  // a number: code block of this session
+      size_t index = 0;
+      if (!blockArg(argc - 1, argv + 1, index)) return;
+      const CodeBlock& block = blocks_[index];
+      const PString name = codeblocks::suggestedName(block, index + 1);
+      print(Kind::kMuted, "confira a prévia e escolha Digitar agora");
+      app->typeText(block.code.data(), block.code.size(), block.filename.empty() ? name.c_str() : block.filename.c_str());
+      return;
+    }
+    const PString path = resolve(argv[2]);
+    if (app->typeFile(path.c_str())) print(Kind::kMuted, "confira a prévia e escolha Digitar agora");
+    return;
+  }
+  if (strcmp(argv[1], "send") == 0 || strcmp(argv[1], "enviar") == 0) {
+    if (argc < 3) {
+      print(Kind::kError, "uso: usb send <arquivo>");
+      return;
+    }
+    const PString path = resolve(argv[2]);
+    DirEntry info;
+    if (!files_->stat(path.c_str(), info) || info.directory) {
+      printFormat(Kind::kError, "arquivo não encontrado: %s", cmdline::pretty(path.c_str()).c_str());
+      return;
+    }
+    print(Kind::kMuted, "abra o receptor no computador: python tembed_receiver.py");
+    app->sendFile(path.c_str());
+    return;
+  }
+  printFormat(Kind::kError, "subcomando desconhecido: %s (veja help usb)", argv[1]);
 }

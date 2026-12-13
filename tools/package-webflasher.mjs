@@ -60,6 +60,9 @@ if (!version || !/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][\w.-]+)?$/.test(version)) {
       files: manifestFiles,
     };
     await writeFile(join(root, "webflasher", "firmware", "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    // The USB file receiver is offered for download on the same page.
+    await mkdir(join(root, "webflasher", "tools"), { recursive: true });
+    await copyFile(join(root, "tools", "tembed_receiver.py"), join(root, "webflasher", "tools", "tembed_receiver.py"));
     console.log(`Release v${version} publicada em webflasher/firmware/${releaseRelative}.`);
   }
 }

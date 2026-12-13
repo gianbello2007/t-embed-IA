@@ -54,6 +54,9 @@ button:not(:disabled):hover { transform: translateY(-1px); filter: brightness(1.
 .secondary { background: #293129; color: var(--ink); border: 1px solid #3c473d; }
 .wide { width: 100%; margin-top: 18px; }
 .fine-print { color: var(--muted); font-size: 12px; line-height: 1.45; margin: 15px 0 0; }
+.steps-list { color: var(--muted); font-size: 13px; line-height: 1.7; margin: 14px 0 0; padding-left: 20px; }
+.steps-list code, .release-summary code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e8d3c4; background: rgba(255, 255, 255, 0.06); padding: 1px 5px; border-radius: 4px; }
+.steps-list a { color: inherit; font-weight: 700; }
 .release-summary { color: var(--muted); font-size: 13px; line-height: 1.55; min-height: 42px; }
 .file-list { min-height: 78px; margin: 16px 0 0; padding: 0; list-style: none; }
 .file-list li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cdd4cd; font-size: 11px; }

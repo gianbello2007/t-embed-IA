@@ -4,6 +4,7 @@
 
 #include "ai/AiService.h"
 #include "apps/ChatApp.h"
+#include "apps/UsbApp.h"
 #include "core/AppManager.h"
 #include "core/Clipboard.h"
 #include "hardware/Rgb.h"
@@ -533,6 +534,7 @@ void EditorApp::openMainMenu() {
   sheet_.add(kSaveAs, Icon::kFolder, "Salvar como…");
   sheet_.add(kAskAi, Icon::kAi, "Pedir alteração à IA…");
   sheet_.add(kAnalyze, Icon::kChat, "Analisar no chat");
+  if (services_->usbApp != nullptr) sheet_.add(kTypeUsb, Icon::kKeyboard, "Digitar no computador", "teclado USB");
   sheet_.add(kInfo, Icon::kInfo, "Informações");
   sheet_.add(kClose, Icon::kCross, "Fechar");
   invalidate();
@@ -735,6 +737,9 @@ void EditorApp::runAction(int action) {
       break;
     case kAnalyze:
       analyzeInChat();
+      break;
+    case kTypeUsb:
+      typeOnComputer();
       break;
     case kInfo:
       showInfo();
@@ -1336,6 +1341,25 @@ void EditorApp::drawReview(Gfx& gfx) {
   gfx.scrollbar(theme::kWidth - 3, kAreaTop + 2, kAreaHeight - 4,
                 static_cast<int32_t>(review_.size() + notesRows), kAreaHeight / rowHeight,
                 static_cast<int32_t>(reviewTop_));
+}
+
+void EditorApp::typeOnComputer() {
+  // Types the text as it is on screen (saved or not), up to 64 KB.
+  if (buffer_.byteSize() > UsbApp::kMaxTypeBytes) {
+    toast("Texto acima de 64 KB: use Enviar ao computador em Arquivos", theme::kWarning);
+    return;
+  }
+  PString text;
+  PString line;
+  for (size_t i = 0; i < buffer_.lineCount(); ++i) {
+    if (!buffer_.line(i, line)) {
+      toast("Erro ao ler o texto", theme::kError);
+      return;
+    }
+    text += line;
+    if (i + 1 < buffer_.lineCount()) text += '\n';
+  }
+  services_->usbApp->typeText(text.data(), text.size(), path_.empty() ? "documento novo" : paths::base(path_.c_str()));
 }
 
 void EditorApp::analyzeInChat() {

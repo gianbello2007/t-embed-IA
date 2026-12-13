@@ -7,3 +7,5 @@ compile_commands.json
 secrets.local.*
 credentials.local.*
 !data/cert/x509_crt_bundle.bin
+webflasher/tools/
+__pycache__/

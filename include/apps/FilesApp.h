@@ -53,6 +53,8 @@ class FilesApp : public App {
     kSort,
     kSpace,
     kRemount,
+    kTypeUsb,
+    kSendUsb,
     kLocation = 100,  // + index into the locations table
     kNone = 999,
   };

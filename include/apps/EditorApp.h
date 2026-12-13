@@ -80,6 +80,7 @@ class EditorApp : public App {
     kSaveAs,
     kAskAi,
     kAnalyze,
+    kTypeUsb,
     kInfo,
     kClose,
     kSaveAndClose,
@@ -138,6 +139,7 @@ class EditorApp : public App {
   bool handleReview(const InputEvent& event);
   void drawReview(Gfx& gfx);
   void analyzeInChat();
+  void typeOnComputer();
 
   void toast(const char* text, uint16_t color = theme::kText);
 

@@ -1,5 +1,6 @@
 #include "apps/CodeViewer.h"
 
+#include "apps/UsbApp.h"
 #include "core/AppManager.h"
 #include "terminal/CommandLine.h"
 #include "ui/CodeStyle.h"
@@ -84,6 +85,7 @@ void CodeViewer::openActions() {
   sheet_.add(kEdit, Icon::kEditor, "Abrir no editor", folder.c_str());
   sheet_.add(kSave, Icon::kSd, "Salvar no MicroSD", "escolher nome e pasta");
   sheet_.add(kCopy, Icon::kCode, "Copiar", "para colar no editor");
+  if (services_->usbApp != nullptr) sheet_.add(kType, Icon::kKeyboard, "Digitar no computador", "teclado USB");
   if (ask_) sheet_.add(kAsk, Icon::kAi, "Pedir alteração à IA");
   invalidate();
 }
@@ -104,6 +106,12 @@ bool CodeViewer::handle(const InputEvent& event) {
         sheet_.close();
         actions_->copy(block_);
         break;
+      case kType: {
+        sheet_.close();
+        const PString name = block_.filename.empty() ? codeblocks::suggestedName(block_, number_) : block_.filename;
+        services_->usbApp->typeText(block_.code.data(), block_.code.size(), name.c_str());
+        return true;
+      }
       case kAsk: {
         sheet_.close();
         AskChange ask = ask_;

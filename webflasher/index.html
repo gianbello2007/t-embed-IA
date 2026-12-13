@@ -151,6 +151,28 @@
         <p class="fine-print">A placa nunca devolve a chave: o status mostra só os 4 últimos caracteres. Nada passa por servidores deste site.</p>
       </section>
 
+      <section class="panel wifi-panel">
+        <div class="panel-heading">
+          <div>
+            <span class="section-label">Modo USB da placa</span>
+            <h2>Receber arquivos da placa</h2>
+          </div>
+          <span class="release-tag neutral">Python 3</span>
+        </div>
+        <p class="release-summary">
+          Na placa, <strong>Início → USB → Enviar arquivo ao computador</strong> manda um arquivo do MicroSD pelo cabo.
+          No computador, o programa receptor confere cada bloco e o CRC final e salva na pasta escolhida, sem
+          sobrescrever nada. Ligar o cabo não dá à placa acesso ao computador: sem o receptor aberto, nada é gravado.
+        </p>
+        <ol class="steps-list">
+          <li>Instale o pyserial: <code>pip install pyserial</code></li>
+          <li>Baixe o <a href="tools/tembed_receiver.py" download>tembed_receiver.py</a></li>
+          <li>Na placa, ative o modo USB (o console e esta página deixam de responder até reiniciar a placa)</li>
+          <li>Rode <code>python tembed_receiver.py --pasta Recebidos</code> e envie o arquivo pela placa</li>
+        </ol>
+        <p class="fine-print">Para voltar a usar esta página, escolha <strong>Voltar ao modo console</strong> no app USB da placa.</p>
+      </section>
+
       <section class="panel log-panel">
         <div class="panel-heading">
           <div><span class="section-label">Diagnóstico</span><h2>Registro da operação</h2></div>

@@ -17,13 +17,14 @@ src/
   net/        HttpsClient (TLS com pacote de CAs embutido, corpo em streaming, SSE/chunked)
   ai/         AiConfig (preferências e chaves na NVS), AiService (tarefa de rede), ClaudeProvider, GeminiProvider, histórico JSONL, CodeBlocks (blocos de código das respostas)
   terminal/   CommandLine (separação de argumentos, resolução de caminhos)
+  usb/        KeyLayout (texto → teclas HID por layout), TransferProtocol (quadros, CRC, envio stop-and-wait), UsbService (troca de PHY, tarefas de digitação e de envio)
   editor/     TextBuffer (documento por linhas sobre o MicroSD), Syntax (destaque), LineDiff (diferenças linha a linha)
   ui/         tema, Gfx (fontes suaves, ícones, componentes, animações), ListView, teclado virtual, RichText (Markdown e TeX), FilePicker, Sheet (folha de ações e cartão de progresso)
-  apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, Sistema, Configurações
+  apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, USB (+ HidTypeApp, CdcSendApp), Sistema, Configurações
   main.cpp    ponto de entrada Arduino mínimo
 include/      contratos públicos dos módulos
 data/cert/    pacote de autoridades raiz embutido no firmware
-tools/        geração de fontes, geração do pacote de CAs e checagem estrutural
+tools/        geração de fontes, geração do pacote de CAs, checagem estrutural e o receptor USB (tembed_receiver.py)
 tests/host/   testes de lógica compilados para o computador (AddressSanitizer e UBSan), executados no CI
 ```
 
@@ -41,6 +42,7 @@ boot
   -> WiFiService (redes da NVS), TimeService (NTP quando houver rede)
   -> AiConfig (tembed-ai e tembed-keys), ConversationStore, AiService (cria a tarefa de IA no núcleo 0)
   -> SerialConsole
+  -> UsbService: só carrega as preferências do teclado (tembed-usb); o USB continua no modo console
   -> Gfx: sprite de quadro 320 x 170 na PSRAM + sprite de captura para transições
   -> AppManager com o app Início na base da pilha
 ```
@@ -92,6 +94,14 @@ System::tick (sem bloqueio):
 - `CodeActions` (salvar com nome e pasta, abrir no editor, copiar) e `CodeViewer` são compartilhados entre terminal e chat. Nada é sobrescrito: `FileOps::uniqueName` escolhe " (2)".
 - Operações longas (`cp`, `rm -r`, `du`, `find`) usam o mesmo `FileJob` do gerenciador de arquivos, avançado por `service()`.
 
+### USB
+
+- O boot é sempre no modo console (`ARDUINO_USB_MODE=1`: USB Serial/JTAG, Web Flasher e console). `UsbService::activate()` cria o teclado (`USBHIDKeyboard`) e a porta de dados (`USBCDC`) só nessa hora, porque os construtores registram as interfaces no TinyUSB, e então chama `USB.begin()`, que passa o PHY para o USB-OTG até reiniciar. Antes disso o console deixa de esperar pela porta (`setTxTimeoutMs(0)`). `restartToConsole()` reseta o USB-OTG, devolve os pinos ao USB Serial/JTAG e reinicia.
+- `KeyLayout` converte UTF-8 em toques (modificadores + tecla) para ABNT2, US e US internacional: tabelas de ASCII, teclas mortas para acentos, AltGr, tipografia para ASCII e contagem dos caracteres sem tecla. É lógica pura, testada no computador.
+- A digitação roda na tarefa `usb-type` (núcleo 1, prioridade 3), acordada por notificação só quando o usuário confirma na `HidTypeApp`. Ela lê a velocidade a cada tecla, pausa sem cabo ou com o computador em repouso, para quando a tela é fechada e sempre envia um relatório vazio no fim.
+- O envio roda na tarefa `usb-xfer` (núcleo 1, prioridade 2), que responde ao receptor mesmo sem envio em andamento e executa o `xfer::Sender` (stop-and-wait, reenvio por tempo ou NAK, CRC por bloco e do arquivo). A UI pede envio e cancelamento por variáveis e lê o estado copiado sob `portMUX`; a tarefa nunca espera a UI. A leitura do arquivo trava o `SpiBus` a cada bloco de 4 KB.
+- O protocolo e o receptor estão em [USB.md](USB.md). O mesmo `TransferProtocol.cpp` do firmware é testado no CI contra o receptor Python real (`tests/host/cdc_sim.cpp` + `test_transfer.py`).
+
 ### Texto rico
 
 `RichText` diagrama a resposta em linhas: títulos, listas, citações, regras, blocos de código com fundo, tabelas em fonte mono, **negrito**, `código` e matemática (`$…$`, `\(…\)`, `$$…$$`), que é convertida de TeX para Unicode (frações, índices, raízes, letras gregas, ℝ, ∑, ∫…). Caracteres que as fontes não têm são trocados por equivalentes ou descartados, nunca viram quadrados.
@@ -109,14 +119,15 @@ App empilhável que devolve o texto por callback. Categorias `abc`, `àé`, `123
 | rede/IA (`AiService`, implementada) | 0 | estado atômico + texto sob mutex | HTTPS, timeouts e cancelamento |
 | armazenamento (`FileJob`, implementado) | 1 (fatias de 25 ms) | `SpiBus` | leitura por streaming, escrita atômica, cancelável |
 | captura/reprodução de áudio | 0 | buffer PSRAM + fila | sem competir com renderização |
-| USB | 0 | fila de frames/comandos | confirmação do usuário para ações |
+| digitação USB (`usb-type`, implementada) | 1 | notificação + variáveis atômicas | só depois de "Digitar agora"; cancela ao sair da tela |
+| envio USB (`usb-xfer`, implementada) | 1 | pedido/estado sob `portMUX` + `SpiBus` | responde ao receptor; nunca grava sem ele |
 
 As demais tarefas só serão criadas quando uma fase precisar delas e depois da medição de uso de RAM na placa.
 
 ## Dados persistentes
 
 - MicroSD: conversas JSONL, documentos, projetos, scripts, cache, logs, temporários e backups dentro de `/T-EMBED-AI`. Recentes do editor em `/T-EMBED-AI/CONFIG/recent.txt`; diário de troca em `/T-EMBED-AI/CONFIG/commit.journal`.
-- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5), configurações da interface (`tembed-cfg`), preferências de IA (`tembed-ai`) e chaves de API (`tembed-keys`). A NVS não é criptografada: acesso físico à flash permite extrair senhas e chaves. Ativar criptografia de flash exige queimar eFuses (irreversível) e por isso não é feito pelo firmware; a decisão fica para a fase de refinamento, com o usuário.
+- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5), configurações da interface (`tembed-cfg`), preferências de IA (`tembed-ai`), chaves de API (`tembed-keys`) e preferências do teclado USB (`tembed-usb`: layout, velocidade, quebra de linha, tabulação, recuo). A NVS não é criptografada: acesso físico à flash permite extrair senhas e chaves. Ativar criptografia de flash exige queimar eFuses (irreversível) e por isso não é feito pelo firmware; a decisão fica para a fase de refinamento, com o usuário.
 - Flash interna: apenas NVS e armazenamento técnico do firmware; não contém chats nem chaves em texto simples.
 
 ## Renderização
@@ -125,4 +136,4 @@ A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um s
 
 ## Próximo marco
 
-Fase 6: USB HID (digitar código no computador, com confirmação) e transferência de arquivos pela USB.
+Fase 7: interpretadores de scripts Python e JavaScript (MicroPython ou equivalente, nunca um interpretador de C++), com saída na tela e acesso controlado ao MicroSD.

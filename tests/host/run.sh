@@ -19,3 +19,12 @@ g++ "${FLAGS[@]}" tests/host/test_richtext.cpp src/ui/RichText.cpp tests/host/st
 g++ "${FLAGS[@]}" tests/host/test_terminal.cpp src/ai/CodeBlocks.cpp src/terminal/CommandLine.cpp \
     -o "$OUT/test_terminal"
 "$OUT/test_terminal"
+
+g++ "${FLAGS[@]}" tests/host/test_usb.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp \
+    -o "$OUT/test_usb"
+"$OUT/test_usb"
+
+# End to end: the board's transfer code (simulated over a pipe, with faults)
+# against the real Python receiver.
+g++ "${FLAGS[@]}" tests/host/cdc_sim.cpp src/usb/TransferProtocol.cpp -o "$OUT/cdc_sim"
+python3 tests/host/test_transfer.py "$OUT/cdc_sim"
