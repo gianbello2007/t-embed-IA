@@ -2,7 +2,7 @@
 
 Firmware modular para transformar a LILYGO T-Embed CC1101 Plus em um assistente de produtividade portátil. A inteligência artificial é sempre remota: este firmware nunca tenta executar um modelo de linguagem no ESP32-S3.
 
-O repositório começou pela Fase 0 e pela fundação verificável da Fase 1. A imagem atual inicializa a placa, protege o barramento SPI compartilhado, inicializa o display e a iluminação AW9364, lê encoder e botões, monta o MicroSD, cria a estrutura inicial de dados, sonda o I2C e apresenta esses estados reais em uma interface navegável. Recursos não implementados não aparecem como funcionais.
+A imagem atual (Fase 2) tem interface própria com apps, transições animadas, fontes suaves, teclado virtual e configurações salvas na NVS, além da base da Fase 1: display, encoder, MicroSD, bateria, Wi-Fi e console USB. Recursos não implementados não aparecem como funcionais.
 
 ## Estado atual
 
@@ -15,7 +15,9 @@ O repositório começou pela Fase 0 e pela fundação verificável da Fase 1. A 
 | MicroSD e diretórios | Implementado; informa ausência ou erro de montagem |
 | Descoberta PN532 / BQ27220 / BQ25896 | Implementada por I2C; não altera o carregador |
 | Bateria (BQ27220 + status do BQ25896) | Telemetria somente leitura; tela própria |
-| Wi-Fi | Redes salvas na NVS, busca, reconexão automática; configuração pelo Web Flasher ou console USB |
+| Wi-Fi | Redes salvas na NVS, busca, reconexão automática; configuração na própria placa, pelo Web Flasher ou console USB |
+| Interface (Fase 2) | AppManager, Início com relógio e carrossel, teclado virtual, Configurações, Sistema |
+| Relógio | NTP com fuso configurável |
 | IA / voz / USB HID | Não implementados; sem respostas simuladas |
 | CC1101 / nRF24 / IR | Não inicializados nesta etapa; nenhuma transmissão é feita |
 
@@ -45,14 +47,17 @@ wifi scan
 status
 ```
 
-## Navegação da imagem atual
+## Navegação
 
-- Gire o encoder: muda a seleção no launcher.
-- Pressione o encoder: abre o painel selecionado.
-- Botão de usuário: retorna ao launcher.
-- Pressionamento longo do encoder ou do botão de usuário: retorna ao launcher.
+| Controle | Ação |
+| --- | --- |
+| Girar o encoder | mover a seleção / rolar |
+| Clicar o encoder | abrir / confirmar |
+| Segurar o encoder | ação secundária (no teclado: próxima categoria) |
+| Clicar o botão de usuário | voltar (no teclado: apagar) |
+| Segurar o botão de usuário | voltar ao Início (no teclado: cancelar) |
 
-Os painéis `Sistema`, `Arquivos`, `Rede`, `Bateria` e `Hardware` mostram estado real; eles não anunciam IA, rádio ou editor como prontos. Na tela `Rede`, pressione o encoder para buscar redes e gire para rolar a lista.
+Para conectar ao Wi-Fi na própria placa: Configurações → Wi-Fi → Buscar redes → escolha a rede → digite a senha no teclado → OK.
 
 ## Documentação
 
@@ -61,6 +66,7 @@ Os painéis `Sistema`, `Arquivos`, `Rede`, `Bateria` e `Hardware` mostram estado
 - [Integração da IA](docs/API_INTEGRATION.md)
 - [Compilação e gravação](docs/BUILD.md)
 - [Plano de validação](docs/VALIDATION.md)
+- [Fontes e licenças](docs/FONTS.md)
 - [Web Flasher](webflasher/README.md)
 - [Registro de mudanças](CHANGELOG.md)
 

@@ -35,6 +35,22 @@ Uma compilação sem erros não é considerada prova de funcionamento no disposi
 | Console | Envie `help` e `status` a 115200 baud | respostas `OK`; a senha nunca aparece |
 | Tela sem piscar | Fique 30 s em `Sistema` | atualização a cada segundo sem flicker |
 
+## Protocolo de teste físico da Fase 2
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Abertura | Ligue a placa | animação "T-Embed AI" e, em seguida, relógio e carrossel |
+| Cores | Compare o destaque coral e o fundo quase preto | cores corretas; se trocadas, Tela → "Trocar vermelho e azul" resolve e persiste após reiniciar |
+| Fontes | Abra Sistema e Configurações | texto suave, acentos corretos (ç, ã, é) |
+| Carrossel | Gire o encoder devagar e rápido no Início | um app por passo, animação contínua; sensibilidade ajustável em Entrada |
+| Transições | Abra e feche apps | deslizamento sem rasgos nem piscadas |
+| Voltar | Clique e segure o botão de usuário em telas internas | clique volta um nível; segurar volta ao Início |
+| Teclado | Configurações → Wi-Fi → rede → senha | digitação, Shift, categorias, cursor, apagar e OK funcionam; senha aparece só como pontos |
+| Wi-Fi pela placa | Conecte a uma rede real pelo teclado | toast de conexão e ícone de sinal na barra de status |
+| Relógio | Com Wi-Fi, aguarde até 30 s | hora local correta conforme o fuso escolhido |
+| Brilho e escurecer | Ajuste o brilho; aguarde o tempo de tela | brilho muda na hora; a tela escurece e o primeiro toque só acorda |
+| Persistência | Mude brilho, fuso e LEDs e reinicie | valores mantidos |
+
 ## Bloqueadores antes da próxima fase
 
 - Confirmar revisão física e a presença ou ausência de nRF24L01.

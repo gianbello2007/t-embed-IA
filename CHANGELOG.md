@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0 — 2026-12-13
+
+### Adicionado
+
+- **AppManager**: pilha de apps com transições deslizantes, barra de status (título, relógio, MicroSD, Wi-Fi e bateria), toasts animados e escurecimento da tela por inatividade.
+- **Identidade visual**: tema escuro com destaque coral, quadro inteiro em sprite na PSRAM, fontes suaves geradas (Inter e DejaVu, ver `docs/FONTS.md`) com acentos e símbolos matemáticos, 24 ícones vetoriais desenhados com antisserrilhamento, animações com easing.
+- **Início**: animação de abertura, relógio grande, data, status de Wi-Fi e MicroSD e carrossel de apps.
+- **Teclado virtual** com categorias `abc`, `àé`, `123`, `</>`, `∑` e `TeX`, Shift, cursor, aceleração do encoder e modo senha.
+- **Configurações**: Wi-Fi (buscar, conectar digitando a senha na própria placa, redes salvas, esquecer), tela (brilho, tempo para escurecer, inversão de cores, troca vermelho/azul), entrada (sentido e sensibilidade do encoder), fuso horário, LEDs e "Sobre". Tudo salvo na NVS (`tembed-cfg`).
+- **Relógio** sincronizado por NTP quando há Wi-Fi.
+- **Sistema**: versão, memória livre (interna e PSRAM), tempo ligado, MicroSD, bateria, Wi-Fi e endereços I2C.
+- Encoder decodificado por interrupção com tabela de quadratura; botões com clique ao soltar e toque longo disparado aos 600 ms.
+- LEDs com animação de atividade.
+
+### Alterado
+
+- A tela única da Fase 1 (`HomeScreen`) foi substituída pelos apps acima.
+- Versão do firmware definida em `platformio.ini` (`T_EMBED_AI_VERSION`) e exibida em "Sobre".
+
+### Conhecidas / pendentes
+
+- Nada desta versão foi validado na placa física ainda. Se as cores aparecerem trocadas, use Configurações → Tela → "Trocar vermelho e azul"; se aparecerem invertidas, "Inverter cores".
+- A NVS continua sem criptografia.
+
 ## 0.2.1 — 2026-12-12
 
 ### Corrigido
