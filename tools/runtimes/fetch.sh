@@ -26,7 +26,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 checkout() {  # url version commit dir
-  git clone --quiet --depth 1 --branch "$2" "$1" "$4" 2>/dev/null
+  git clone --quiet --depth 1 --branch "$2" "$1" "$4"
   local got
   got=$(git -C "$4" rev-parse HEAD)
   if [ "$got" != "$3" ]; then

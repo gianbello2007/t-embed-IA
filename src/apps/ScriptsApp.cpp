@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "apps/EditorApp.h"
+#include "apps/FilesApp.h"
 #include "core/AppManager.h"
 #include "services/FileOps.h"
 #include "ui/Theme.h"
@@ -282,6 +283,12 @@ ListRow ScriptsApp::row(uint16_t index, char* scratch, size_t size) {
       snprintf(scratch, size, "%u arquivos", static_cast<unsigned>(sizeof(kExampleFiles) / sizeof(kExampleFiles[0])));
       r.detail = scratch;
       break;
+    case kFolder:
+      r.title = "Pasta SCRIPTS";
+      r.icon = Icon::kFolder;
+      r.detail = "gerenciar";
+      r.chevron = true;
+      break;
     case kFiles:
       r.title = "Arquivos (padrão)";
       r.icon = Icon::kFolder;
@@ -334,6 +341,12 @@ void ScriptsApp::activate(Row row) {
       return;
     case kExamples:
       installExamples();
+      return;
+    case kFolder:
+      if (services_->filesApp != nullptr && !services_->apps->contains(services_->filesApp)) {
+        services_->filesApp->openAt(kScriptsRoot);
+        services_->apps->push(services_->filesApp);
+      }
       return;
     case kFiles:
       p.files = static_cast<ScriptSandbox::Files>((static_cast<uint8_t>(p.files) + 1) % 3);

@@ -111,6 +111,15 @@ static int js_interrupt(JSContext *ctx, void *opaque) {
   return 0;
 }
 
+// After a wait in C (sleep, prompt) cut short by the stop button or the
+// time limit: the same uncatchable error the interrupt handler raises.
+static JSValue throw_stop(JSContext *ctx) {
+  JS_ThrowInternalError(ctx, "interrupted");
+  JSValue exc = JS_GetException(ctx);
+  JS_SetUncatchableError(ctx, exc);
+  return JS_Throw(ctx, exc);
+}
+
 static JSValue throw_fs(JSContext *ctx, int code, const char *path) {
   switch (code) {
     case SCRIPT_FS_NOT_FOUND:
@@ -161,13 +170,18 @@ static JSValue js_prompt(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     if (owned == NULL) return JS_EXCEPTION;
     prompt = owned;
     g_host->write(g_host->ctx, SCRIPT_OUT, prompt, prompt_len);
+    // prompt("Nome?") is written without a trailing space; keep the echoed
+    // answer apart from it.
+    if (prompt_len > 0 && prompt[prompt_len - 1] != ' ' && prompt[prompt_len - 1] != '\n') {
+      g_host->write(g_host->ctx, SCRIPT_OUT, " ", 1);
+    }
   }
   char answer[512];
   const int n = g_host->read_line(g_host->ctx, prompt, answer, sizeof(answer));
   if (owned != NULL) JS_FreeCString(ctx, owned);
   if (n < 0) {
     js_interrupt(ctx, NULL);
-    if (g_stop != SCRIPT_RUN) return JS_ThrowInternalError(ctx, "interrupted");
+    if (g_stop != SCRIPT_RUN) return throw_stop(ctx);
     return JS_NULL;
   }
   g_host->write(g_host->ctx, SCRIPT_OUT, answer, (size_t)n);
@@ -182,7 +196,7 @@ static JSValue js_sleep(JSContext *ctx, JSValueConst this_val, int argc, JSValue
   if (argc > 0 && JS_ToFloat64(ctx, &ms, argv[0]) < 0) return JS_EXCEPTION;
   if (ms > 0) g_host->sleep_ms(g_host->ctx, ms > 4e9 ? 4000000000u : (uint32_t)ms);
   js_interrupt(ctx, NULL);
-  if (g_stop != SCRIPT_RUN) return JS_ThrowInternalError(ctx, "interrupted");
+  if (g_stop != SCRIPT_RUN) return throw_stop(ctx);
   return JS_UNDEFINED;
 }
 
@@ -671,22 +685,17 @@ void script_js_run(const script_run_t *run, script_result_t *result) {
   if (!install(ctx)) {
     take_exception(ctx, "<tembed>", result);
   } else {
-    // JS_Eval needs a NUL-terminated buffer.
-    char *copy = NULL;
-    const char *source = run->source;
-    if (source[run->length] != '\0') {
-      copy = (char *)g_host->alloc(g_host->ctx, run->length + 1);
-      if (copy == NULL) {
-        result->status = SCRIPT_NO_MEMORY;
-        snprintf(result->error, sizeof(result->error), "sem memória para o código");
-      } else {
-        memcpy(copy, run->source, run->length);
-        copy[run->length] = '\0';
-        source = copy;
-      }
+    // JS_Eval needs a NUL-terminated buffer; the source need not be one.
+    char *copy = (char *)g_host->alloc(g_host->ctx, run->length + 1);
+    if (copy == NULL) {
+      result->status = SCRIPT_NO_MEMORY;
+      snprintf(result->error, sizeof(result->error), "sem memória para o código");
+    } else {
+      memcpy(copy, run->source, run->length);
+      copy[run->length] = '\0';
     }
     if (result->status == SCRIPT_OK) {
-      JSValue r = JS_Eval(ctx, source, run->length, name, JS_EVAL_TYPE_GLOBAL);
+      JSValue r = JS_Eval(ctx, copy, run->length, name, JS_EVAL_TYPE_GLOBAL);
       if (JS_IsException(r)) {
         take_exception(ctx, name, result);
       } else {

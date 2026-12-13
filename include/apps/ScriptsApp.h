@@ -43,13 +43,14 @@ class ScriptsApp : public App {
     kNewPython,
     kNewJs,
     kExamples,
+    kFolder,
     kFiles,
     kLeds,
     kTimeout,
     kMemory,
     kAbout,
   };
-  static constexpr uint8_t kRowCount = 9;
+  static constexpr uint8_t kRowCount = 10;
 
   ListRow row(uint16_t index, char* scratch, size_t size);
   void activate(Row row);

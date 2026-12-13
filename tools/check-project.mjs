@@ -37,6 +37,19 @@ const required = [
   "src/apps/CdcSendApp.cpp",
   "tools/tembed_receiver.py",
   "docs/USB.md",
+  "include/script/ScriptApi.h",
+  "src/script/PythonEngine.c",
+  "src/script/JsEngine.c",
+  "src/script/ScriptRunner.cpp",
+  "src/script/ScriptSandbox.cpp",
+  "src/apps/ScriptRunApp.cpp",
+  "src/apps/ScriptsApp.cpp",
+  "lib/micropython/library.json",
+  "lib/micropython/mpconfigport.h",
+  "lib/quickjs/library.json",
+  "tools/runtimes/fetch.sh",
+  "tests/host/test_scripts.cpp",
+  "docs/SCRIPTS.md",
 ];
 
 const absent = required.filter((file) => !existsSync(file));
@@ -82,6 +95,30 @@ if (!board.includes("-DARDUINO_USB_MODE=1")) {
 const bundle = readFileSync("data/cert/x509_crt_bundle.bin");
 if (bundle.length < 1000 || bundle.readUInt16BE(0) < 50) {
   throw new Error("data/cert/x509_crt_bundle.bin looks empty; run tools/gen_ca_bundle.py");
+}
+
+// Scripts: the stop button and the time limit rely on the VM abort, and the
+// interpreter must not reach the network, the pins or the card directly
+// (files go through the sandboxed host functions only).
+const mpConfig = readFileSync("lib/micropython/mpconfigport.h", "utf8");
+for (const [flag, value] of [
+  ["MICROPY_ENABLE_VM_ABORT", 1],
+  ["MICROPY_PY_MACHINE", 0],
+  ["MICROPY_PY_NETWORK", 0],
+  ["MICROPY_PY_SOCKET", 0],
+  ["MICROPY_PY_SSL", 0],
+  ["MICROPY_PY_OS", 0],
+  ["MICROPY_VFS", 0],
+]) {
+  if (!mpConfig.includes(`#define ${flag} (${value})`)) {
+    throw new Error(`lib/micropython/mpconfigport.h must define ${flag} (${value})`);
+  }
+}
+for (const file of ["src/script/PythonEngine.c", "src/script/JsEngine.c"]) {
+  const text = readFileSync(file, "utf8");
+  if (/#include\s*[<"](WiFi|esp_wifi|lwip|driver\/gpio|SD|FS)/.test(text)) {
+    throw new Error(`${file} must reach the board only through script_host_t`);
+  }
 }
 
 // API keys must never be committed.
