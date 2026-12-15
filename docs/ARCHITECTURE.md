@@ -46,7 +46,7 @@ boot
   -> MicroSD no mesmo SPIClass do display + diretórios /T-EMBED-AI
   -> FileOps::recover: conclui uma troca de arquivo interrompida (diário), recupera conversas .tmp, limpa TEMP (pulado no modo de segurança)
   -> I2C passivo (PN532 / BQ27220 / BQ25896) e Battery somente leitura
-  -> TimeService, WiFiService (redes da NVS; não conecta sozinho no modo de segurança; busca assíncrona esperada até 20 s (o núcleo desiste aos 6 s); conecta no ponto de acesso mais forte da busca, por BSSID e canal, e tenta pelo nome as redes salvas que não apareceram; tentativa julgada pelos eventos de desconexão do driver, com o motivo guardado; economia do rádio só com a tela desligada)
+  -> TimeService, WiFiService (redes da NVS; não conecta sozinho no modo de segurança; busca assíncrona esperada até 20 s (o núcleo desiste aos 6 s); conecta no ponto de acesso mais forte da busca (entre todas as redes ouvidas), por BSSID e canal, e tenta pelo nome as redes salvas que não apareceram; cada tentativa faz até 4 associações, julgadas pelos eventos do driver (associou, caiu e por quê); queda com conexão ativa volta direto ao mesmo roteador; aceita WPA (TKIP) e acima; país BR, canais 1 a 13; diagnóstico com dica em Configurações → Wi-Fi → Diagnóstico e `wifi diag`; economia do rádio só com a tela desligada)
   -> AiConfig (tembed-ai e tembed-keys), ConversationStore, AiService (cria a tarefa de IA no núcleo 0)
   -> SerialConsole
   -> UsbService: só carrega as preferências do teclado (tembed-usb); o USB continua no modo console
@@ -184,4 +184,4 @@ A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um s
 
 ## Próximo marco
 
-As fases 0 a 9 estão completas no código (1.0.0-rc.5). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.
+As fases 0 a 9 estão completas no código (1.0.0-rc.6). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.

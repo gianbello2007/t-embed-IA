@@ -1,5 +1,7 @@
 #include "apps/SettingsApp.h"
 
+#include <esp_heap_caps.h>
+
 #include "core/AppManager.h"
 #include "core/PowerManager.h"
 #include "core/PowerPolicy.h"
@@ -34,6 +36,8 @@ const char* SettingsApp::title() const {
       return "Wi-Fi";
     case Page::kSaved:
       return "Redes salvas";
+    case Page::kWifiDiag:
+      return "Diagnóstico do Wi-Fi";
     case Page::kDisplay:
       return "Tela";
     case Page::kInput:
@@ -73,9 +77,13 @@ uint16_t SettingsApp::rowCount() const {
     case Page::kRoot:
       return aiPage_ != nullptr ? 7 : 6;
     case Page::kWifi:
-      return 3 + services_->wifi->scanCount();
+      return 4 + services_->wifi->scanCount();
     case Page::kSaved:
       return max<uint16_t>(1, services_->wifi->knownCount());
+    case Page::kWifiDiag: {
+      DiagRow rows[kDiagRowMax];
+      return diagRows(rows);
+    }
     case Page::kDisplay:
       return 6;
     case Page::kInput:
@@ -102,6 +110,121 @@ void SettingsApp::tick() {
     list_.setCount(rowCount());
     invalidate();
   }
+  // The diagnostic page follows the attempt as it happens.
+  if (page_ == Page::kWifiDiag && millis() - diagDrawnAt_ >= 1000) {
+    diagDrawnAt_ = millis();
+    list_.setCount(rowCount());
+    invalidate();
+  }
+}
+
+uint8_t SettingsApp::diagRows(DiagRow* out) const {
+  uint8_t count = 0;
+  out[count++] = DiagRow::kState;
+  const wifi::Advice advice = services_->wifi->advice();
+  if (advice.lines[0][0] != '\0') out[count++] = DiagRow::kAdvice0;
+  if (advice.lines[1][0] != '\0') out[count++] = DiagRow::kAdvice1;
+  if (advice.lines[2][0] != '\0') out[count++] = DiagRow::kAdvice2;
+  out[count++] = DiagRow::kSaved;
+  out[count++] = DiagRow::kScan;
+  out[count++] = DiagRow::kFailure;
+  out[count++] = DiagRow::kCodes;
+  out[count++] = DiagRow::kMemory;
+  out[count++] = DiagRow::kRetry;
+  return count;
+}
+
+ListRow SettingsApp::diagRow(uint16_t index, char* s, size_t n) {
+  ListRow r;
+  WiFiService& wifi = *services_->wifi;
+  DiagRow rows[kDiagRowMax];
+  const uint8_t count = diagRows(rows);
+  if (index >= count) return r;
+  const WiFiService::Diag d = wifi.diag();
+  const wifi::Advice advice = wifi.advice();
+  switch (rows[index]) {
+    case DiagRow::kState:
+      r.title = "Estado";
+      if (wifi.connected()) {
+        snprintf(s, n, "conectado · %ld dBm", static_cast<long>(wifi.rssi()));
+        r.detailColor = theme::kGood;
+      } else if (wifi.state() == WiFiService::State::kConnecting) {
+        snprintf(s, n, "%s %u de %u", d.joinedNow ? "pedindo IP ·" : "tentativa", d.tries, wifi::kMaxTries);
+        r.detailColor = theme::kWarning;
+      } else if (wifi.state() == WiFiService::State::kIdle) {
+        snprintf(s, n, "nova rodada em %lu s", static_cast<unsigned long>((d.retryInMs + 999) / 1000));
+      } else {
+        snprintf(s, n, "%s", wifi.stateLabel());
+      }
+      break;
+    case DiagRow::kAdvice0:
+    case DiagRow::kAdvice1:
+    case DiagRow::kAdvice2:
+      r.title = advice.lines[static_cast<uint8_t>(rows[index]) - static_cast<uint8_t>(DiagRow::kAdvice0)];
+      r.titleColor = theme::kWarning;
+      break;
+    case DiagRow::kSaved:
+      if (wifi.knownCount() == 0) {
+        r.title = "Rede salva";
+        snprintf(s, n, "nenhuma");
+      } else if (!d.scanned) {
+        r.title = "Rede salva";
+        snprintf(s, n, "sem busca ainda");
+      } else if (d.savedSeen) {
+        r.title = d.savedSsid;
+        snprintf(s, n, "%ld dBm · c%ld · %s", static_cast<long>(d.savedRssi), static_cast<long>(d.savedChannel),
+                 wifi::authLabel(d.savedAuth));
+        if (!wifi::authSupported(d.savedAuth) || d.savedRssi < -80) r.detailColor = theme::kError;
+      } else {
+        r.title = "Rede salva";
+        snprintf(s, n, "%s", d.scanFinished ? "não apareceu" : "busca incompleta");
+        r.detailColor = theme::kError;
+      }
+      break;
+    case DiagRow::kScan:
+      r.title = "Última busca";
+      if (!d.scanned) {
+        snprintf(s, n, "—");
+      } else if (d.scanFinished) {
+        snprintf(s, n, "%d redes em %lu,%lu s", static_cast<int>(d.scanFound),
+                 static_cast<unsigned long>(d.scanMs / 1000), static_cast<unsigned long>(d.scanMs % 1000 / 100));
+      } else {
+        snprintf(s, n, "parou em %lu s", static_cast<unsigned long>(d.scanMs / 1000));
+        r.detailColor = theme::kError;
+      }
+      break;
+    case DiagRow::kFailure:
+      r.title = "Última falha";
+      if (d.failedAttempts == 0) {
+        snprintf(s, n, "nenhuma");
+      } else {
+        snprintf(s, n, "%s", d.reason != 0 ? wifi::reasonLabel(d.reason) : d.joined ? "sem IP (DHCP)" : "tempo esgotado");
+        if (d.failing) r.detailColor = theme::kError;
+      }
+      break;
+    case DiagRow::kCodes: {
+      r.title = "Falhas · códigos";
+      size_t used = static_cast<size_t>(snprintf(s, n, "%u", d.failedAttempts));
+      for (uint8_t i = 0; i < d.codeCount && used + 1 < n; ++i) {
+        const int written = snprintf(s + used, n - used, i == 0 ? " · %u" : ",%u", d.codes[i]);
+        if (written < 0) break;
+        used += static_cast<size_t>(written);
+      }
+      break;
+    }
+    case DiagRow::kMemory:
+      r.title = "Memória interna";
+      snprintf(s, n, "%u KB · bloco %u KB", static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+               static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+      break;
+    case DiagRow::kRetry:
+      r.title = "Tentar conectar agora";
+      r.hasIcon = true;
+      r.icon = Icon::kWifi;
+      break;
+  }
+  r.detail = s[0] != '\0' ? s : nullptr;
+  return r;
 }
 
 ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
@@ -182,13 +305,23 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
         snprintf(s, n, "%s%s%ld dBm", current ? "conectada · " : net.known ? "salva · " : "",
                  net.secure ? "" : "aberta · ", static_cast<long>(net.rssi));
         r.titleColor = current ? theme::kGood : 0;
-      } else {
+      } else if (index == 2 + scanCount) {
         r.title = "Redes salvas";
         r.chevron = true;
         snprintf(s, n, "%u", wifi.knownCount());
+      } else {
+        r.title = "Diagnóstico";
+        r.chevron = true;
+        if (!wifi.connected() && wifi.diag().failing) {
+          snprintf(s, n, "ver o motivo");
+          r.detailColor = theme::kWarning;
+        }
       }
       break;
     }
+
+    case Page::kWifiDiag:
+      return diagRow(index, s, n);
 
     case Page::kSaved:
       if (wifi.knownCount() == 0) {
@@ -415,8 +548,25 @@ void SettingsApp::activate(uint16_t index) {
         wifi.requestScan();
       } else if (index < 2 + scanCount) {
         connectTo(index - 2);
-      } else {
+      } else if (index == 2 + scanCount) {
         open(Page::kSaved);
+      } else {
+        open(Page::kWifiDiag);
+      }
+      return;
+    }
+    case Page::kWifiDiag: {
+      DiagRow rows[kDiagRowMax];
+      const uint8_t count = diagRows(rows);
+      if (index < count && rows[index] == DiagRow::kRetry) {
+        if (!wifi.configured()) {
+          services_->apps->toast("Nenhuma rede salva", theme::kWarning);
+        } else if (wifi.connected()) {
+          services_->apps->toast("Já conectado", theme::kGood);
+        } else {
+          wifi.connectNow();
+          services_->apps->toast("Procurando a rede…");
+        }
       }
       return;
     }
@@ -500,7 +650,7 @@ bool SettingsApp::handle(const InputEvent& event) {
       services_->settings->save();
       return true;
     }
-    if (page_ == Page::kSaved) {
+    if (page_ == Page::kSaved || page_ == Page::kWifiDiag) {
       open(Page::kWifi);
       return true;
     }

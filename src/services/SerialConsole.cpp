@@ -95,7 +95,7 @@ void SerialConsole::execute(char* line) {
   const char* command = argv[0];
   if (strcmp(command, "help") == 0) {
     Serial.println("OK comandos: status | battery | diag | wifi list | wifi scan | wifi connect |");
-    Serial.println("   wifi disconnect | wifi add \"ssid\" \"senha\" | wifi forget \"ssid\" |");
+    Serial.println("   wifi diag | wifi disconnect | wifi add \"ssid\" \"senha\" | wifi forget \"ssid\" |");
     Serial.println("   ai status | ai provider claude|gemini | ai model claude|gemini \"id\" |");
     Serial.println("   ai key claude|gemini \"chave\" | ai forget claude|gemini");
     return;
@@ -141,6 +141,11 @@ void SerialConsole::execute(char* line) {
     scanWatch_ = true;
     wifi_->requestScan();
     Serial.println("OK procurando redes...");
+  } else if (strcmp(sub, "diag") == 0) {
+    char text[768];
+    wifi_->formatDiag(text, sizeof(text), true);
+    Serial.println("OK diagnóstico do Wi-Fi");
+    Serial.print(text);
   } else if (strcmp(sub, "connect") == 0) {
     wifi_->connectNow();
     Serial.println(wifi_->configured() ? "OK conectando" : "ERR nenhuma rede conhecida");

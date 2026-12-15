@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0-rc.6 — 2026-12-15
+
+Wi-Fi: várias tentativas em cada conexão, como o Bruce, e uma tela de diagnóstico que mostra por que não conecta.
+
+### Corrigido
+
+- **"Ele tenta e tenta, mas nunca conecta".** Cada tentativa fazia uma única associação ao roteador: na primeira recusa ela terminava em 1,5 s, a placa esperava (5, 10, 20… s) e começava outra tentativa de uma associação só. Muitos roteadores recusam a primeira associação depois que o aparelho saiu (motivos 2, 15 ou 205) e aceitam a seguinte; o Bruce conecta nesses roteadores porque o núcleo dele (Arduino-ESP32 3.x, reconexão automática ligada) repete a associação durante os 10 s de espera, e o nosso núcleo (2.0.17) só repete uma vez por boot. Agora cada tentativa faz até 4 associações em até 25 s (`wifi::Attempt`, em `include/services/WiFiLogic.h`), com 1,5 s de folga depois de cada recusa para a repetição do próprio núcleo, e dá ao DHCP mais 15 s quando o roteador já aceitou a associação.
+- **Rede salva fora da lista da busca.** Só as 12 primeiras redes da busca eram consideradas; num prédio com 30 redes a rede salva podia ficar de fora e não ter o ponto de acesso escolhido. Agora a busca procura as redes salvas entre todas as redes ouvidas, e a lista da tela mostra as 12 mais fortes.
+- **Roteadores com WPA (TKIP).** O núcleo exige WPA2 por padrão e respondia "rede não encontrada" para roteadores antigos só com WPA. Agora WPA é aceito; WEP continua de fora.
+- **Roteador nos canais 12 e 13.** O driver começa no modo "mundial", que só escuta os canais 12 e 13 e não transmite neles até o roteador anunciar o país. Agora o país é BR (canais 1 a 13, Anatel), e o do roteador vale depois de conectar.
+- **Queda com a conexão ativa.** A placa esperava 2 s, fazia uma busca completa e só então reconectava. Agora volta direto ao mesmo roteador (com as 4 associações) e só faz a busca se essa tentativa falhar.
+
+### Adicionado
+
+- **Configurações → Wi-Fi → Diagnóstico.** Estado da tentativa em andamento ("tentativa 2 de 4", "pedindo IP"), a rede salva na última busca (sinal, canal e segurança, em vermelho se o sinal for fraco ou a segurança não for suportada, "não apareceu" se ela não estava na busca), duração e número de redes da busca, o motivo da última falha, os códigos do driver, a memória interna livre, "Tentar conectar agora" e uma dica do que fazer: rede que não aparece (o T-Embed só enxerga 2,4 GHz), senha recusada, roteador que não responde (só WPA3), sem IP do DHCP, sinal fraco, roteador cheio, segurança não suportada (WEP, Enterprise).
+- `wifi diag` no terminal da placa e no console USB (Web Flasher) com o mesmo diagnóstico; o relatório de diagnóstico (`diag`) também o inclui, sem o nome da rede.
+- Serial: associação ao roteador, cada tentativa, rede salva vista na busca (sinal, canal, segurança) e falhas com os códigos. `LOGS/system.log`: falhas com sinal, canal, segurança, número de tentativas e códigos, sem o nome da rede.
+- `tests/host/test_wifi.cpp`: roteador que recusa a primeira associação, folga para a repetição do núcleo, senha errada desiste depois de 4 tentativas, tempo do DHCP, limite da tentativa, códigos guardados, dicas e o tamanho das linhas da dica. O relatório de diagnóstico ganhou o teste das linhas do Wi-Fi.
+
+### Alterado
+
+- Versão 1.0.0-rc.6.
+
 ## 1.0.0-rc.5 — 2026-12-13
 
 Wi-Fi: a busca de redes não é mais dada como falha aos 6 s, e a rede salva é tentada mesmo quando não aparece na busca.

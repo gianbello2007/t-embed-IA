@@ -35,7 +35,7 @@ const TerminalApp::Command TerminalApp::kCommands[] = {
   {"history",  "sistema",  "history",                   "comandos recentes", &TerminalApp::cmdHistory},
   {"diag",     "sistema",  "diag [salvar]",             "relatório de diagnóstico (salvar: grava em LOGS no MicroSD)", &TerminalApp::cmdDiag},
   // rede
-  {"wifi",     "rede",     "wifi [status|scan|list|connect|disconnect]", "sem argumento abre as configurações de Wi-Fi", &TerminalApp::cmdWifi},
+  {"wifi",     "rede",     "wifi [status|diag|scan|list|connect|disconnect]", "sem argumento abre as configurações de Wi-Fi", &TerminalApp::cmdWifi},
   {"ip",       "rede",     "ip",                        "endereço IP da placa", &TerminalApp::cmdIp},
   // arquivos
   {"pwd",      "arquivos", "pwd",                       "pasta atual", &TerminalApp::cmdPwd},
@@ -340,6 +340,10 @@ void TerminalApp::cmdWifi(int argc, char* argv[], const char*) {
       printFormat(Kind::kOutput, "%s · %u rede(s) salva(s)", wifi.stateLabel(),
                   static_cast<unsigned>(wifi.knownCount()));
     }
+  } else if (strcmp(sub, "diag") == 0) {
+    char text[768];
+    wifi.formatDiag(text, sizeof(text), true);
+    print(Kind::kOutput, text);
   } else if (strcmp(sub, "scan") == 0) {
     scanRequestedAt_ = millis();
     scanWatch_ = true;
@@ -367,7 +371,7 @@ void TerminalApp::cmdWifi(int argc, char* argv[], const char*) {
     wifi.disconnect();
     print(Kind::kOk, "Wi-Fi desligado até 'wifi connect' ou reinício");
   } else {
-    print(Kind::kError, "uso: wifi [status|scan|list|connect|disconnect]");
+    print(Kind::kError, "uso: wifi [status|diag|scan|list|connect|disconnect]");
   }
 }
 

@@ -64,7 +64,8 @@ class HealthMonitor {
   void log(const char* format, ...) __attribute__((format(printf, 2, 3)));
 
  private:
-  void collect(diag::Snapshot& s, char* stamp, size_t stampCapacity, char* ip, size_t ipCapacity);
+  void collect(diag::Snapshot& s, char* stamp, size_t stampCapacity, char* ip, size_t ipCapacity, char* wifiText,
+               size_t wifiTextCapacity);
   void logBoot();
   void watchMemory();
 

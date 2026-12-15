@@ -27,7 +27,10 @@ class SettingsApp : public App {
   void setAiPage(App* page) { aiPage_ = page; }
 
  private:
-  enum class Page : uint8_t { kRoot, kWifi, kSaved, kDisplay, kInput, kTime, kLeds, kAbout };
+  enum class Page : uint8_t { kRoot, kWifi, kSaved, kWifiDiag, kDisplay, kInput, kTime, kLeds, kAbout };
+  // Rows of the Wi-Fi diagnostic page, in display order.
+  enum class DiagRow : uint8_t { kState, kAdvice0, kAdvice1, kAdvice2, kSaved, kScan, kFailure, kCodes, kMemory, kRetry };
+  static constexpr uint8_t kDiagRowMax = 10;
 
   void open(Page page);
   uint16_t rowCount() const;
@@ -37,6 +40,8 @@ class SettingsApp : public App {
   void applyDisplay();
   void applyInput();
   void connectTo(uint8_t scanIndex);
+  uint8_t diagRows(DiagRow* out) const;
+  ListRow diagRow(uint16_t index, char* s, size_t n);
 
   Page page_{Page::kRoot};
   ListView list_;
@@ -45,5 +50,6 @@ class SettingsApp : public App {
   Keyboard keyboard_;
   App* aiPage_{nullptr};
   uint32_t scanSeenAt_{0};
+  uint32_t diagDrawnAt_{0};
   bool startOnWifi_{false};
 };
