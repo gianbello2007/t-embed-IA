@@ -1,6 +1,6 @@
 # Plano de teste na placa
 
-Roteiro para a primeira sessão de testes da versão 1.0.0-rc.5 na LILYGO T-Embed CC1101 Plus. Ele segue a ordem que mais economiza tempo: primeiro o que impede o resto (gravar, tela, entrada, cartão), depois rede e IA, depois USB, scripts, Hardware Lab e, por fim, energia e estabilidade, que precisam da placa ligada por mais tempo.
+Roteiro para a primeira sessão de testes da versão 1.0.0-rc.6 na LILYGO T-Embed CC1101 Plus. Ele segue a ordem que mais economiza tempo: primeiro o que impede o resto (gravar, tela, entrada, cartão), depois rede e IA, depois USB, scripts, Hardware Lab e, por fim, energia e estabilidade, que precisam da placa ligada por mais tempo.
 
 Os detalhes de cada teste (procedimento e critério) estão nas tabelas por fase de [VALIDATION.md](VALIDATION.md). Este arquivo diz **o que fazer em que ordem** e **o que anotar**.
 
@@ -23,7 +23,7 @@ Os testes de rádio só recebem. Nenhum teste transmite sem você confirmar na t
 2. Ao terminar, aperte RST (ou desligue e ligue) com o MicroSD inserido.
 3. A tela deve mostrar "T-Embed AI", a versão e "Iniciando: …" trocando de etapa até a tela inicial.
 4. Siga a tabela da **Fase 1** em VALIDATION.md: boot, display, backlight, encoder, botões, LEDs, MicroSD.
-5. Abra **Sistema** e confira: Firmware v1.0.0-rc.5, Último reinício "ligada", Modo de segurança "não".
+5. Abra **Sistema** e confira: Firmware v1.0.0-rc.6, Último reinício "ligada", Modo de segurança "não".
 
 Se a tela ficar parada em "Iniciando: <etapa>" ou mostrar "Boot anterior parou em: <etapa>", anote a etapa: ela diz onde o boot trava.
 
@@ -38,7 +38,7 @@ Se as cores vierem trocadas ou invertidas: Configurações → Tela → "Trocar 
 ## Rodada 2: interface, Wi-Fi e IA (20 min)
 
 1. Tabela da **Fase 2** (Início, transições, teclado virtual, Configurações).
-2. Web Flasher → Configurar Wi-Fi, ou Configurações → Wi-Fi na própria placa. Se não conectar ou cair, a linha "Wi-Fi" em Configurações → Wi-Fi mostra o motivo (por exemplo "senha incorreta" ou "sinal do roteador perdido"), e `LOGS/system.log` registra cada falha e queda com o motivo, a intensidade do sinal e o canal (sem o nome da rede).
+2. Web Flasher → Configurar Wi-Fi, ou Configurações → Wi-Fi na própria placa. Se não conectar ou cair, abra Configurações → Wi-Fi → **Diagnóstico**: a tela mostra se a rede salva apareceu na busca (sinal, canal e segurança), a tentativa em andamento, o motivo da última falha com os códigos do driver e uma dica do que fazer. No console do Web Flasher, `wifi diag` mostra o mesmo texto. `LOGS/system.log` registra cada falha e queda com o motivo, a intensidade do sinal e o canal (sem o nome da rede).
 3. Web Flasher → Configurar IA com a sua chave (ou Configurações → IA).
 4. Tabela da **Fase 3**: Chat com Claude e com Gemini, streaming, histórico depois de reiniciar, anexo de imagem e de código, ditado.
 5. Anote o tempo até a primeira palavra da resposta.

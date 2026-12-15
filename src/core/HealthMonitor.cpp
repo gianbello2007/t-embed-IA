@@ -193,7 +193,8 @@ void HealthMonitor::log(const char* format, ...) {
   files.appendText(kLogPath, line, bytes);
 }
 
-void HealthMonitor::collect(diag::Snapshot& s, char* stamp, size_t stampCapacity, char* ip, size_t ipCapacity) {
+void HealthMonitor::collect(diag::Snapshot& s, char* stamp, size_t stampCapacity, char* ip, size_t ipCapacity,
+                            char* wifiText, size_t wifiTextCapacity) {
   s.firmware = kFirmwareVersion;
   s.chip = ESP.getChipModel();
   s.chipRevision = ESP.getChipRevision();
@@ -266,6 +267,8 @@ void HealthMonitor::collect(diag::Snapshot& s, char* stamp, size_t stampCapacity
     s.knownNetworks = sv.wifi->knownCount();
     s.wifiDrops = sv.wifi->dropCount();
     if (sv.wifi->lastReason() != 0) s.wifiLastReason = wifi::reasonLabel(sv.wifi->lastReason());
+    // Scan, saved network, attempts and advice; no network name.
+    if (sv.wifi->formatDiag(wifiText, wifiTextCapacity, false) > 0) s.wifiDetail = wifiText;
     if (s.wifiConnected) {
       s.wifiRssi = sv.wifi->rssi();
       snprintf(ip, ipCapacity, "%s", sv.wifi->ipAddress().c_str());
@@ -290,7 +293,8 @@ PString HealthMonitor::report() {
   diag::Snapshot snapshot;
   char stamp[24] = "";
   char ip[20] = "";
-  collect(snapshot, stamp, sizeof(stamp), ip, sizeof(ip));
+  char wifiText[768] = "";
+  collect(snapshot, stamp, sizeof(stamp), ip, sizeof(ip), wifiText, sizeof(wifiText));
   PString text;
   text.resize(kReportBytes);
   const size_t length = diag::format(snapshot, &text[0], text.size());

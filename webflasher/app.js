@@ -455,11 +455,33 @@ elements.wifiForm.addEventListener("submit", async (event) => {
       log("A placa não respondeu. Confirme que a imagem T-Embed AI está rodando e tente de novo.");
       return;
     }
-    // Watch the connection attempt for a few seconds.
-    await collect((line) => /Wi-Fi: (conectado|falha)/.test(line), 20000);
+    // Watch the connection attempt: a scan (up to 20 s) and up to 4 tries
+    // of the strongest access point (up to 25 s, plus time for DHCP).
+    let failed = false;
+    const finished = await collect((line) => {
+      if (/Wi-Fi: falha ao conectar/.test(line)) failed = true;
+      return /Wi-Fi: (conectado|falha ao conectar)/.test(line);
+    }, 65000);
+    if (failed || !finished) {
+      log("Ainda não conectou. Diagnóstico da placa:");
+      await showWifiDiagnostic(send, collect);
+    }
   });
   elements.wifiPassword.value = "";
 });
+
+async function showWifiDiagnostic(send, collect) {
+  await send("wifi diag");
+  const answered = await collect(isFinalReply, 3000);
+  if (!answered) {
+    log("A placa não respondeu ao diagnóstico (firmware anterior à 1.0.0-rc.6?).");
+    return;
+  }
+  await collect(() => false, 600);  // the report lines that follow
+}
+
+elements.wifiForm.querySelector("#wifiDiagButton").addEventListener("click", () =>
+  withFirmwareConsole(async ({ send, collect }) => showWifiDiagnostic(send, collect)));
 
 elements.wifiForm.querySelector("#wifiScanButton").addEventListener("click", () =>
   withFirmwareConsole(async ({ send, collect }) => {

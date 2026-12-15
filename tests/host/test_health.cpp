@@ -340,6 +340,10 @@ static void testReportVariants() {
   CHECK(contains(std::string(buffer), "Wi-Fi: 3 queda(s) desde o boot · último motivo: sinal do roteador perdido"));
   s.wifiDrops = 0;
   s.wifiLastReason = "";
+  s.wifiDetail = "Busca: 14 rede(s) em 7,2 s\nRede salva: não apareceu na busca\n";
+  diag::format(s, buffer, sizeof(buffer));
+  CHECK(contains(std::string(buffer), "Busca: 14 rede(s) em 7,2 s\nRede salva: não apareceu na busca\nIA:"));
+  s.wifiDetail = "";
 
   s.batteryValid = true;
   diag::format(s, buffer, sizeof(buffer));

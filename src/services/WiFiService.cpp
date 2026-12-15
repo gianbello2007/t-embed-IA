@@ -2,6 +2,7 @@
 
 #include <Preferences.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 #include <esp_wifi.h>
 #include <stdarg.h>
 
@@ -24,22 +25,48 @@ void passwordKey(char* key, uint8_t index) {
   snprintf(key, 4, "p%u", index);
 }
 
-// Station disconnect events, written by the Wi-Fi event task and read by
-// tick() in the main loop.
-portMUX_TYPE dropMux = portMUX_INITIALIZER_UNLOCKED;
-uint32_t dropSeq = 0;
-uint8_t dropReason = 0;
-uint32_t dropMs = 0;
+// Station events, written by the Wi-Fi event task and read in order by
+// tick() in the main loop.  A small ring, so that "joined" followed at once
+// by "disconnected" is not lost.
+enum : uint8_t { kEventDrop, kEventJoined };
+struct DriverEventSlot {
+  uint8_t type;
+  uint8_t reason;
+  uint32_t ms;
+};
+constexpr uint32_t kEventSlots = 8;
+portMUX_TYPE eventMux = portMUX_INITIALIZER_UNLOCKED;
+DriverEventSlot eventRing[kEventSlots];
+uint32_t eventsWritten = 0;
+
+void pushEvent(uint8_t type, uint8_t reason) {
+  const uint32_t now = millis();
+  portENTER_CRITICAL(&eventMux);
+  DriverEventSlot& slot = eventRing[eventsWritten % kEventSlots];
+  slot.type = type;
+  slot.reason = reason;
+  slot.ms = now;
+  ++eventsWritten;
+  portEXIT_CRITICAL(&eventMux);
+}
 
 void onStaDisconnected(arduino_event_t* event) {
   if (event == nullptr) return;
-  const uint8_t reason = event->event_info.wifi_sta_disconnected.reason;
-  const uint32_t now = millis();
-  portENTER_CRITICAL(&dropMux);
-  ++dropSeq;
-  dropReason = reason;
-  dropMs = now;
-  portEXIT_CRITICAL(&dropMux);
+  pushEvent(kEventDrop, event->event_info.wifi_sta_disconnected.reason);
+}
+
+void onStaConnected(arduino_event_t*) {
+  pushEvent(kEventJoined, 0);
+}
+
+void formatCodes(const uint8_t* codes, uint8_t count, char* out, size_t capacity) {
+  size_t used = 0;
+  out[0] = '\0';
+  for (uint8_t i = 0; i < count && used + 1 < capacity; ++i) {
+    const int written = snprintf(out + used, capacity - used, i == 0 ? "%u" : ", %u", codes[i]);
+    if (written < 0) break;
+    used += static_cast<size_t>(written);
+  }
 }
 }  // namespace
 
@@ -50,9 +77,13 @@ void WiFiService::begin(bool autoConnect) {
   WiFi.setAutoReconnect(false);
   // Applied by the core when the station starts; changed by setLowPower().
   WiFi.setSleep(WIFI_PS_NONE);
+  // The core's default minimum is WPA2: routers still on WPA (TKIP) were
+  // left out with "rede não encontrada".  WEP stays out.
+  WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
   static bool eventRegistered = false;
   if (!eventRegistered) {
     WiFi.onEvent(onStaDisconnected, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    WiFi.onEvent(onStaConnected, ARDUINO_EVENT_WIFI_STA_CONNECTED);
     eventRegistered = true;
   }
   load();
@@ -73,8 +104,24 @@ void WiFiService::begin(bool autoConnect) {
     return;
   }
   Serial.printf("Wi-Fi: %u rede(s) conhecida(s); procurando\n", knownCount_);
-  WiFi.mode(WIFI_STA);
   startScan();
+}
+
+void WiFiService::radioOn() {
+  if ((WiFi.getMode() & WIFI_MODE_STA) != 0) return;
+  WiFi.mode(WIFI_STA);
+  // Brazil (Anatel): channels 1 to 13.  The driver starts in "world safe"
+  // mode, which only listens on 12 and 13 and does not transmit there until
+  // a router announces its country; a router on 12 or 13 could not be
+  // joined.  AUTO adopts the router's own country once connected.
+  wifi_country_t country;
+  memset(&country, 0, sizeof(country));
+  memcpy(country.cc, "BR", 3);
+  country.schan = 1;
+  country.nchan = 13;
+  country.max_tx_power = 20;
+  country.policy = WIFI_COUNTRY_POLICY_AUTO;
+  if (esp_wifi_set_country(&country) != ESP_OK) Serial.println("Wi-Fi: país BR não aplicado");
 }
 
 void WiFiService::load() {
@@ -173,6 +220,7 @@ bool WiFiService::forgetNetwork(const char* ssid) {
   for (uint8_t i = 0; i < scanCount_; ++i) {
     if (strcmp(scan_[i].ssid, ssid) == 0) scan_[i].known = false;
   }
+  diag_.savedSeen = false;  // its name pointed into the list that just moved
   if (strcmp(currentSsid_, ssid) == 0) {
     WiFi.disconnect();
     currentSsid_[0] = '\0';
@@ -209,10 +257,15 @@ void WiFiService::connectNow() {
   if (knownCount_ == 0 || connected()) {
     return;
   }
-  if (state_ != State::kScanning && state_ != State::kConnecting) {
-    WiFi.mode(WIFI_STA);
-    startScan();
+  // A scan in progress ends in an attempt with the current list anyway.
+  if (state_ == State::kScanning) return;
+  // An attempt in progress may be using a password that was just changed:
+  // start over, with a fresh scan.
+  if (state_ == State::kConnecting) {
+    WiFi.disconnect();
+    currentSsid_[0] = '\0';
   }
+  startScan();
 }
 
 void WiFiService::setLowPower(bool lowPower) {
@@ -233,9 +286,7 @@ void WiFiService::disconnect() {
 
 void WiFiService::startScan() {
   userScanPending_ = false;
-  if (WiFi.getMode() == WIFI_OFF) {
-    WiFi.mode(WIFI_STA);
-  }
+  radioOn();
   WiFi.scanDelete();
   // Asynchronous, includes hidden networks = false, passive = false.
   scanStartFailed_ = WiFi.scanNetworks(true, false) == WIFI_SCAN_FAILED;
@@ -246,45 +297,53 @@ void WiFiService::startScan() {
 
 // Address and channel of scan entry `item`; channel 0 when unknown (then the
 // connection does not pin the access point).
-static void copyAccessPoint(WiFiService::ScanResult& result, int16_t item) {
+static void copyAccessPoint(uint8_t* bssidOut, int32_t& channelOut, int16_t item) {
   const uint8_t* bssid = WiFi.BSSID(static_cast<uint8_t>(item));
   if (bssid == nullptr) {
-    memset(result.bssid, 0, sizeof(result.bssid));
-    result.channel = 0;
+    memset(bssidOut, 0, 6);
+    channelOut = 0;
     return;
   }
-  memcpy(result.bssid, bssid, sizeof(result.bssid));
-  result.channel = WiFi.channel(static_cast<uint8_t>(item));
+  memcpy(bssidOut, bssid, 6);
+  channelOut = WiFi.channel(static_cast<uint8_t>(item));
 }
 
 void WiFiService::collectScan(int16_t found) {
+  // Networks for the screen: the strongest access point of each name, the
+  // kMaxScanResults strongest names out of everything heard (a busy block
+  // of flats easily has 30).
   scanCount_ = 0;
-  for (int16_t i = 0; i < found && scanCount_ < kMaxScanResults; ++i) {
+  for (int16_t i = 0; i < found; ++i) {
     const String ssid = WiFi.SSID(i);
-    if (ssid.length() == 0) {
-      continue;
-    }
-    // Keep only the strongest access point of each SSID.
-    bool duplicate = false;
+    if (ssid.length() == 0) continue;
+    const int32_t rssi = WiFi.RSSI(i);
+    int16_t slot = -1;
     for (uint8_t j = 0; j < scanCount_; ++j) {
       if (strcmp(scan_[j].ssid, ssid.c_str()) == 0) {
-        if (WiFi.RSSI(i) > scan_[j].rssi) {
-          scan_[j].rssi = WiFi.RSSI(i);
-          copyAccessPoint(scan_[j], i);
-        }
-        duplicate = true;
+        slot = rssi > scan_[j].rssi ? j : -2;
         break;
       }
     }
-    if (duplicate) {
-      continue;
+    if (slot == -2) continue;  // a weaker access point of a listed network
+    if (slot == -1) {
+      if (scanCount_ < kMaxScanResults) {
+        slot = scanCount_++;
+      } else {
+        uint8_t weakest = 0;
+        for (uint8_t j = 1; j < scanCount_; ++j) {
+          if (scan_[j].rssi < scan_[weakest].rssi) weakest = j;
+        }
+        if (rssi <= scan_[weakest].rssi) continue;
+        slot = weakest;
+      }
     }
-    ScanResult& result = scan_[scanCount_++];
+    ScanResult& result = scan_[slot];
     copyBounded(result.ssid, sizeof(result.ssid), ssid.c_str());
-    result.rssi = WiFi.RSSI(i);
-    result.secure = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+    result.rssi = rssi;
+    result.auth = static_cast<uint8_t>(WiFi.encryptionType(i));
+    result.secure = result.auth != wifi::kOpen;
     result.known = findKnown(result.ssid) >= 0;
-    copyAccessPoint(result, i);
+    copyAccessPoint(result.bssid, result.channel, i);
   }
   // Strongest first.
   for (uint8_t i = 1; i < scanCount_; ++i) {
@@ -294,22 +353,53 @@ void WiFiService::collectScan(int16_t found) {
       scan_[j - 1] = swap;
     }
   }
-  scanCompletedAt_ = millis();
-  WiFi.scanDelete();
 
-  // Connection candidates: known networks that are visible, strongest first.
+  // Connection candidates: every saved network heard, at its strongest
+  // access point, strongest first, whether or not it made the screen list.
   candidateCount_ = 0;
   candidateNext_ = 0;
-  for (uint8_t i = 0; i < scanCount_ && candidateCount_ < kMaxKnown; ++i) {
-    const int8_t index = findKnown(scan_[i].ssid);
-    if (index >= 0) {
-      Candidate& candidate = candidates_[candidateCount_++];
-      candidate.known = index;
-      memcpy(candidate.bssid, scan_[i].bssid, sizeof(candidate.bssid));
-      candidate.channel = scan_[i].channel;
+  for (int16_t i = 0; i < found; ++i) {
+    const String ssid = WiFi.SSID(i);
+    const int8_t index = ssid.length() == 0 ? -1 : findKnown(ssid.c_str());
+    if (index < 0) continue;
+    const int32_t rssi = WiFi.RSSI(i);
+    Candidate* candidate = nullptr;
+    for (uint8_t c = 0; c < candidateCount_; ++c) {
+      if (candidates_[c].known == index) candidate = &candidates_[c];
+    }
+    if (candidate == nullptr) {
+      if (candidateCount_ >= kMaxKnown) continue;
+      candidate = &candidates_[candidateCount_++];
+      candidate->known = index;
+      candidate->rssi = INT32_MIN;
+    }
+    if (rssi <= candidate->rssi) continue;
+    candidate->rssi = rssi;
+    candidate->auth = static_cast<uint8_t>(WiFi.encryptionType(i));
+    copyAccessPoint(candidate->bssid, candidate->channel, i);
+  }
+  for (uint8_t i = 1; i < candidateCount_; ++i) {
+    for (uint8_t j = i; j > 0 && candidates_[j].rssi > candidates_[j - 1].rssi; --j) {
+      const Candidate swap = candidates_[j];
+      candidates_[j] = candidates_[j - 1];
+      candidates_[j - 1] = swap;
     }
   }
   visibleCandidates_ = candidateCount_;
+  scanCompletedAt_ = millis();
+  WiFi.scanDelete();
+
+  diag_.savedSeen = visibleCandidates_ > 0;
+  if (diag_.savedSeen) {
+    const Candidate& best = candidates_[0];
+    diag_.savedSsid = known_[best.known].ssid;
+    diag_.savedRssi = best.rssi;
+    diag_.savedChannel = best.channel;
+    diag_.savedAuth = best.auth;
+    Serial.printf("Wi-Fi: rede salva \"%s\" na busca: %ld dBm, canal %ld, %s\n", diag_.savedSsid,
+                  static_cast<long>(best.rssi), static_cast<long>(best.channel), wifi::authLabel(best.auth));
+  }
+
   // Saved networks the scan did not show (hidden network, scan that failed
   // or missed it) are still tried, by name: the driver searches for them.
   for (uint8_t k = 0; k < knownCount_ && candidateCount_ < kMaxKnown; ++k) {
@@ -322,6 +412,8 @@ void WiFiService::collectScan(int16_t found) {
     candidate.known = static_cast<int8_t>(k);
     memset(candidate.bssid, 0, sizeof(candidate.bssid));
     candidate.channel = 0;
+    candidate.rssi = 0;
+    candidate.auth = wifi::kWpa2Psk;
   }
 }
 
@@ -329,6 +421,7 @@ bool WiFiService::beginBestCandidate() {
   if (candidateNext_ >= candidateCount_) {
     return false;
   }
+  currentCandidate_ = candidateNext_;
   const Candidate& candidate = candidates_[candidateNext_++];
   const Known& entry = known_[candidate.known];
   copyBounded(currentSsid_, sizeof(currentSsid_), entry.ssid);
@@ -343,8 +436,12 @@ bool WiFiService::beginBestCandidate() {
     Serial.printf("Wi-Fi: ponto de acesso %02X:%02X:%02X:%02X:%02X:%02X, canal %ld\n", candidate.bssid[0],
                   candidate.bssid[1], candidate.bssid[2], candidate.bssid[3], candidate.bssid[4],
                   candidate.bssid[5], static_cast<long>(candidate.channel));
+    // The driver checks only that channel for that access point.
+    WiFi.setScanMethod(WIFI_FAST_SCAN);
     WiFi.begin(entry.ssid, password, candidate.channel, candidate.bssid);
   } else {
+    // Every channel, then the strongest access point with that name.
+    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
     WiFi.begin(entry.ssid, password);
   }
   state_ = State::kConnecting;
@@ -358,19 +455,71 @@ void WiFiService::roundFailed() {
   enterIdle(backoffMs_);
 }
 
-void WiFiService::readDropEvents() {
-  portENTER_CRITICAL(&dropMux);
-  const uint32_t seq = dropSeq;
-  const uint8_t reason = dropReason;
-  const uint32_t at = dropMs;
-  portEXIT_CRITICAL(&dropMux);
-  if (seq == dropSeqSeen_) return;
-  dropSeqSeen_ = seq;
-  // Only the latest event is kept; for the attempt in progress it is the one
-  // that matters.
-  if (!wifi::voluntary(reason)) lastReason_ = reason;
-  Serial.printf("Wi-Fi: desconectado, motivo %u (%s)\n", reason, wifi::reasonLabel(reason));
-  if (state_ == State::kConnecting) attempt_.drop(reason, at);
+void WiFiService::readEvents() {
+  for (;;) {
+    DriverEventSlot event;
+    portENTER_CRITICAL(&eventMux);
+    if (eventsRead_ == eventsWritten) {
+      portEXIT_CRITICAL(&eventMux);
+      return;
+    }
+    if (eventsWritten - eventsRead_ > kEventSlots) eventsRead_ = eventsWritten - kEventSlots;  // overrun
+    event = eventRing[eventsRead_ % kEventSlots];
+    ++eventsRead_;
+    portEXIT_CRITICAL(&eventMux);
+
+    if (event.type == kEventJoined) {
+      Serial.println("Wi-Fi: associado ao roteador; aguardando a senha e o IP");
+      if (state_ == State::kConnecting) attempt_.joined(event.ms);
+      continue;
+    }
+    if (!wifi::voluntary(event.reason)) lastReason_ = event.reason;
+    Serial.printf("Wi-Fi: desconectado, motivo %u (%s)\n", event.reason, wifi::reasonLabel(event.reason));
+    if (state_ == State::kConnecting) attempt_.drop(event.reason, event.ms);
+  }
+}
+
+void WiFiService::attemptFailed() {
+  const uint8_t reason = attempt_.reason();
+  const bool noAddress = reason == 0 && attempt_.everJoined();
+  const char* why = noAddress ? "entrou na rede mas não recebeu IP (DHCP)"
+                    : reason != 0 ? wifi::reasonLabel(reason)
+                                  : "tempo esgotado";
+  char codes[40];
+  uint8_t trail[wifi::Attempt::kTrailMax];
+  for (uint8_t i = 0; i < attempt_.trailCount(); ++i) trail[i] = attempt_.trail(i);
+  formatCodes(trail, attempt_.trailCount(), codes, sizeof(codes));
+  Serial.printf("Wi-Fi: falha ao conectar a \"%s\" após %u tentativa(s): %s (códigos %s)\n", currentSsid_,
+                attempt_.tries(), why, codes[0] != '\0' ? codes : "nenhum");
+  // The candidate's scan details, unless a scan since then rebuilt the list
+  // (reconnection after a drop).
+  const Candidate& candidate = candidates_[currentCandidate_];
+  const bool current =
+      currentCandidate_ < candidateCount_ && strcmp(known_[candidate.known].ssid, currentSsid_) == 0;
+  if (current && candidate.channel > 0) {
+    logLine("falha (%ld dBm, canal %ld, %s) após %u tentativa(s): %s; códigos %s", static_cast<long>(candidate.rssi),
+            static_cast<long>(candidate.channel), wifi::authLabel(candidate.auth), attempt_.tries(), why,
+            codes[0] != '\0' ? codes : "nenhum");
+  } else if (current) {
+    logLine("falha (rede fora da busca) após %u tentativa(s): %s; códigos %s", attempt_.tries(), why,
+            codes[0] != '\0' ? codes : "nenhum");
+  } else {
+    logLine("falha após %u tentativa(s): %s; códigos %s", attempt_.tries(), why, codes[0] != '\0' ? codes : "nenhum");
+  }
+
+  if (diag_.failedAttempts < 0xFFFF) ++diag_.failedAttempts;
+  diag_.failing = true;
+  diag_.tries = attempt_.tries();
+  diag_.joined = attempt_.everJoined();
+  diag_.reason = reason;
+  diag_.codeCount = attempt_.trailCount();
+  memcpy(diag_.codes, trail, diag_.codeCount);
+
+  WiFi.disconnect();
+  currentSsid_[0] = '\0';
+  if (!beginBestCandidate()) {
+    roundFailed();
+  }
 }
 
 void WiFiService::logLine(const char* format, ...) {
@@ -401,7 +550,7 @@ void WiFiService::enterIdle(uint32_t delayMs) {
 }
 
 void WiFiService::tick() {
-  readDropEvents();
+  readEvents();
   const uint32_t now = millis();
   switch (state_) {
     case State::kOff:
@@ -424,6 +573,10 @@ void WiFiService::tick() {
       if (wifi::scanStep(found, scanStartFailed_, now - stateSince_) == wifi::ScanStep::kWait) {
         break;
       }
+      diag_.scanned = true;
+      diag_.scanFinished = found >= 0;
+      diag_.scanFound = found > 0 ? found : 0;
+      diag_.scanMs = now - stateSince_;
       if (found >= 0) {
         Serial.printf("Wi-Fi: busca com %d rede(s) em %lu ms\n", static_cast<int>(found),
                       static_cast<unsigned long>(now - stateSince_));
@@ -445,9 +598,9 @@ void WiFiService::tick() {
         stateSince_ = now;
         break;
       }
-      if (visibleCandidates_ == 0) {
-        logLine("busca: %d rede(s), nenhuma salva à vista; tentando pelo nome (rede oculta?)",
-                static_cast<int>(found > 0 ? found : 0));
+      if (visibleCandidates_ == 0 && found >= 0) {
+        logLine("busca: %d rede(s), nenhuma salva à vista (2,4 GHz?); tentando pelo nome",
+                static_cast<int>(found));
       }
       if (!beginBestCandidate()) {
         roundFailed();
@@ -459,25 +612,22 @@ void WiFiService::tick() {
       if (WiFi.status() == WL_CONNECTED) {
         backoffMs_ = 0;
         failedRounds_ = 0;
+        diag_.failing = false;
         state_ = State::kConnected;
         stateSince_ = now;
-        Serial.printf("Wi-Fi: conectado a \"%s\", IP %s, %ld dBm, canal %ld\n", currentSsid_,
-                      WiFi.localIP().toString().c_str(), static_cast<long>(WiFi.RSSI()),
+        Serial.printf("Wi-Fi: conectado a \"%s\" na tentativa %u, IP %s, %ld dBm, canal %ld\n", currentSsid_,
+                      attempt_.tries(), WiFi.localIP().toString().c_str(), static_cast<long>(WiFi.RSSI()),
                       static_cast<long>(WiFi.channel()));
-        logLine("conectado · %ld dBm · canal %ld", static_cast<long>(WiFi.RSSI()),
-                static_cast<long>(WiFi.channel()));
+        logLine("conectado na tentativa %u · %ld dBm · canal %ld", attempt_.tries(),
+                static_cast<long>(WiFi.RSSI()), static_cast<long>(WiFi.channel()));
         break;
       }
-      if (attempt_.failed(now)) {
-        const uint8_t reason = attempt_.reason();
-        Serial.printf("Wi-Fi: falha ao conectar a \"%s\" (%s)\n", currentSsid_,
-                      reason != 0 ? wifi::reasonLabel(reason) : "tempo esgotado");
-        logLine("falha ao conectar: %s", reason != 0 ? wifi::reasonLabel(reason) : "tempo esgotado");
-        WiFi.disconnect();
-        currentSsid_[0] = '\0';
-        if (!beginBestCandidate()) {
-          roundFailed();
-        }
+      if (attempt_.retryDue(now)) {
+        // Same router, same settings: many turn the first association down.
+        Serial.printf("Wi-Fi: tentativa %u de %u\n", attempt_.tries(), wifi::kMaxTries);
+        WiFi.reconnect();
+      } else if (attempt_.failed(now)) {
+        attemptFailed();
       }
       break;
     }
@@ -486,11 +636,17 @@ void WiFiService::tick() {
       if (WiFi.status() != WL_CONNECTED) {
         ++drops_;
         const uint32_t minutes = (now - stateSince_) / 60000;
-        Serial.printf("Wi-Fi: conexao com \"%s\" perdida (%s)\n", currentSsid_, wifi::reasonLabel(lastReason_));
+        Serial.printf("Wi-Fi: conexao com \"%s\" perdida (%s); reconectando\n", currentSsid_,
+                      wifi::reasonLabel(lastReason_));
         logLine("conexão perdida depois de %lu min: %s", static_cast<unsigned long>(minutes),
                 wifi::reasonLabel(lastReason_));
-        currentSsid_[0] = '\0';
-        enterIdle(kQuickReconnectMs);
+        // Straight back to the same router (drops are often brief); a full
+        // scan only if that attempt fails.
+        candidateNext_ = candidateCount_;
+        stateSince_ = now;
+        attempt_.start(now);
+        state_ = State::kConnecting;
+        WiFi.reconnect();
       } else if (userScanPending_) {
         startScan();  // stays associated; returns to kConnected when done
       }
@@ -555,3 +711,110 @@ uint16_t WiFiService::dropCount() const {
 uint8_t WiFiService::lastReason() const {
   return lastReason_;
 }
+
+WiFiService::Diag WiFiService::diag() const {
+  Diag d = diag_;
+  if (state_ == State::kConnecting) {
+    d.tries = attempt_.tries();
+    d.joinedNow = attempt_.isJoined();
+  }
+  if (state_ == State::kIdle) {
+    const int32_t left = static_cast<int32_t>(idleUntil_ - millis());
+    d.retryInMs = left > 0 ? static_cast<uint32_t>(left) : 0;
+  }
+  return d;
+}
+
+wifi::Advice WiFiService::advice() const {
+  if (connected() || knownCount_ == 0) return {{"", "", ""}};
+  wifi::Findings f;
+  f.scanFinished = diag_.scanned && diag_.scanFinished;
+  f.savedSeen = diag_.savedSeen;
+  f.rssi = diag_.savedRssi;
+  f.auth = diag_.savedAuth;
+  f.attempted = diag_.failing;
+  f.joined = diag_.joined;
+  f.reason = diag_.reason;
+  return wifi::advise(f);
+}
+
+size_t WiFiService::formatDiag(char* out, size_t capacity, bool withName) const {
+  if (capacity == 0) return 0;
+  size_t used = 0;
+  out[0] = '\0';
+  const Diag d = diag();
+  char line[160];
+  auto append = [&](const char* text) {
+    const size_t length = strlen(text);
+    if (used + length >= capacity) return;
+    memcpy(out + used, text, length + 1);
+    used += length;
+  };
+
+  if (connected()) {
+    snprintf(line, sizeof(line), "Wi-Fi: conectado · %ld dBm · canal %ld\n", static_cast<long>(WiFi.RSSI()),
+             static_cast<long>(WiFi.channel()));
+  } else if (state_ == State::kConnecting) {
+    snprintf(line, sizeof(line), "Wi-Fi: conectando · tentativa %u de %u%s\n", d.tries, wifi::kMaxTries,
+             d.joinedNow ? " · associado, aguardando IP" : "");
+  } else if (state_ == State::kIdle) {
+    snprintf(line, sizeof(line), "Wi-Fi: aguardando · nova rodada em %lu s\n",
+             static_cast<unsigned long>((d.retryInMs + 999) / 1000));
+  } else {
+    snprintf(line, sizeof(line), "Wi-Fi: %s · %u rede(s) salva(s)\n", stateLabel(), knownCount_);
+  }
+  append(line);
+
+  if (!d.scanned) {
+    append("Busca: nenhuma ainda\n");
+  } else if (d.scanFinished) {
+    snprintf(line, sizeof(line), "Busca: %d rede(s) em %lu,%lu s\n", static_cast<int>(d.scanFound),
+             static_cast<unsigned long>(d.scanMs / 1000), static_cast<unsigned long>(d.scanMs % 1000 / 100));
+    append(line);
+  } else {
+    snprintf(line, sizeof(line), "Busca: não terminou em %lu s\n", static_cast<unsigned long>(d.scanMs / 1000));
+    append(line);
+  }
+
+  if (d.scanned && knownCount_ > 0) {
+    if (d.savedSeen) {
+      if (withName) {
+        snprintf(line, sizeof(line), "Rede salva \"%s\": %ld dBm · canal %ld · %s%s\n", d.savedSsid,
+                 static_cast<long>(d.savedRssi), static_cast<long>(d.savedChannel), wifi::authLabel(d.savedAuth),
+                 wifi::authSupported(d.savedAuth) ? "" : " (não suportada)");
+      } else {
+        snprintf(line, sizeof(line), "Rede salva na busca: %ld dBm · canal %ld · %s%s\n",
+                 static_cast<long>(d.savedRssi), static_cast<long>(d.savedChannel), wifi::authLabel(d.savedAuth),
+                 wifi::authSupported(d.savedAuth) ? "" : " (não suportada)");
+      }
+      append(line);
+    } else if (d.scanFinished) {
+      append("Rede salva: não apareceu na busca\n");
+    }
+  }
+
+  if (d.failedAttempts > 0) {
+    char codes[40];
+    formatCodes(d.codes, d.codeCount, codes, sizeof(codes));
+    const char* why = d.reason != 0 ? wifi::reasonLabel(d.reason)
+                      : d.joined    ? "entrou na rede mas não recebeu IP (DHCP)"
+                                    : "tempo esgotado";
+    snprintf(line, sizeof(line), "Falhas: %u · última após %u tentativa(s): %s · códigos %s\n", d.failedAttempts,
+             d.tries, why, codes[0] != '\0' ? codes : "nenhum");
+    append(line);
+  }
+
+  snprintf(line, sizeof(line), "Memória interna: %u KB livres · maior bloco %u KB\n",
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+  append(line);
+
+  const wifi::Advice tip = advice();
+  if (tip.lines[0][0] != '\0') {
+    snprintf(line, sizeof(line), "Dica: %s%s%s%s%s\n", tip.lines[0], tip.lines[1][0] != '\0' ? " " : "",
+             tip.lines[1], tip.lines[2][0] != '\0' ? " " : "", tip.lines[2]);
+    append(line);
+  }
+  return used;
+}
+

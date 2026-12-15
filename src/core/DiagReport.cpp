@@ -174,6 +174,7 @@ size_t format(const Snapshot& s, char* out, size_t capacity) {
     w.add("Wi-Fi: %u queda(s) desde o boot · último motivo: %s\n", static_cast<unsigned>(s.wifiDrops),
           s.wifiLastReason[0] != '\0' ? s.wifiLastReason : "nenhum");
   }
+  if (s.wifiDetail[0] != '\0') w.add("%s", s.wifiDetail);
   w.add("IA: %s · chave Claude %s · chave Gemini %s\n", s.aiProvider, s.claudeKey ? "configurada" : "ausente",
         s.geminiKey ? "configurada" : "ausente");
 
