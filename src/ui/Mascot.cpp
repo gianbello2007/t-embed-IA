@@ -46,7 +46,7 @@ void Mascot::draw(Gfx& gfx, int16_t cx, int16_t ground, uint8_t unit) {
   bool closed = false;
   bool smiling = false;
   bool crossed = false;
-  uint16_t body = theme::kAccent;
+  const uint16_t body = theme::kAccent;  // orange in every mood: the eyes tell what happened
 
   switch (mood_) {
     case Mood::kIdle: {
@@ -92,7 +92,6 @@ void Mascot::draw(Gfx& gfx, int16_t cx, int16_t ground, uint8_t unit) {
     }
     case Mood::kError:
       crossed = true;
-      body = theme::kTextFaint;
       if (t < 420) sway = static_cast<int16_t>(sinf(t / 28.0f) * u * 0.8f * (1.0f - t / 420.0f));
       break;
     case Mood::kSleeping:
