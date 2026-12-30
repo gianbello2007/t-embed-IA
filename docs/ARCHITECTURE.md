@@ -200,4 +200,4 @@ Tema escuro quente (`include/ui/Theme.h`): fundo quase preto, texto creme, um s�
 
 ## Próximo marco
 
-As fases 0 a 9 estão completas no código (1.1.0-rc.2). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.
+As fases 0 a 9 estão completas no código (1.1.0-rc.3). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.

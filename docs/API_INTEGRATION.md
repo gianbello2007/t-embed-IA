@@ -86,12 +86,15 @@ O microfone PDM (SPM1423, dados no GPIO42 e clock no GPIO39) grava em 16 kHz, 16
 
 ## TLS
 
-O certificado do servidor é sempre validado. O firmware embute um pacote de 117 autoridades raiz (`data/cert/x509_crt_bundle.bin`, formato do ESP-IDF), gerado por `tools/gen_ca_bundle.py` a partir do `certifi`. Para atualizar:
+O certificado do servidor é sempre validado. O firmware embute um pacote de 118 autoridades raiz (`data/cert/x509_crt_bundle.bin`, formato do ESP-IDF), gerado por `tools/gen_ca_bundle.py` a partir do `certifi` (lista da Mozilla) mais as raízes de `data/cert/extra_roots.pem`. Hoje a extra é a GlobalSign Root CA: a Mozilla a tirou em 2025, mas o Google ainda manda a GTS Root R1 e a R4 assinadas por ela no topo das cadeias, e a checagem do Arduino-ESP32 2.0.17 só procura o emissor do último certificado enviado. Cada raiz extra precisa ter o SHA-256 fixado no script. `tests/host/test_ca_bundle.cpp` confere que a busca do núcleo acha as raízes das APIs. Para atualizar:
 
 ```bash
 pip install cryptography certifi
-python tools/gen_ca_bundle.py
+python tools/gen_ca_bundle.py            # Mozilla atual + extras
+python tools/gen_ca_bundle.py --keep-bundle  # só junta as extras ao pacote atual
 ```
+
+Se a conexão falhar, a tela mostra um motivo curto (`net/TlsError.h`) e o log serial mostra o texto do mbedTLS, o código e a memória interna livre.
 
 ## Histórico
 

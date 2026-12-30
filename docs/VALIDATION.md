@@ -40,6 +40,7 @@ Uma compilação sem erros não é considerada prova de funcionamento no disposi
 | Wi-Fi: rede de 5 GHz | Salve uma rede só de 5 GHz | Diagnóstico: "Rede salva: não apareceu" e a dica de ligar a banda de 2,4 GHz |
 | Wi-Fi: busca (rc.7) | Configurações → Wi-Fi → Diagnóstico depois de ligar | "Última busca" termina em poucos segundos (antes passava de 6 s); nenhuma linha "Driver recusou" |
 | Wi-Fi: teste isolado | Web Flasher → Gravar teste de Wi-Fi, depois "Ver resultado do teste de Wi-Fi" | a rede salva continua lá; resumo com as duas buscas, a rede salva, as formas de conexão e a internet; conectado: HTTPS `api.anthropic.com` com resposta 401; LEDs verdes |
+| HTTPS: Gemini e Claude | Com o Wi-Fi conectado, uma pergunta no Chat com cada provedor e um Ditado | resposta chega; nenhum "certificado do servidor não reconhecido"; se falhar, a tela mostra um motivo curto e o log serial a linha "HTTPS: … falhou" com o código e a memória |
 | Wi-Fi: estabilidade | Deixe a placa conectada 30 min com a tela ligada, usando o chat de vez em quando | nenhuma queda (`status` no terminal não mostra quedas); com a tela desligada, quedas raras e reconexão sozinha |
 | Wi-Fi: busca | Na tela `Rede`, pressione o encoder | lista de redes ordenada por sinal, rede atual em verde |
 | Console | Envie `help` e `status` a 115200 baud | respostas `OK`; a senha nunca aparece |
@@ -233,7 +234,7 @@ Abra Início → Hardware Lab (ou `lab` no terminal).
 
 | Teste | Procedimento | Critério de aprovação |
 | --- | --- | --- |
-| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.1.0-rc.2" |
+| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.1.0-rc.3" |
 | Reinício pelo sistema | Sistema → Reiniciar (apertar duas vezes) | volta ao Início; Último reinício "reinício pelo sistema" |
 | Relatório | Sistema → Salvar relatório de diagnóstico; `diag` no terminal; `diag` no console serial | arquivo em `LOGS/diagnostico-….txt` com as seções Inicialização, Memória, Tela, MicroSD, Energia, Rede e IA, Barramentos; sem senha, chave, nome de rede ou MAC |
 | Pilhas | No relatório, após usar Chat, um script e o USB | nenhuma tarefa com menos de 1024 B de pilha livre (anotar os valores) |
