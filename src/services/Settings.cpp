@@ -27,7 +27,10 @@ void Settings::begin() {
   }
   data_.brightness = constrain(prefs.getUChar("bright", data_.brightness), 1, 16);
   data_.invertColors = prefs.getBool("invcol", data_.invertColors);
-  data_.swapRedBlue = prefs.getBool("bgr", data_.swapRedBlue);
+  // "bgr" (up to 1.0.0-rc.7) corrected a wrong default and is ignored: BGR is
+  // the default now, and whoever had it on must not get the colours swapped.
+  data_.swapRedBlue = prefs.getBool("rgbpanel", data_.swapRedBlue);
+  data_.fastDisplay = prefs.getBool("fastlcd", data_.fastDisplay);
   data_.invertEncoder = prefs.getBool("invenc", data_.invertEncoder);
   data_.encoderStep = prefs.getUChar("encstep", data_.encoderStep);
   data_.timezone = prefs.getUChar("tz", data_.timezone);
@@ -36,6 +39,7 @@ void Settings::begin() {
   data_.screenTimeoutS = prefs.getUShort("dim", data_.screenTimeoutS);
   data_.screenOffS = prefs.getUShort("off", data_.screenOffS);
   data_.powerSave = prefs.getBool("eco", data_.powerSave);
+  prefs.getString("name", data_.userName, sizeof(data_.userName));
   prefs.end();
 }
 
@@ -50,7 +54,8 @@ bool Settings::save() {
   }
   prefs.putUChar("bright", data_.brightness);
   prefs.putBool("invcol", data_.invertColors);
-  prefs.putBool("bgr", data_.swapRedBlue);
+  prefs.putBool("rgbpanel", data_.swapRedBlue);
+  prefs.putBool("fastlcd", data_.fastDisplay);
   prefs.putBool("invenc", data_.invertEncoder);
   prefs.putUChar("encstep", data_.encoderStep);
   prefs.putUChar("tz", data_.timezone);
@@ -58,6 +63,7 @@ bool Settings::save() {
   prefs.putUShort("dim", data_.screenTimeoutS);
   prefs.putUShort("off", data_.screenOffS);
   prefs.putBool("eco", data_.powerSave);
+  prefs.putString("name", data_.userName);
   prefs.end();
   return true;
 }

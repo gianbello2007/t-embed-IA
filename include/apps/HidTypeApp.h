@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/App.h"
+#include "ui/Mascot.h"
 #include "core/Psram.h"
 #include "ui/Sheet.h"
 #include "usb/UsbService.h"
@@ -22,7 +23,7 @@ class HidTypeApp : public App {
   // Configure before pushing.  `source` names the origin (file, block…).
   void open(const char* text, size_t length, const char* source);
 
-  const char* name() const override { return "Digitar no computador"; }
+  const char* name() const override { return "Digitar no PC"; }
   Icon icon() const override { return Icon::kKeyboard; }
   void onEnter() override;
   void onExit() override;
@@ -57,4 +58,5 @@ class HidTypeApp : public App {
   UsbService::TypeStatus status_{};
   bool prefsChanged_{false};
   Sheet sheet_;
+  Mascot mascot_;
 };

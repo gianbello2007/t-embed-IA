@@ -52,9 +52,9 @@ Icon iconFor(const DirEntry& entry) {
   if (hasExtension(name, kCode)) return Icon::kCode;
   if (hasExtension(name, kText)) return Icon::kEditor;
   const char* ext = paths::extension(name);
-  if (strcasecmp(ext, "wav") == 0 || strcasecmp(ext, "mp3") == 0) return Icon::kMic;
+  if (strcasecmp(ext, "wav") == 0 || strcasecmp(ext, "mp3") == 0) return Icon::kSpeaker;
   if (strcasecmp(ext, "jsonl") == 0) return Icon::kChat;
-  return Icon::kInfo;
+  return Icon::kFile;
 }
 
 void formatDate(time_t when, char* out, size_t size) {
@@ -179,18 +179,18 @@ void FilesApp::openEntrySheet() {
         sheet_.add(kRunScript, Icon::kPlay, "Executar", ScriptRunner::engineName(lang), theme::kAccent);
       }
       if (!hasExtension(entry->name.c_str(), kBinary)) sheet_.add(kOpenEditor, Icon::kEditor, "Abrir no editor");
-      if (mimeForPath(entry->name.c_str()) != nullptr) sheet_.add(kAttach, Icon::kChat, "Enviar ao chat");
+      if (mimeForPath(entry->name.c_str()) != nullptr) sheet_.add(kAttach, Icon::kAttach, "Enviar ao chat");
       if (services_->usbApp != nullptr) {
         if (!hasExtension(entry->name.c_str(), kBinary) && entry->size <= UsbApp::kMaxTypeBytes) {
           sheet_.add(kTypeUsb, Icon::kKeyboard, "Digitar no computador", "teclado USB");
         }
-        sheet_.add(kSendUsb, Icon::kSend, "Enviar ao computador", "USB + receptor");
+        sheet_.add(kSendUsb, Icon::kUpload, "Enviar ao computador", "USB + receptor");
       }
     }
-    if (!locked) sheet_.add(kRename, Icon::kKeyboard, "Renomear");
-    sheet_.add(kCopy, Icon::kCode, "Copiar");
-    if (!locked) sheet_.add(kCut, Icon::kCode, "Recortar (mover)");
-    if (!entry->directory) sheet_.add(kDuplicate, Icon::kPlus, "Duplicar");
+    if (!locked) sheet_.add(kRename, Icon::kPencil, "Renomear");
+    sheet_.add(kCopy, Icon::kCopy, "Copiar");
+    if (!locked) sheet_.add(kCut, Icon::kScissors, "Recortar (mover)");
+    if (!entry->directory) sheet_.add(kDuplicate, Icon::kCopy, "Duplicar");
     if (!locked) sheet_.add(kDelete, Icon::kTrash, "Apagar", nullptr, theme::kError);
     sheet_.add(kProperties, Icon::kInfo, "Propriedades");
   }
@@ -199,10 +199,10 @@ void FilesApp::openEntrySheet() {
                paths::base(clip_.path.c_str()), theme::kAccent);
   }
   sheet_.add(kNewFolder, Icon::kFolder, "Nova pasta");
-  sheet_.add(kNewFile, Icon::kPlus, "Novo arquivo");
-  sheet_.add(kSearch, Icon::kInfo, "Buscar nesta pasta");
+  sheet_.add(kNewFile, Icon::kFile, "Novo arquivo");
+  sheet_.add(kSearch, Icon::kSearch, "Buscar nesta pasta");
   sheet_.add(kGoto, Icon::kChevronRight, "Ir para…");
-  sheet_.add(kSort, Icon::kSettings, "Ordenar",
+  sheet_.add(kSort, Icon::kSliders, "Ordenar",
              sort_ == SortMode::kName ? "nome" : (sort_ == SortMode::kSize ? "tamanho" : "data"));
   sheet_.add(kSpace, Icon::kSd, "Espaço do cartão");
   invalidate();
@@ -284,9 +284,9 @@ void FilesApp::showProperties(const DirEntry& entry, const PString& path) {
     sheet_.add(kNone, Icon::kSd, "Tamanho", detail);
   }
   formatDate(entry.modified, detail, sizeof(detail));
-  sheet_.add(kNone, Icon::kInfo, "Modificado", detail);
+  sheet_.add(kNone, Icon::kClock, "Modificado", detail);
   const PString parent = paths::parent(path.c_str());
-  sheet_.add(kNone, Icon::kChevronRight, "Local", paths::base(parent.c_str())[0] != '\0'
+  sheet_.add(kNone, Icon::kFolder, "Local", paths::base(parent.c_str())[0] != '\0'
                                                       ? paths::base(parent.c_str())
                                                       : "/");
   if (ops_->isProtected(path.c_str())) sheet_.add(kNone, Icon::kInfo, "Pasta do sistema", "protegida");
@@ -572,13 +572,12 @@ bool FilesApp::handle(const InputEvent& event) {
 // ------------------------------------------------------------------ drawing
 
 void FilesApp::drawBrowse(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   if (!ops_->available()) {
-    gfx.icon(Icon::kSd, theme::kWidth / 2, 66, 30, theme::kWarning, theme::kBackground);
-    gfx.text("MicroSD não montado", theme::kWidth / 2, 92, Font::kBody, theme::kText, TC_DATUM);
-    gfx.text("Insira o cartão e clique para tentar de novo", theme::kWidth / 2, 114, Font::kSmall,
-             theme::kTextMuted, TC_DATUM);
+    mascot_.setMood(Mascot::Mood::kSleeping);
+    mascot_.scene(gfx, "Sem cartão MicroSD", "Insira o cartão para ver seus arquivos");
+    gfx.hint("clique: tentar de novo · botão: voltar");
     return;
   }
   char space[32];
@@ -588,19 +587,21 @@ void FilesApp::drawBrowse(Gfx& gfx) {
   const int16_t spaceWidth = gfx.textWidth(space, Font::kSmall);
   gfx.text(space, theme::kWidth - theme::kPadding, theme::kContentTop + 2, Font::kSmall,
            theme::kTextFaint, TR_DATUM);
-  gfx.textFit(directory_.c_str(), theme::kPadding, theme::kContentTop + 2,
-              theme::kWidth - 2 * theme::kPadding - spaceWidth - 8, Font::kSmall, theme::kTextMuted);
-  if (!clip_.path.empty()) {
-    c.fillRect(0, theme::kContentTop + 16, 3, 3, theme::kAccent);
-  }
+  // The folder; a "copied" mark while the clipboard holds a file.
+  const bool holding = !clip_.path.empty();
+  gfx.icon(holding ? Icon::kCopy : Icon::kFolder, theme::kPadding + 6, theme::kContentTop + 9, 12,
+           holding ? theme::kAccent : theme::kTextFaint);
+  gfx.textFit(directory_.c_str(), theme::kPadding + 18, theme::kContentTop + 2,
+              theme::kWidth - 2 * theme::kPadding - spaceWidth - 26, Font::kSmall, theme::kTextMuted);
   const bool root = directory_ == "/";
   if (error_) {
     gfx.text("Pasta indisponível", theme::kWidth / 2, 90, Font::kBody, theme::kWarning, TC_DATUM);
     return;
   }
   if (entries_.empty() && root) {
-    gfx.text("Cartão vazio · segure para criar", theme::kWidth / 2, 90, Font::kBody,
-             theme::kTextMuted, TC_DATUM);
+    mascot_.setMood(Mascot::Mood::kIdle);
+    mascot_.scene(gfx, "Cartão vazio", "Crie uma pasta ou um arquivo para começar");
+    gfx.hint("segure: criar · botão: voltar");
     return;
   }
   list_.draw(gfx, theme::kContentTop + 18, theme::kContentHeight - 18,
@@ -608,7 +609,8 @@ void FilesApp::drawBrowse(Gfx& gfx) {
                ListRow r;
                r.hasIcon = true;
                if (!root && i == 0) {
-                 r.title = "..";
+                 r.title = "Pasta acima";
+                 r.titleColor = theme::kTextMuted;
                  r.icon = Icon::kChevronLeft;
                  r.detail = entries_.empty() ? "pasta vazia" : nullptr;
                  return r;
@@ -618,8 +620,6 @@ void FilesApp::drawBrowse(Gfx& gfx) {
                r.icon = iconFor(entry);
                if (entry.directory) {
                  r.chevron = true;
-                 const PString full = paths::join(directory_.c_str(), entry.name.c_str());
-                 if (ops_->isProtected(full.c_str())) r.titleColor = theme::kTextMuted;
                } else {
                  FilePicker::formatSize(entry.size, s, n);
                  r.detail = s;
@@ -633,7 +633,7 @@ void FilesApp::drawBrowse(Gfx& gfx) {
 }
 
 void FilesApp::drawResults(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   char header[64];
   snprintf(header, sizeof(header), "\"%s\" · %u resultado(s)%s", query_.c_str(),
@@ -647,7 +647,7 @@ void FilesApp::drawResults(Gfx& gfx) {
                       r.hasIcon = true;
                       const PString& path = results_[i];
                       r.title = paths::base(path.c_str());
-                      r.icon = Icon::kChevronRight;
+                      r.icon = Icon::kFile;
                       const PString parent = paths::parent(path.c_str());
                       snprintf(s, n, "%s", parent == "/" ? "/" : paths::base(parent.c_str()));
                       r.detail = s;

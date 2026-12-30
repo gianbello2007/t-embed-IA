@@ -142,10 +142,11 @@ bool FilePicker::handle(const InputEvent& event) {
 }
 
 void FilePicker::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
-  gfx.textFit(directory_.c_str(), theme::kPadding, theme::kContentTop + 2, theme::kWidth - 20,
-              Font::kSmall, theme::kTextFaint);
+  gfx.icon(Icon::kFolder, theme::kPadding + 6, theme::kContentTop + 9, 12, theme::kTextFaint);
+  gfx.textFit(directory_.c_str(), theme::kPadding + 18, theme::kContentTop + 2, theme::kWidth - 42,
+              Font::kSmall, theme::kTextMuted);
   if (error_) {
     gfx.text("MicroSD indisponível", theme::kWidth / 2, 90, Font::kBody, theme::kWarning, TC_DATUM);
     return;
@@ -170,7 +171,8 @@ void FilePicker::draw(Gfx& gfx) {
                  --i;
                }
                if (!root && i == 0) {
-                 r.title = "..";
+                 r.title = "Pasta acima";
+                 r.titleColor = theme::kTextMuted;
                  r.icon = Icon::kChevronLeft;
                  return r;
                }
@@ -180,7 +182,7 @@ void FilePicker::draw(Gfx& gfx) {
                  r.icon = Icon::kFolder;
                  r.chevron = true;
                } else {
-                 r.icon = Icon::kEditor;
+                 r.icon = Icon::kFile;
                  formatSize(entry.size, s, n);
                  r.detail = s;
                }

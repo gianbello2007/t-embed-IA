@@ -81,11 +81,11 @@ void LabIrScreen::tick() {
 }
 
 void LabIrScreen::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   char sub[64];
-  snprintf(sub, sizeof(sub), "receptor ligado · %lu quadros · %lu enviados",
+  snprintf(sub, sizeof(sub), "ouvindo · recebidos: %lu · enviados: %lu",
            static_cast<unsigned long>(services_->ir->framesSeen()), static_cast<unsigned long>(sent_));
-  labui::header(gfx, Icon::kSend, "Infravermelho 38 kHz", sub, theme::kAccent);
+  labui::header(gfx, Icon::kRemote, "Infravermelho 38 kHz", sub, theme::kAccent);
   const int16_t top = theme::kContentTop + 46;
   const bool fresh = lastAt_ != 0 && millis() - lastAt_ < 600;
 
@@ -93,7 +93,7 @@ void LabIrScreen::draw(Gfx& gfx) {
     gfx.text("Aponte um controle remoto para a placa", theme::kWidth / 2, top + 18, Font::kBody, theme::kText,
              TC_DATUM);
     gfx.text("e aperte um botão", theme::kWidth / 2, top + 40, Font::kSmall, theme::kTextMuted, TC_DATUM);
-    labui::hint(gfx, "decodifica NEC, Samsung e Sony; outros aparecem como pulsos");
+    labui::hint(gfx, "decodifica NEC, Samsung e Sony");
   } else {
     // Pulse timeline of the last capture (marks up, spaces down).
     const int16_t gx = 12, gw = theme::kWidth - 24, gy = top, gh = 18;
@@ -109,32 +109,32 @@ void LabIrScreen::draw(Gfx& gfx) {
       }
     }
     c.drawFastHLine(gx, gy + gh, gw, theme::kBorder);
-    int16_t y = gy + gh + 8;
+    int16_t y = gy + gh + 4;
     char text[48];
     if (lastDecoded_) {
       const ir::Frame& f = hasFrame_ ? frame_ : services_->ir->last().frame;
       labui::row(gfx, y, "Protocolo", ir::protocolName(f.protocol), theme::kGood);
-      y += 15;
+      y += 14;
       snprintf(text, sizeof(text), "0x%X", f.address);
       labui::row(gfx, y, "Endereço", text);
-      y += 15;
+      y += 14;
       snprintf(text, sizeof(text), "0x%X%s", f.command, services_->ir->last().frame.repeat ? " (repetição)" : "");
       labui::row(gfx, y, "Comando", text);
-      y += 15;
+      y += 14;
       snprintf(text, sizeof(text), "%u bits · %u pulsos", f.bits, pulseCount_);
       labui::row(gfx, y, "Quadro", text);
     } else {
       labui::row(gfx, y, "Protocolo", "não reconhecido", theme::kWarning);
-      y += 15;
+      y += 14;
       snprintf(text, sizeof(text), "%u pulsos · %.1f ms", pulseCount_, total / 1000.0f);
       labui::row(gfx, y, "Captura", text);
-      y += 15;
+      y += 14;
       if (pulseCount_ >= 2) {
         snprintf(text, sizeof(text), "%u / %u µs", pulses_[0], pulses_[1]);
         labui::row(gfx, y, "Início (marca/espaço)", text);
       }
     }
-    labui::hint(gfx, hasFrame_ ? "apertar: reenviar (com confirmação) ou limpar" : "apertar: limpar");
+    labui::hint(gfx, hasFrame_ ? "clique: reenviar ou limpar" : "clique: limpar");
   }
   sheet_.draw(gfx);
 }

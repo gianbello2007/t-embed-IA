@@ -10,16 +10,11 @@
 namespace labui {
 
 void header(Gfx& gfx, Icon icon, const char* title, const char* subtitle, uint16_t accent) {
-  const int16_t y = theme::kContentTop + 4;
-  gfx.card(6, y, theme::kWidth - 12, 36, theme::kSurface, theme::kBorder);
-  gfx.icon(icon, 24, y + 18, 18, accent, theme::kSurface);
-  gfx.textFit(title, 42, y + 3, theme::kWidth - 58, Font::kBold, theme::kText);
-  if (subtitle != nullptr) gfx.textFit(subtitle, 42, y + 19, theme::kWidth - 58, Font::kSmall, theme::kTextMuted);
+  gfx.headerCard(theme::kContentTop + 2, icon, title, subtitle, accent);
 }
 
 void hint(Gfx& gfx, const char* text) {
-  gfx.textFit(text, theme::kWidth / 2, theme::kHeight - 14, theme::kWidth - 16, Font::kSmall, theme::kTextFaint,
-              TC_DATUM);
+  gfx.hint(text);
 }
 
 void row(Gfx& gfx, int16_t y, const char* label, const char* value, uint16_t valueColor) {
@@ -29,7 +24,7 @@ void row(Gfx& gfx, int16_t y, const char* label, const char* value, uint16_t val
 }
 
 void meter(Gfx& gfx, int16_t x, int16_t y, int16_t w, int16_t h, float level, float peak, uint16_t color) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRoundRect(x, y, w, h, h / 2, theme::kSurfaceHigh);
   level = constrain(level, 0.0f, 1.0f);
   peak = constrain(peak, 0.0f, 1.0f);
@@ -94,16 +89,16 @@ void HardwareLabApp::draw(Gfx& gfx) {
     switch (i) {
       case kDisplay:
         r.title = "Display";
-        r.icon = Icon::kSystem;
+        r.icon = Icon::kDisplay;
         snprintf(s, n, "ST7789 320×170");
         break;
       case kInput:
         r.title = "Encoder e botões";
-        r.icon = Icon::kKeyboard;
+        r.icon = Icon::kDial;
         break;
       case kLeds:
         r.title = "LEDs RGB";
-        r.icon = Icon::kAi;
+        r.icon = Icon::kLight;
         snprintf(s, n, "8 × WS2812");
         break;
       case kMic:
@@ -113,29 +108,29 @@ void HardwareLabApp::draw(Gfx& gfx) {
         break;
       case kSpeaker:
         r.title = "Alto-falante";
-        r.icon = Icon::kPlay;
+        r.icon = Icon::kSpeaker;
         snprintf(s, n, "MAX98357A");
         break;
       case kNfc:
         r.title = "NFC";
-        r.icon = Icon::kSend;
+        r.icon = Icon::kNfc;
         snprintf(s, n, "PN532 %s", i2c.pn532 ? "no I²C" : "ausente");
         if (!i2c.pn532) r.detailColor = theme::kWarning;
         break;
       case kCc1101:
         r.title = "CC1101 Sub-GHz";
-        r.icon = Icon::kWifi;
+        r.icon = Icon::kRadio;
         snprintf(s, n, "só recepção");
         break;
       case kNrf24:
         r.title = "nRF24 2,4 GHz";
-        r.icon = Icon::kWifi;
+        r.icon = Icon::kRadio;
         snprintf(s, n, "opcional");
         r.detailColor = theme::kTextFaint;
         break;
       case kIr:
         r.title = "Infravermelho";
-        r.icon = Icon::kSend;
+        r.icon = Icon::kRemote;
         break;
       case kBattery:
         r.title = "Bateria";

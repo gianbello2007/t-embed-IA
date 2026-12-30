@@ -19,7 +19,7 @@ uint16_t color(syntax::Kind kind) {
     case syntax::Kind::kNumber:
       return theme::kWarning;
     case syntax::Kind::kComment:
-      return theme::rgb(0x78, 0x78, 0x84);
+      return theme::kTextFaint;
     case syntax::Kind::kPunct:
       return theme::kTextMuted;
     default:

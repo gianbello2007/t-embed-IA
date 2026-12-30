@@ -10,8 +10,6 @@ using SendState = xfer::Sender::State;
 namespace {
 constexpr uint32_t kMinRecordingMs = 600;
 constexpr uint32_t kExampleMs = 4000;
-constexpr uint32_t kLedRecording = 0xE5534B;
-constexpr uint32_t kLedWorking = 0xD97757;
 
 const char* const kExamples[] = {
     "“Abra o Chrome e pesquise receita de pão”",
@@ -23,39 +21,14 @@ const char* const kExamples[] = {
 };
 constexpr uint8_t kExampleCount = sizeof(kExamples) / sizeof(kExamples[0]);
 
-int16_t hintY() {
-  return theme::kHeight - 16;
-}
-
-void hint(Gfx& gfx, const char* text) {
-  gfx.text(text, theme::kWidth / 2, hintY(), Font::kSmall, theme::kTextFaint, TC_DATUM);
-}
-
-// Centred paragraph of up to `rows` lines; returns the y below it.
-int16_t paragraph(Gfx& gfx, const char* text, int16_t y, uint8_t rows, Font font, uint16_t color) {
-  char line[128];
-  size_t used = 0;
-  const int16_t height = gfx.lineHeight(font);
-  for (uint8_t row = 0; row < rows && text[used] != '\0'; ++row) {
-    if (row + 1 == rows) {
-      gfx.textFit(text + used, theme::kWidth / 2, y, theme::kWidth - 28, font, color, TC_DATUM);
-      return y + height;
-    }
-    const size_t step = gfx.wrapLine(text + used, font, theme::kWidth - 28, line, sizeof(line));
-    if (step == 0) break;
-    gfx.text(line, theme::kWidth / 2, y, font, color, TC_DATUM);
-    used += step;
-    y += height;
-  }
-  return y;
-}
-
-void quote(Gfx& gfx, const char* heard, int16_t y, uint8_t rows) {
-  if (heard[0] == '\0') return;
+// The recognised speech in quotation marks, or nothing before it is known.
+struct Quote {
   char text[256];
-  snprintf(text, sizeof(text), "“%s”", heard);
-  paragraph(gfx, text, y, rows, Font::kSmall, theme::kTextMuted);
-}
+  explicit Quote(const char* heard) {
+    text[0] = '\0';
+    if (heard[0] != '\0') snprintf(text, sizeof(text), "“%s”", heard);
+  }
+};
 }  // namespace
 
 void PcVoiceApp::begin(Microphone& mic, UsbService& usb) {
@@ -89,7 +62,7 @@ void PcVoiceApp::record() {
     return;
   }
   stage_ = Stage::kRecording;
-  services_->rgb->setActivity(true, kLedRecording);
+  services_->rgb->setActivity(true, theme::kLedListening);
   invalidate();
 }
 
@@ -112,7 +85,7 @@ void PcVoiceApp::send() {
   confirmYes_ = false;
   answered_ = false;
   stage_ = Stage::kWorking;
-  services_->rgb->setActivity(true, kLedWorking);
+  services_->rgb->setActivity(true, theme::kLedAccent);
   invalidate();
 }
 
@@ -208,80 +181,55 @@ void PcVoiceApp::tick() {
         shownLink_ = now;
         invalidate();
       }
+      const uint32_t example = (millis() - enteredAt_) / kExampleMs;
+      if (example != shownExample_) {
+        shownExample_ = example;
+        invalidate();
+      }
     }
   }
 }
 
 bool PcVoiceApp::animating() const {
-  if (stage_ == Stage::kResult) return false;
-  if (stage_ != Stage::kIdle) return true;
-  return shownLink_ != LinkState::kUsbOff;  // examples and spinner
+  return stage_ == Stage::kRecording || stage_ == Stage::kWorking || mascot_.animating();
 }
 
 // ------------------------------------------------------------------ drawing
 
-void PcVoiceApp::drawLink(Gfx& gfx, LinkState link) {
-  const int16_t cx = theme::kWidth / 2;
-  const int16_t top = theme::kContentTop;
-  const char* title = "";
-  const char* text = "";
-  const char* action = "botão: voltar";
-  switch (link) {
+void PcVoiceApp::drawIdle(Gfx& gfx) {
+  mascot_.setMood(Mascot::Mood::kIdle);
+  switch (link()) {
     case LinkState::kUsbOff:
-      title = "Ligar ao computador";
-      text = "Conecte o cabo USB. A placa passa para o modo USB, e o Web Flasher só volta depois de reiniciar.";
-      action = "clique: ligar · botão: voltar";
-      break;
+      mascot_.scene(gfx, "Ligar ao computador",
+                    "Conecte o cabo USB. O Web Flasher só volta depois de reiniciar a placa.");
+      gfx.hint("clique: ligar · botão: voltar");
+      return;
     case LinkState::kNoCable:
-      title = "Conecte o cabo USB";
-      text = "Use um cabo de dados, direto no computador. Cabo só de carga não funciona.";
+      mascot_.scene(gfx, "Conecte o cabo USB", "Precisa ser um cabo de dados. Cabo só de carga não funciona.");
       break;
     case LinkState::kWrongProgram:
-      title = "Feche o receptor de arquivos";
-      text = "Ele está usando a porta da placa. O T-Embed PC também recebe arquivos: abra só ele.";
+      mascot_.scene(gfx, "Feche o receptor de arquivos",
+                    "O T-Embed PC também recebe arquivos: deixe só ele aberto no computador.");
       break;
-    default:
-      title = "Abra o T-Embed PC";
-      text = "É o programa que executa os comandos no computador. Baixe na página do Web Flasher.";
+    case LinkState::kNoAssistant:
+      mascot_.scene(gfx, "Abra o T-Embed PC", "É o programa do computador. Baixe na página do Web Flasher.");
       break;
+    case LinkState::kReady:
+      mascot_.scene(gfx, "O que eu faço no PC?", kExamples[shownExample_ % kExampleCount]);
+      gfx.hint("clique: falar · botão: voltar");
+      return;
   }
-  if (link == LinkState::kUsbOff) {
-    gfx.icon(Icon::kUsb, cx, top + 28, 30, theme::kAccent, theme::kBackground);
-  } else {
-    gfx.spinner(cx, top + 28, 13, theme::kAccent, theme::kBackground);
-  }
-  gfx.text(title, cx, top + 52, Font::kTitle, theme::kText, TC_DATUM);
-  paragraph(gfx, text, top + 78, 3, Font::kSmall, theme::kTextMuted);
-  hint(gfx, action);
-}
-
-void PcVoiceApp::drawIdle(Gfx& gfx) {
-  auto& c = gfx.canvas();
-  const int16_t cx = theme::kWidth / 2;
-  const int16_t top = theme::kContentTop;
-  c.fillSmoothCircle(cx, top + 34, 26, theme::kAccentDim, theme::kBackground);
-  gfx.icon(Icon::kMic, cx, top + 34, 26, theme::kAccent, theme::kAccentDim);
-  gfx.text("O que eu faço no computador?", cx, top + 68, Font::kTitle, theme::kText, TC_DATUM);
-  const uint8_t example = static_cast<uint8_t>(((millis() - enteredAt_) / kExampleMs) % kExampleCount);
-  gfx.textFit(kExamples[example], cx, top + 94, theme::kWidth - 20, Font::kBody, theme::kTextMuted, TC_DATUM);
-  hint(gfx, "clique: falar · botão: voltar");
+  gfx.hint("botão: voltar");
 }
 
 void PcVoiceApp::drawRecording(Gfx& gfx) {
-  auto& c = gfx.canvas();
-  const int16_t cx = theme::kWidth / 2;
-  const int16_t cy = theme::kContentTop + 50;
-  const float pulse = 0.5f + 0.5f * sinf(millis() / 260.0f);
-  const int16_t ring = 27 + static_cast<int16_t>(18 * mic_->level()) + static_cast<int16_t>(3 * pulse);
-  c.fillSmoothCircle(cx, cy, ring, theme::kAccentDim, theme::kBackground);
-  c.fillSmoothCircle(cx, cy, 24, theme::kAccent, theme::kAccentDim);
-  gfx.icon(Icon::kMic, cx, cy, 26, theme::kAccentInk, theme::kAccent);
-  char timer[16];
-  snprintf(timer, sizeof(timer), "%lu s", static_cast<unsigned long>(mic_->elapsedMs() / 1000));
-  gfx.text("Ouvindo…", cx, theme::kContentTop + 100, Font::kBold, theme::kText, TC_DATUM);
-  gfx.text(timer, theme::kWidth - 12, theme::kContentTop + 6, Font::kSmall,
-           mic_->elapsedMs() > 25000 ? theme::kWarning : theme::kTextFaint, TR_DATUM);
-  hint(gfx, "clique: enviar · botão: cancelar");
+  const unsigned long seconds = mic_->elapsedMs() / 1000;
+  char timer[32];
+  snprintf(timer, sizeof(timer), "0:%02lu de 0:%02lu", seconds, static_cast<unsigned long>(Microphone::kMaxSeconds));
+  mascot_.setMood(Mascot::Mood::kListening);
+  mascot_.setLevel(mic_->level());
+  mascot_.scene(gfx, "Ouvindo…", timer);
+  gfx.hint("clique: enviar · botão: cancelar");
 }
 
 void PcVoiceApp::drawWorking(Gfx& gfx) {
@@ -289,86 +237,81 @@ void PcVoiceApp::drawWorking(Gfx& gfx) {
     drawConfirm(gfx);
     return;
   }
-  const int16_t cx = theme::kWidth / 2;
-  const int16_t top = theme::kContentTop;
-  char line[288];
+  char title[48];
+  snprintf(title, sizeof(title), "Enviando…");
+  const Quote heard(voice_.heard);
+  const char* detail = heard.text;
+  Mascot::Mood mood = Mascot::Mood::kThinking;
   switch (voice_.stage) {
     case voice::Stage::kTranscribing:
-      snprintf(line, sizeof(line), "%s", voice_.detail[0] != '\0' ? voice_.detail : "Entendendo a sua fala…");
+      snprintf(title, sizeof(title), "Entendendo a sua fala…");
+      if (voice_.detail[0] != '\0') detail = voice_.detail;
       break;
     case voice::Stage::kThinking:
-      snprintf(line, sizeof(line), "Pensando no que fazer…");
+      snprintf(title, sizeof(title), "Pensando no que fazer…");
       break;
     case voice::Stage::kConfirm:
-      snprintf(line, sizeof(line), "Fazendo…");
+      snprintf(title, sizeof(title), "Fazendo…");
+      mood = Mascot::Mood::kWalking;
       break;
     case voice::Stage::kRunning:
       if (voice_.total > 1) {
-        snprintf(line, sizeof(line), "%u de %u: %s", voice_.step, voice_.total, voice_.detail);
+        snprintf(title, sizeof(title), "Fazendo %u de %u…", voice_.step, voice_.total);
       } else {
-        snprintf(line, sizeof(line), "%s", voice_.detail);
+        snprintf(title, sizeof(title), "Fazendo…");
       }
+      detail = voice_.detail;
+      mood = Mascot::Mood::kWalking;
       break;
     default:
-      snprintf(line, sizeof(line), "Enviando para o computador…");
       break;
   }
-  gfx.spinner(cx, top + 32, 16, theme::kAccent, theme::kBackground);
-  const int16_t y = paragraph(gfx, line, top + 60, 2, Font::kBold, theme::kText);
-  quote(gfx, voice_.heard, y + 6, 2);
-  hint(gfx, "botão: cancelar");
+  mascot_.setMood(mood);
+  mascot_.scene(gfx, title, detail);
+  gfx.hint("botão: cancelar");
 }
 
 void PcVoiceApp::drawConfirm(Gfx& gfx) {
-  const int16_t cx = theme::kWidth / 2;
+  constexpr int16_t cx = theme::kWidth / 2;
+  constexpr int16_t kButtonWidth = 120;
+  constexpr int16_t kButtonHeight = 28;
   const int16_t top = theme::kContentTop;
   gfx.text("Posso fazer isto?", cx, top + 8, Font::kTitle, theme::kText, TC_DATUM);
-  const int16_t y = paragraph(gfx, voice_.detail, top + 34, 3, Font::kBody, theme::kWarning);
-  quote(gfx, voice_.heard, y + 2, 1);
-  const int16_t w = 112;
-  const int16_t buttonY = theme::kHeight - 34;
+  const int16_t y = gfx.textBlock(voice_.detail, cx, top + 38, theme::kWidth - 32, Font::kBody, theme::kWarning, 2,
+                                  TC_DATUM);
+  gfx.textFit(Quote(voice_.heard).text, cx, y + 4, theme::kWidth - 32, Font::kSmall, theme::kTextFaint, TC_DATUM);
+  const int16_t buttonY = theme::kHeight - theme::kHintHeight - kButtonHeight - 4;
   for (uint8_t i = 0; i < 2; ++i) {
     const bool yes = i == 1;
     const bool selected = yes == confirmYes_;
-    const int16_t x = yes ? cx + 6 : cx - 6 - w;
-    gfx.card(x, buttonY, w, 26, selected ? theme::kAccent : theme::kSurface,
+    const int16_t x = yes ? cx + 6 : cx - 6 - kButtonWidth;
+    gfx.card(x, buttonY, kButtonWidth, kButtonHeight, selected ? theme::kAccent : theme::kSurface,
              selected ? theme::kAccent : theme::kBorder);
-    gfx.text(yes ? "Fazer" : "Cancelar", x + w / 2, buttonY + 13 - gfx.lineHeight(Font::kBold) / 2, Font::kBold,
+    gfx.text(yes ? "Fazer" : "Cancelar", x + kButtonWidth / 2,
+             buttonY + (kButtonHeight - gfx.height(Font::kBold)) / 2, Font::kBold,
              selected ? theme::kAccentInk : theme::kTextMuted, TC_DATUM);
   }
+  gfx.hint("gire: escolher · clique: confirmar");
 }
 
 void PcVoiceApp::drawResult(Gfx& gfx) {
-  const int16_t cx = theme::kWidth / 2;
+  constexpr int16_t cx = theme::kWidth / 2;
   const int16_t top = theme::kContentTop;
-  gfx.icon(good_ ? Icon::kCheck : Icon::kCross, cx, top + 26, 26, good_ ? theme::kGood : theme::kError,
-           theme::kBackground);
-  const int16_t y = paragraph(gfx, message_, top + 48, 3, Font::kBody, theme::kText);
-  quote(gfx, voice_.heard, y + 4, 2);
-  hint(gfx, "clique: falar de novo · botão: voltar");
+  mascot_.setMood(good_ ? Mascot::Mood::kHappy : Mascot::Mood::kError);
+  mascot_.draw(gfx, cx, top + 46, 3);
+  gfx.text(good_ ? "Pronto" : "Não deu", cx, top + 52, Font::kTitle, theme::kText, TC_DATUM);
+  const int16_t y = gfx.textBlock(message_, cx, top + 79, theme::kWidth - 32, Font::kSmall, theme::kTextMuted, 2,
+                                  TC_DATUM);
+  gfx.textFit(Quote(voice_.heard).text, cx, y + 2, theme::kWidth - 32, Font::kSmall, theme::kTextFaint, TC_DATUM);
+  gfx.hint("clique: falar de novo · botão: voltar");
 }
 
 void PcVoiceApp::draw(Gfx& gfx) {
-  auto& c = gfx.canvas();
-  c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
+  gfx.canvas().fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   switch (stage_) {
-    case Stage::kIdle: {
-      const LinkState now = link();
-      if (now == LinkState::kReady) {
-        drawIdle(gfx);
-      } else {
-        drawLink(gfx, now);
-      }
-      break;
-    }
-    case Stage::kRecording:
-      drawRecording(gfx);
-      break;
-    case Stage::kWorking:
-      drawWorking(gfx);
-      break;
-    case Stage::kResult:
-      drawResult(gfx);
-      break;
+    case Stage::kIdle: drawIdle(gfx); break;
+    case Stage::kRecording: drawRecording(gfx); break;
+    case Stage::kWorking: drawWorking(gfx); break;
+    case Stage::kResult: drawResult(gfx); break;
   }
 }

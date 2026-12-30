@@ -40,6 +40,8 @@
 
 extern const uint8_t kRootCaBundle[] asm("_binary_data_cert_x509_crt_bundle_bin_start");
 
+int tftSpiHz = 40000000;  // panel clock (TftSetup.h)
+
 namespace {
 TFT_eSPI tft;
 CRGB leds[pins::kRgbCount];

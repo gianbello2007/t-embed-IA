@@ -21,7 +21,7 @@ src/
   usb/        KeyLayout (texto → teclas HID por layout), TransferProtocol (quadros, CRC, envio stop-and-wait), UsbService (troca de PHY, tarefas de digitação e de envio)
   script/     ScriptApi (interface C dos motores), PythonEngine (MicroPython), JsEngine (QuickJS-ng), ScriptSandbox (caminhos permitidos), ScriptRunner (tarefa do script e host)
   editor/     TextBuffer (documento por linhas sobre o MicroSD), Syntax (destaque), LineDiff (diferenças linha a linha)
-  ui/         tema, Gfx (fontes suaves, ícones, componentes, animações), ListView, teclado virtual, RichText (Markdown e TeX), FilePicker, Sheet (folha de ações e cartão de progresso)
+  ui/         tema, Canvas (desenho em memória, sem hardware), Gfx (letras, ícones, componentes, envio só do que mudou), Mascot (mascote em pixels), ListView, teclado virtual, RichText (Markdown e TeX), FilePicker, Sheet (folha de ações e cartão de progresso)
   apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, Scripts (+ ScriptRunApp), USB (+ HidTypeApp, CdcSendApp), Hardware Lab (apps/lab: 11 telas de teste), Sistema, Configurações
   main.cpp    ponto de entrada Arduino mínimo
 include/      contratos públicos dos módulos
@@ -52,7 +52,7 @@ boot
   -> UsbService: só carrega as preferências do teclado (tembed-usb); o USB continua no modo console
   -> CC1101: reset e SPWD (ocioso ele gasta cerca de 1,7 mA; dormindo, 200 nA)
   -> PowerManager, HealthMonitor::attach (registra o boot em LOGS/system.log quando o MicroSD está montado)
-  -> Gfx: sprite de quadro 320 x 170 na PSRAM + sprite de captura para transições
+  -> Gfx: três quadros de 320 x 170 na PSRAM (desenho, o que está no display e a tela que sai na transição); SPI da tela a 80 MHz (40 no modo de segurança ou se escolhido em Tela)
   -> AppManager com o app Início na base da pilha
   -> HealthMonitor::finishBoot (limpa a etapa) e startWatchdog: o laço principal entra no watchdog de tarefas (30 s)
 ```
@@ -73,9 +73,9 @@ System::tick (sem bloqueio):
 
 ### AppManager
 
-- Pilha de até 8 apps. `push`/`pop`/`home` com transição deslizante de 220 ms entre um instantâneo do quadro anterior e o novo.
+- Pilha de até 8 apps. `push`/`pop`/`home` com transição deslizante de 240 ms. A tela nova é desenhada uma vez no começo; os quadros da transição só copiam pixels.
 - Botão de usuário: clique volta um nível (se o app não consumir o evento); toque longo volta ao Início.
-- Barra de status de 18 px: título do app à esquerda; relógio, MicroSD, sinal do Wi-Fi e bateria à direita.
+- Barra de status de 22 px: título do app à esquerda; faísca (IA trabalhando), relógio, sinal do Wi-Fi e bateria à direita. O MicroSD só aparece quando falta.
 - Toasts com animação. Escurecer e desligar a tela ficam no `PowerManager` (o primeiro toque só acorda a tela).
 - Cada quadro tem o tempo medido (desenho + envio ao display) e entregue ao `HealthMonitor` (média e pior caso no Sistema e no relatório).
 - Os apps recebem um `Services` com ponteiros para display, entrada, LEDs, armazenamento, Wi-Fi, bateria, configurações, relógio, IA, histórico e microfone; nenhum app toca GPIO ou SPI diretamente.
@@ -180,8 +180,24 @@ As demais tarefas só serão criadas quando uma fase precisar delas e depois da 
 
 ## Renderização
 
-A interface usa TFT_eSPI diretamente, sem LVGL: cada quadro é desenhado em um sprite de 16 bits na PSRAM e enviado inteiro ao display (cerca de 22 ms a 40 MHz), o que elimina cintilação e permite transições. As fontes suaves são descritas em [FONTS.md](FONTS.md). Um quadro só é desenhado quando o app pede (mudança, animação, toast) ou a cada 1 s para o relógio; com a tela desligada nenhum quadro é desenhado. O tempo de cada quadro aparece no Sistema e no relatório de diagnóstico, para medir na placa em vez de estimar.
+A interface não usa LVGL. O TFT_eSPI só inicializa o painel e recebe os pixels; o resto é do firmware:
+
+- **`Canvas`** desenha em memória (RGB565 na ordem de bytes do painel): retângulos, cantos arredondados, círculos, linhas e máscaras de alfa, tudo com borda suave misturada com o que já está no quadro. Não toca no hardware, então o mesmo código gera as imagens do simulador.
+- **`Gfx`** escreve texto a partir das tabelas de `include/ui/fonts/` (busca binária por caractere, sem cópia para a RAM), desenha ícones e componentes (cartão, etiqueta, dica, barra, onda de voz) e envia ao display **só as linhas e colunas que mudaram** em relação ao quadro anterior.
+- **SPI da tela a 80 MHz** na interface (o Bruce usa essa velocidade nesta placa). Um quadro inteiro leva cerca de 11 ms em vez de 22; um passo numa lista envia uns 6% da tela por quadro. O boot, o teste de tela e o modo de segurança ficam em 40 MHz, e Configurações → Tela → "Velocidade da tela" volta para 40.
+- **Ordem de cores BGR**, a da LilyGo e do Bruce (`include/TftSetup.h`).
+- Um quadro só é desenhado quando o app pede (mudança, animação, toast) ou a cada 1 s para o relógio; com a tela desligada nenhum quadro é desenhado. O tempo de cada quadro aparece no Sistema e no relatório de diagnóstico, para medir na placa em vez de estimar.
+
+As fontes e os ícones são descritos em [FONTS.md](FONTS.md).
+
+### Identidade visual
+
+Tema escuro quente (`include/ui/Theme.h`): fundo quase preto, texto creme, um só destaque, a terracota `#D97757`. Verde, amarelo e vermelho só para estado. Títulos em serifa (Source Serif 4), interface em Inter, código em DejaVu Sans Mono. O mascote (`include/ui/Mascot.h`) mostra o que a placa está fazendo: parado, ouvindo, pensando, contente ou com problema. Toda tela com ação diz no rodapé o que o clique, o giro e o botão fazem (`Gfx::hint`).
+
+### Simulador
+
+`bash tests/sim/run.sh [pasta]` compila as telas reais para o computador (C++11, com ASan e UBSan), com serviços de mentira em `tests/sim/`, percorre os apps e grava um PNG de cada tela e GIFs das animações. Ele falha se o painel ficar diferente do quadro depois de um envio parcial, se um passo de lista enviar pixels demais ou se um texto das telas usar um caractere que as fontes não têm. O CI roda o simulador e guarda as imagens no artefato `telas`. Ele não mede a velocidade da placa.
 
 ## Próximo marco
 
-As fases 0 a 9 estão completas no código (1.0.0-rc.7). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.
+As fases 0 a 9 estão completas no código (1.1.0-rc.2). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.

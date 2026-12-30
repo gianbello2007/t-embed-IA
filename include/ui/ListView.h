@@ -17,7 +17,9 @@ struct ListRow {
   bool chevron{false};
 };
 
-// Vertical menu with an animated highlight and smooth scrolling.
+// Vertical menu: the highlight glides to the selected row, the list scrolls
+// smoothly, gives a small nudge at both ends, and a selected title too long
+// for its row runs once to its end and back.
 class ListView {
  public:
   using RowFn = std::function<ListRow(uint16_t index, char* scratch, size_t scratchSize)>;
@@ -35,10 +37,14 @@ class ListView {
 
  private:
   void step(int16_t viewRows);
+  void moved();
 
   uint16_t count_{0};
   uint16_t selected_{0};
   float highlight_{0};  // animated row index
   float scroll_{0};     // animated first visible row (fractional)
+  float nudge_{0};      // pixels past an end, decaying
   uint32_t lastStep_{0};
+  uint32_t selectedAt_{0};
+  int16_t overflow_{0};  // pixels of the selected title that do not fit
 };

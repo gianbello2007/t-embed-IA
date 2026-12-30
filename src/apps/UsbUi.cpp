@@ -19,7 +19,7 @@ bool activate(Services& services, UsbService& usb) {
 const char* linkLabel(const UsbService& usb, uint16_t& color) {
   if (!usb.active()) {
     color = theme::kTextMuted;
-    return "Modo console: o USB é o console serial e o Web Flasher";
+    return "Console serial e Web Flasher";
   }
   if (!usb.mounted()) {
     color = theme::kWarning;
@@ -30,7 +30,7 @@ const char* linkLabel(const UsbService& usb, uint16_t& color) {
     return "O computador está em repouso";
   }
   color = theme::kGood;
-  return "Conectado ao computador: teclado e porta de dados";
+  return "Conectado: teclado e porta de dados";
 }
 
 }  // namespace usbui

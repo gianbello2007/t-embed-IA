@@ -14,7 +14,7 @@
 
 namespace {
 
-constexpr int16_t kPromptHeight = 18;
+constexpr int16_t kPromptHeight = 20;
 constexpr int16_t kAreaTop = theme::kContentTop;
 constexpr int16_t kAreaBottom = theme::kHeight - kPromptHeight;
 constexpr int16_t kMargin = 6;
@@ -47,7 +47,7 @@ uint32_t nowSeconds() {
 uint16_t colorOf(uint8_t kind) {
   switch (kind) {
     case 3:  // kError
-      return theme::kError;
+      return theme::kErrorText;
     case 4:  // kOk
       return theme::kGood;
     case 5:  // kMuted
@@ -395,8 +395,8 @@ void TerminalApp::openMenu() {
     snprintf(detail, sizeof(detail), "%u", static_cast<unsigned>(blocks_.size()));
     sheet_.add(kMenuBlocks, Icon::kCode, "Blocos de código", detail, theme::kAccent);
   }
-  sheet_.add(kMenuQuick, Icon::kTerminal, "Comandos rápidos");
-  if (!history_.empty()) sheet_.add(kMenuRecent, Icon::kChevronRight, "Recentes");
+  sheet_.add(kMenuQuick, Icon::kStar, "Comandos rápidos");
+  if (!history_.empty()) sheet_.add(kMenuRecent, Icon::kClock, "Recentes");
   sheet_.add(kMenuAiMode, Icon::kChat, aiMode_ ? "Sair do modo IA" : "Modo IA",
              aiMode_ ? nullptr : "tudo vai para a IA");
   const PString here = cmdline::pretty(cwd_.c_str());
@@ -433,7 +433,7 @@ void TerminalApp::openRecent() {
   const size_t count = std::min<size_t>(history_.size(), 14);
   for (size_t i = 0; i < count; ++i) {
     const size_t index = history_.size() - 1 - i;
-    sheet_.add(kRecentBase + static_cast<int>(index), Icon::kChevronRight, history_[index].c_str());
+    sheet_.add(kRecentBase + static_cast<int>(index), Icon::kClock, history_[index].c_str());
   }
 }
 
@@ -610,7 +610,7 @@ void TerminalApp::askAi(const PString& prompt, const ChatAttachment* attachment)
   streamView_.clear();
   lastStreamLayout_ = 0;
   scrollToEnd();
-  services_->rgb->setActivity(true, theme::kAccent);
+  services_->rgb->setActivity(true, theme::kLedAccent);
   invalidate();
 }
 
@@ -882,7 +882,7 @@ void TerminalApp::finishJob() {
 void TerminalApp::tick() {}
 
 void TerminalApp::drawEntry(Gfx& gfx, const Entry& entry, int16_t y, int16_t clipTop, int16_t clipBottom) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   if (entry.kind == Kind::kAi) {
     const int16_t top = max<int16_t>(y + 1, clipTop);
     const int16_t bottom = min<int16_t>(y + entry.height - 4, clipBottom);
@@ -902,7 +902,7 @@ void TerminalApp::drawEntry(Gfx& gfx, const Entry& entry, int16_t y, int16_t cli
     if (prompt && r == 0) {
       const size_t marker = entry.kind == Kind::kCommand ? 2 : 4;  // "$ " / "ia> "
       const size_t n = std::min(marker, length);
-      gfx.textN(text, n, x, rowY, Font::kMono, entry.kind == Kind::kCommand ? theme::kAccent : theme::kInfo);
+      gfx.textN(text, n, x, rowY, Font::kMono, theme::kAccent);
       x += gfx.measure(text, n, Font::kMono);
       text += n;
       length -= n;
@@ -912,32 +912,29 @@ void TerminalApp::drawEntry(Gfx& gfx, const Entry& entry, int16_t y, int16_t cli
 }
 
 void TerminalApp::drawPrompt(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   const int16_t y = kAreaBottom;
   c.fillRect(0, y, theme::kWidth, kPromptHeight, theme::kSurface);
-  c.drawFastHLine(0, y, theme::kWidth, theme::kBorder);
   PString prompt;
-  uint16_t color = theme::kAccent;
+  const uint16_t color = theme::kAccent;
   if (aiMode_) {
     prompt = "ia ›";
-    color = theme::kInfo;
   } else {
     prompt = cmdline::pretty(cwd_.c_str());
     prompt += " $";
   }
-  gfx.textFit(prompt.c_str(), kMargin, y + 3, 190, Font::kSmall, color);
+  gfx.textFit(prompt.c_str(), kMargin, y + 2, 170, Font::kMono, color);
   if (streaming_ || job_.active()) {
-    gfx.spinner(theme::kWidth - 12, y + kPromptHeight / 2, 5, theme::kAccent, theme::kSurface);
+    gfx.spark(theme::kWidth - 13, y + kPromptHeight / 2, 6, theme::kAccent);
     const char* label = streaming_ ? (streamText_.empty() ? "pensando" : "recebendo") : jobLabel_;
-    gfx.text(label, theme::kWidth - 22, y + 3, Font::kSmall, theme::kTextMuted, TR_DATUM);
+    gfx.text(label, theme::kWidth - 24, y + 2, Font::kSmall, theme::kTextMuted, TR_DATUM);
   } else {
-    gfx.text(aiMode_ ? "clique: perguntar" : "clique: digitar", theme::kWidth - kMargin, y + 3, Font::kSmall,
-             theme::kTextFaint, TR_DATUM);
+    gfx.hint(aiMode_ ? "clique: perguntar" : "clique: digitar", y + 1, TR_DATUM, theme::kWidth - kMargin, 140);
   }
 }
 
 void TerminalApp::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   const uint32_t now = millis();
   const float dt = min(0.1f, (now - lastStep_) / 1000.0f);
   lastStep_ = now;
@@ -957,13 +954,9 @@ void TerminalApp::draw(Gfx& gfx) {
   int16_t y = origin + (entries_.empty() ? 0 : entries_.back().top + entries_.back().height);
   if (streaming_) {
     if (streamText_.empty()) {
-      for (uint8_t i = 0; i < 3; ++i) {
-        const float phase = sinf(now / 160.0f - i * 0.9f);
-        const int16_t dy = static_cast<int16_t>(phase > 0 ? -3 * phase : 0);
-        const int16_t cy = y + 9 + dy;
-        if (cy > clipTop && cy < clipBottom) {
-          c.fillSmoothCircle(kMargin + 6 + i * 11, cy, 3, theme::kTextMuted, theme::kBackground);
-        }
+      if (y + 4 > clipTop && y + 18 < clipBottom) {
+        gfx.spark(kMargin + 6, y + 11, 7, theme::kAccent);
+        gfx.text("pensando…", kMargin + 20, y + 4, Font::kSmall, theme::kTextMuted);
       }
     } else {
       const int16_t top = max<int16_t>(y + 1, clipTop);

@@ -17,7 +17,7 @@ class CdcSendApp : public App {
   // Configure before pushing.
   void open(const char* path, uint32_t size);
 
-  const char* name() const override { return "Enviar ao computador"; }
+  const char* name() const override { return "Enviar ao PC"; }
   Icon icon() const override { return Icon::kSend; }
   void onEnter() override;
   void onExit() override;

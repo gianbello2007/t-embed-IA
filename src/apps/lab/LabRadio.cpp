@@ -97,7 +97,7 @@ bool LabCc1101Screen::animating() const {
 }
 
 void LabCc1101Screen::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   char sub[72];
   if (!probed_) {
     snprintf(sub, sizeof(sub), "verificando…");
@@ -106,16 +106,16 @@ void LabCc1101Screen::draw(Gfx& gfx) {
   } else {
     snprintf(sub, sizeof(sub), "%s (0x%02X/0x%02X)", services_->cc1101->error(), partnum_, version_);
   }
-  labui::header(gfx, Icon::kWifi, "CC1101 · só recepção", sub, responded_ ? theme::kGood : theme::kError);
+  labui::header(gfx, Icon::kRadio, "CC1101 · só recepção", sub, responded_ ? theme::kGood : theme::kError);
 
   // RF level panel.
   const int16_t py = theme::kContentTop + 44;
-  gfx.card(6, py, theme::kWidth - 12, 38, theme::kSurface, theme::kBorder);
+  gfx.card(8, py, theme::kWidth - 16, 38, theme::kSurface, theme::kSurface);
   char text[32];
   if (receiving_) {
     snprintf(text, sizeof(text), "%.0f dBm", rssi_);
-    gfx.text(text, 14, py + 6, Font::kTitle, theme::kText);
-    const int16_t gx = 120, gw = theme::kWidth - gx - 14, gh = 26;
+    gfx.text(text, 20, py + 6, Font::kTitle, theme::kText);
+    const int16_t gx = 120, gw = theme::kWidth - gx - 20, gh = 26;
     for (uint8_t i = 0; i < 80; ++i) {
       const float v = rssiLevel(history_[(historyIndex_ + i) % 80]);
       const int16_t bh = static_cast<int16_t>(gh * v);
@@ -125,8 +125,8 @@ void LabCc1101Screen::draw(Gfx& gfx) {
     const int16_t peakY = py + 6 + gh - static_cast<int16_t>(gh * rssiLevel(rssiPeak_));
     c.drawFastHLine(gx, peakY, gw, theme::kTextFaint);
   } else {
-    gfx.text("Recepção desligada", 14, py + 4, Font::kBody, theme::kTextMuted);
-    gfx.text("este firmware não transmite pelo CC1101", 14, py + 21, Font::kSmall, theme::kTextFaint);
+    gfx.text("Recepção desligada", 20, py + 1, Font::kBody, theme::kTextMuted);
+    gfx.text("este firmware não transmite pelo CC1101", 20, py + 20, Font::kSmall, theme::kTextFaint);
   }
 
   list_.draw(gfx, py + 42, theme::kHeight - (py + 42), [&](uint16_t i, char* s, size_t n) {
@@ -186,18 +186,16 @@ bool LabNrf24Screen::handle(const InputEvent& event) {
 void LabNrf24Screen::draw(Gfx& gfx) {
   const radio::Nrf24Verdict verdict = radio::nrf24Classify(result_);
   const bool present = probed_ && verdict == radio::Nrf24Verdict::kPresent;
-  labui::header(gfx, Icon::kWifi, "nRF24L01+ (módulo externo)",
+  labui::header(gfx, Icon::kRadio, "nRF24L01+ (módulo externo)",
                 probed_ ? radio::nrf24VerdictText(verdict) : "não sondado",
                 !probed_ ? theme::kTextMuted : present ? theme::kGood : theme::kWarning);
   int16_t y = theme::kContentTop + 46;
   if (!probed_) {
-    gfx.textFit("A LilyGO trata o nRF24 como expansão opcional: confira se o módulo está", 12, y, theme::kWidth - 24,
-                Font::kSmall, theme::kTextMuted);
-    gfx.textFit("encaixado. Os pinos 43/44 também servem à UART externa: desconecte-a.", 12, y + 15,
-                theme::kWidth - 24, Font::kSmall, theme::kTextMuted);
-    gfx.textFit("A sonda lê registradores e liga o modo de espera; nada é transmitido.", 12, y + 30,
-                theme::kWidth - 24, Font::kSmall, theme::kTextMuted);
-    labui::hint(gfx, "apertar: sondar");
+    y = gfx.textBlock("A LilyGO trata o nRF24 como expansão opcional: confira se o módulo está encaixado.", 12, y,
+                      theme::kWidth - 24, Font::kSmall, theme::kTextMuted, 2);
+    gfx.textBlock("Os pinos 43 e 44 também servem à UART externa: desconecte-a. A sonda só lê registradores; nada é "
+                  "transmitido.", 12, y + 4, theme::kWidth - 24, Font::kSmall, theme::kTextMuted, 3);
+    labui::hint(gfx, "clique: sondar");
   } else {
     if (services_->nrf24->error()[0] != '\0') {
       labui::row(gfx, y, "Erro", services_->nrf24->error(), theme::kError);
@@ -216,7 +214,7 @@ void LabNrf24Screen::draw(Gfx& gfx) {
     y += 14;
     labui::row(gfx, y, "Ligar (standby)", result_.powerUp ? "ok, desligado de novo" : "não confirmado",
                result_.powerUp ? theme::kGood : theme::kWarning);
-    labui::hint(gfx, "apertar: sondar de novo");
+    labui::hint(gfx, "clique: sondar de novo");
   }
   sheet_.draw(gfx);
 }

@@ -823,14 +823,31 @@ void RichText::layout(Gfx& gfx, const char* text, size_t length, int16_t width, 
 
 void RichText::draw(Gfx& gfx, int16_t x, int16_t y, int16_t clipTop, int16_t clipBottom,
                     uint16_t textColor) const {
-  TFT_eSprite& canvas = gfx.canvas();
+  Canvas& canvas = gfx.canvas();
   // Pass 1: backgrounds (code boxes extend into the padding around them).
+  // One rounded box behind each run of code lines.
+  for (size_t i = 0; i < lines_.size();) {
+    if (lines_[i].kind != kCodeLine) {
+      ++i;
+      continue;
+    }
+    const int16_t boxTop = y + lines_[i].y - kCodePad;
+    int16_t boxBottom = boxTop;
+    while (i < lines_.size() && lines_[i].kind == kCodeLine) {
+      boxBottom = y + lines_[i].y + lines_[i].height + kCodePad;
+      ++i;
+    }
+    if (boxTop >= clipBottom) break;
+    if (boxBottom > clipTop) {
+      canvas.fillSmoothRoundRect(x, boxTop, width_, boxBottom - boxTop, 7, theme::kCodeBackground);
+    }
+  }
   for (const Line& line : lines_) {
     const int16_t top = y + line.y;
     if (top + line.height + kCodePad <= clipTop) continue;
     if (top - kCodePad >= clipBottom) break;
     if (line.kind == kCodeLine) {
-      canvas.fillRect(x, top - kCodePad, width_, line.height + 2 * kCodePad, theme::kCodeBackground);
+      continue;
     } else if (line.kind == kQuoteLine) {
       canvas.fillRect(x + 2, top, 2, line.height, theme::kAccentDim);
     } else if (line.kind == kRule) {

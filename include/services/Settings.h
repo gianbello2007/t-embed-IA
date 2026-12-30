@@ -7,7 +7,8 @@
 struct SettingsData {
   uint8_t brightness{16};          // 1..16 (AW9364 steps)
   bool invertColors{false};        // panel inversion toggle (TFT_INVERSION_ON is the default)
-  bool swapRedBlue{false};         // RGB/BGR order fix
+  bool swapRedBlue{false};         // for panels wired RGB instead of BGR
+  bool fastDisplay{true};          // panel clock: 80 MHz, or 40 MHz
   bool invertEncoder{false};
   uint8_t encoderStep{2};          // quadrature transitions per detent: 1, 2 or 4
   uint8_t timezone{0};             // index into Settings::kTimezones
@@ -15,6 +16,7 @@ struct SettingsData {
   uint16_t screenTimeoutS{60};     // dim after inactivity; 0 = never
   uint16_t screenOffS{300};        // turn the screen off after inactivity; 0 = never
   bool powerSave{true};            // CPU at 80 MHz while the screen is off
+  char userName[25]{};             // for the greeting; empty = none
 };
 
 class Settings {

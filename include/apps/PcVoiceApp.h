@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/App.h"
+#include "ui/Mascot.h"
 #include "usb/UsbService.h"
 
 class Microphone;
@@ -17,7 +18,8 @@ class PcVoiceApp : public App {
   void begin(Microphone& mic, UsbService& usb);
 
   const char* name() const override { return "Voz no PC"; }
-  Icon icon() const override { return Icon::kMic; }
+  const char* summary() const override { return "Fale e o computador faz"; }
+  Icon icon() const override { return Icon::kComputer; }
   void onEnter() override;
   void onExit() override;
   bool handle(const InputEvent& event) override;
@@ -40,7 +42,6 @@ class PcVoiceApp : public App {
   void record();
   void send();
   void finish(bool good, const char* message);
-  void drawLink(Gfx& gfx, LinkState link);
   void drawIdle(Gfx& gfx);
   void drawRecording(Gfx& gfx);
   void drawWorking(Gfx& gfx);
@@ -49,6 +50,7 @@ class PcVoiceApp : public App {
 
   Microphone* mic_{nullptr};
   UsbService* usb_{nullptr};
+  Mascot mascot_;
   Stage stage_{Stage::kIdle};
   LinkState shownLink_{LinkState::kUsbOff};
   UsbService::SendStatus sent_{};
@@ -58,4 +60,5 @@ class PcVoiceApp : public App {
   bool good_{false};
   char message_[241]{};
   uint32_t enteredAt_{0};
+  uint32_t shownExample_{0};
 };

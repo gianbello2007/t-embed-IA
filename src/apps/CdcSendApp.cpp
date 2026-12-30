@@ -104,26 +104,23 @@ bool CdcSendApp::animating() const {
 }
 
 void CdcSendApp::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
 
   // File card.
   char size[24];
   FilePicker::formatSize(size_, size, sizeof(size));
-  gfx.card(8, theme::kContentTop + 6, theme::kWidth - 16, 40, theme::kSurface, theme::kBorder);
-  gfx.icon(Icon::kSend, 28, theme::kContentTop + 26, 18, theme::kAccent, theme::kSurface);
-  gfx.textFit(paths::base(path_.c_str()), 46, theme::kContentTop + 10, theme::kWidth - 120, Font::kBold, theme::kText);
-  gfx.textFit(path_.c_str(), 46, theme::kContentTop + 28, theme::kWidth - 120, Font::kSmall, theme::kTextFaint);
-  gfx.text(size, theme::kWidth - 16, theme::kContentTop + 18, Font::kSmall, theme::kTextMuted, TR_DATUM);
+  gfx.headerCard(theme::kContentTop + 4, Icon::kUpload, paths::base(path_.c_str()), path_.c_str(), theme::kAccent,
+                 theme::kTextMuted, gfx.textWidth(size, Font::kSmall) + 10);
+  gfx.text(size, theme::kWidth - 20, theme::kContentTop + 15, Font::kSmall, theme::kTextMuted, TR_DATUM);
 
-  const int16_t top = theme::kContentTop + 54;
+  const int16_t top = theme::kContentTop + 50;
   char line[96];
   if (!usb_->active()) {
     gfx.text("O modo USB está desligado", 12, top, Font::kBold, theme::kText);
     gfx.textFit("Ao ativar, o console serial e o Web Flasher ficam indisponíveis até reiniciar.", 12, top + 20,
                 theme::kWidth - 24, Font::kSmall, theme::kTextMuted);
-    gfx.text("clique: ativar e enviar · botão: voltar", theme::kWidth / 2, theme::kHeight - 14, Font::kSmall,
-             theme::kTextFaint, TC_DATUM);
+    gfx.hint("clique: ativar e enviar · botão: voltar");
     sheet_.draw(gfx);
     return;
   }
@@ -134,11 +131,11 @@ void CdcSendApp::draw(Gfx& gfx) {
     case SendState::kIdle:
     case SendState::kWaitingReceiver:
       gfx.spinner(22, top + 9, 7, theme::kAccent, theme::kBackground);
-      gfx.text(usb_->receiverConnected() ? "Receptor conectado, oferecendo o arquivo…"
+      gfx.text(usb_->receiverConnected() ? "Receptor conectado, oferecendo…"
                                          : "Aguardando o receptor no computador",
                36, top, Font::kBold, theme::kText);
-      gfx.text("No computador:", 12, top + 24, Font::kSmall, theme::kTextMuted);
-      gfx.text("python tembed_receiver.py --pasta Recebidos", 12, top + 40, Font::kMono, theme::kAccent);
+      gfx.text("No computador, com Python 3:", 12, top + 24, Font::kSmall, theme::kTextMuted);
+      gfx.text("tembed_receiver.py --pasta Recebidos", 12, top + 40, Font::kMono, theme::kAccent);
       gfx.textFit(usb_->mounted() ? "Nada é gravado lá sem o receptor aberto." : "Conecte o cabo USB ao computador.",
                   12, top + 60, theme::kWidth - 24, Font::kSmall, usb_->mounted() ? theme::kTextFaint : theme::kWarning);
       break;
@@ -150,7 +147,7 @@ void CdcSendApp::draw(Gfx& gfx) {
     case SendState::kEnding: {
       gfx.text(status_.state == SendState::kEnding ? "Conferindo no computador (CRC)…" : "Enviando…", 12, top,
                Font::kBold, theme::kText);
-      gfx.progress(12, top + 24, theme::kWidth - 24, 10, progress, theme::kAccent, theme::kSurfaceHigh);
+      gfx.progress(12, top + 26, theme::kWidth - 24, 8, progress, theme::kAccent, theme::kSurfaceHigh);
       char done[24];
       FilePicker::formatSize(status_.confirmed, done, sizeof(done));
       char speed[24];
@@ -182,6 +179,6 @@ void CdcSendApp::draw(Gfx& gfx) {
       hint = "clique: tentar de novo · botão: fechar";
       break;
   }
-  gfx.text(hint, theme::kWidth / 2, theme::kHeight - 14, Font::kSmall, theme::kTextFaint, TC_DATUM);
+  gfx.hint(hint);
   sheet_.draw(gfx);
 }

@@ -5,7 +5,7 @@
 #include "services/FileOps.h"
 
 namespace {
-constexpr int16_t kHeaderHeight = 40;
+constexpr int16_t kHeaderHeight = 44;
 
 struct Shortcut {
   const char* label;
@@ -205,7 +205,7 @@ void UsbApp::activateRow(Row row) {
       break;
     case kConsole:
       sheet_.open("Voltar ao modo console?");
-      sheet_.add(kConfirmConsole, Icon::kSystem, "Reiniciar no modo console", "console e Web Flasher",
+      sheet_.add(kConfirmConsole, Icon::kRefresh, "Reiniciar no modo console", "console e Web Flasher",
                  theme::kAccent);
       sheet_.add(0, Icon::kCross, "Continuar no modo USB");
       break;
@@ -283,7 +283,7 @@ ListRow UsbApp::row(uint16_t index, char* s, size_t n) {
   switch (rows_[index]) {
     case kActivate:
       r.title = "Ativar modo USB";
-      r.icon = Icon::kUsb;
+      r.icon = Icon::kPower;
       r.titleColor = theme::kAccent;
       snprintf(s, n, "teclado + dados");
       break;
@@ -294,7 +294,7 @@ ListRow UsbApp::row(uint16_t index, char* s, size_t n) {
       break;
     case kTypeFile:
       r.title = "Digitar arquivo…";
-      r.icon = Icon::kEditor;
+      r.icon = Icon::kFile;
       r.chevron = true;
       break;
     case kKeys:
@@ -304,44 +304,44 @@ ListRow UsbApp::row(uint16_t index, char* s, size_t n) {
       break;
     case kSendFile:
       r.title = "Enviar arquivo ao computador…";
-      r.icon = Icon::kSend;
+      r.icon = Icon::kUpload;
       r.chevron = true;
       break;
     case kLayout:
       r.title = "Layout do computador";
-      r.icon = Icon::kSettings;
+      r.icon = Icon::kGlobe;
       snprintf(s, n, "%s", hid::shortName(p.layout));
       break;
     case kSpeed:
       r.title = "Velocidade";
-      r.icon = Icon::kSettings;
+      r.icon = Icon::kGauge;
       snprintf(s, n, "%s (%u/s)", UsbService::speedLabel(p.speed), UsbService::kSpeeds[p.speed]);
       break;
     case kNewline:
       r.title = "Quebra de linha";
-      r.icon = Icon::kChevronRight;
+      r.icon = Icon::kSliders;
       snprintf(s, n, "%s", UsbService::newlineLabel(p.newline));
       break;
     case kTabs:
       r.title = "Tabulação";
-      r.icon = Icon::kCode;
+      r.icon = Icon::kSliders;
       snprintf(s, n, "%s", p.tabsAsSpaces ? "4 espaços" : "tecla Tab");
       break;
     case kIndent:
       r.title = "Recuo no início da linha";
-      r.icon = Icon::kEditor;
+      r.icon = Icon::kSliders;
       snprintf(s, n, "%s", p.stripIndent ? "remover" : "manter");
       break;
     case kReceiver:
       r.title = "Programa receptor";
-      r.icon = Icon::kInfo;
+      r.icon = Icon::kComputer;
       r.chevron = true;
       snprintf(s, n, "%s", usb_->receiverConnected() ? "conectado" : "como usar");
       r.detailColor = usb_->receiverConnected() ? theme::kGood : 0;
       break;
     case kConsole:
       r.title = "Voltar ao modo console";
-      r.icon = Icon::kSystem;
+      r.icon = Icon::kTerminal;
       snprintf(s, n, "reinicia");
       break;
   }
@@ -350,25 +350,18 @@ ListRow UsbApp::row(uint16_t index, char* s, size_t n) {
 }
 
 void UsbApp::drawHeader(Gfx& gfx) {
-  const int16_t y = theme::kContentTop + 4;
-  gfx.card(6, y, theme::kWidth - 12, kHeaderHeight - 6, theme::kSurface, theme::kBorder);
+  const int16_t y = theme::kContentTop + 2;
   uint16_t color = theme::kTextMuted;
   const char* link = usbui::linkLabel(*usb_, color);
-  gfx.icon(Icon::kUsb, 24, y + 17, 18, usb_->active() ? color : theme::kTextMuted, theme::kSurface);
-  gfx.text(usb_->active() ? "Modo USB" : "Modo console", 40, y + 3, Font::kBold, theme::kText);
-  gfx.textFit(link, 40, y + 19, theme::kWidth - 130, Font::kSmall, color);
-  int16_t x = theme::kWidth - 14;
-  if (usb_->active() && usb_->capsLock()) {
-    const int16_t w = gfx.textWidth("CAPS", Font::kSmall) + 12;
-    gfx.pill(x - w, y + 9, w, 16, theme::kWarning);
-    gfx.text("CAPS", x - w / 2, y + 10, Font::kSmall, theme::kAccentInk, TC_DATUM);
-    x -= w + 6;
-  }
-  if (usb_->receiverConnected()) {
-    const int16_t w = gfx.textWidth("receptor", Font::kSmall) + 12;
-    gfx.pill(x - w, y + 9, w, 16, theme::kGood);
-    gfx.text("receptor", x - w / 2, y + 10, Font::kSmall, theme::kAccentInk, TC_DATUM);
-  }
+  const bool caps = usb_->active() && usb_->capsLock();
+  int16_t reserved = 0;
+  if (caps) reserved += gfx.textWidth("CAPS", Font::kSmall) + 20;
+  if (usb_->receiverConnected()) reserved += gfx.textWidth("receptor", Font::kSmall) + 20;
+  gfx.headerCard(y, Icon::kUsb, usb_->active() ? "Modo USB" : "Modo console", link,
+                 usb_->active() ? color : theme::kTextMuted, color, reserved);
+  int16_t x = theme::kWidth - 18;
+  if (caps) x -= gfx.badge("CAPS", x, y + 11, theme::kWarning, theme::kBackground, TR_DATUM) + 6;
+  if (usb_->receiverConnected()) gfx.badge("receptor", x, y + 11, theme::kGoodBackground, theme::kGoodText, TR_DATUM);
 }
 
 void UsbApp::drawReceiver(Gfx& gfx) {
@@ -392,11 +385,11 @@ void UsbApp::drawReceiver(Gfx& gfx) {
   uint16_t color = theme::kTextMuted;
   const char* state = usb_->receiverConnected() ? "Receptor conectado agora" : usbui::linkLabel(*usb_, color);
   if (usb_->receiverConnected()) color = theme::kGood;
-  gfx.textFit(state, 10, theme::kHeight - 16, theme::kWidth - 20, Font::kSmall, color);
+  gfx.textFit(state, 10, theme::kHeight - 18, theme::kWidth - 20, Font::kSmall, color);
 }
 
 void UsbApp::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   if (page_ == Page::kReceiver) {
     drawReceiver(gfx);

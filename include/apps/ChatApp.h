@@ -34,7 +34,8 @@ class ChatApp : public App {
   void startWithAttachment(const PString& path, uint32_t size, const char* mime,
                            const char* suggestion);
 
-  const char* name() const override { return "Chat IA"; }
+  const char* name() const override { return "Chat"; }
+  const char* summary() const override { return "Converse com o Claude ou o Gemini"; }
   const char* title() const override;
   Icon icon() const override { return Icon::kChat; }
   void onEnter() override;
@@ -78,6 +79,7 @@ class ChatApp : public App {
   bool handleChat(const InputEvent& event);
   void drawChat(Gfx& gfx);
   void drawMessage(Gfx& gfx, size_t index, int16_t y, int16_t clipTop, int16_t clipBottom);
+  void drawAuthor(Gfx& gfx, bool gemini, int16_t y, bool working);
   void drawStreaming(Gfx& gfx, int16_t y, int16_t clipTop, int16_t clipBottom);
   void drawEmpty(Gfx& gfx);
   void drawFooter(Gfx& gfx);
@@ -147,5 +149,5 @@ class ChatApp : public App {
   Keyboard keyboard_;
   FilePicker picker_;
   VoiceApp voice_;
-  mutable char title_[64]{};
+  Mascot mascot_;
 };

@@ -7,7 +7,7 @@
 #include "ui/Theme.h"
 
 namespace {
-constexpr int16_t kHeaderHeight = 16;
+constexpr int16_t kHeaderHeight = 18;
 constexpr int16_t kAreaTop = theme::kContentTop + kHeaderHeight;
 }  // namespace
 
@@ -165,7 +165,7 @@ bool CodeViewer::handle(const InputEvent& event) {
 
 void CodeViewer::draw(Gfx& gfx) {
   if (!laidOut_) layout(gfx);
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kCodeBackground);
 
   // Header: language, size, hint.
@@ -174,9 +174,8 @@ void CodeViewer::draw(Gfx& gfx) {
   snprintf(info, sizeof(info), "%s · %u linha%s%s", syntax::label(lang_),
            static_cast<unsigned>(block_.lines), block_.lines == 1 ? "" : "s",
            block_.closed ? "" : " · incompleto");
-  gfx.text(info, 6, theme::kContentTop + 2, Font::kSmall, block_.closed ? theme::kTextMuted : theme::kWarning);
-  gfx.text("clique: ações", theme::kWidth - 6, theme::kContentTop + 2, Font::kSmall, theme::kTextFaint,
-           TR_DATUM);
+  gfx.text(info, 10, theme::kContentTop + 2, Font::kSmall, block_.closed ? theme::kTextMuted : theme::kWarning);
+  gfx.hint("clique: ações", theme::kContentTop, TR_DATUM, theme::kWidth - 8, 120);
 
   char number[12];
   snprintf(number, sizeof(number), "%u", static_cast<unsigned>(lines_.size()));

@@ -9,6 +9,7 @@
 class SystemApp : public App {
  public:
   const char* name() const override { return "Sistema"; }
+  const char* summary() const override { return "Bateria, memória e diagnóstico"; }
   Icon icon() const override { return Icon::kSystem; }
   void onEnter() override;
   bool handle(const InputEvent& event) override;

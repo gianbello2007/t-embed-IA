@@ -16,9 +16,10 @@ void VoiceApp::open(Done done) {
 
 void VoiceApp::onEnter() {
   message_.clear();
+  for (float& bar : wave_) bar = 0;
   if (mic_->start()) {
     stage_ = Stage::kRecording;
-    services_->rgb->setActivity(true, 0xE5534B);
+    services_->rgb->setActivity(true, theme::kLedListening);
   } else {
     fail(mic_->error());
   }
@@ -49,7 +50,7 @@ void VoiceApp::transcribe() {
     return;
   }
   stage_ = Stage::kTranscribing;
-  services_->rgb->setActivity(true, 0x6EA8E6);
+  services_->rgb->setActivity(true, theme::kLedInfo);
 }
 
 bool VoiceApp::handle(const InputEvent& event) {
@@ -67,6 +68,11 @@ bool VoiceApp::handle(const InputEvent& event) {
 void VoiceApp::tick() {
   if (stage_ == Stage::kRecording) {
     mic_->poll();
+    if (millis() - waveAt_ >= 60) {
+      waveAt_ = millis();
+      wave_[waveNext_] = mic_->level();
+      waveNext_ = (waveNext_ + 1) % kWaveBars;
+    }
     if (!mic_->recording()) transcribe();  // reached the 30 s limit
     return;
   }
@@ -92,45 +98,38 @@ void VoiceApp::tick() {
 }
 
 void VoiceApp::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   const int16_t cx = theme::kWidth / 2;
-  const int16_t cy = 74;
-  const float pulse = 0.5f + 0.5f * sinf(millis() / 260.0f);
 
   if (stage_ == Stage::kRecording) {
-    const float level = mic_->level();
-    const int16_t ring = 26 + static_cast<int16_t>(18 * level) + static_cast<int16_t>(3 * pulse);
-    c.fillSmoothCircle(cx, cy, ring, theme::kAccentDim, theme::kBackground);
-    c.fillSmoothCircle(cx, cy, 24, theme::kError, theme::kAccentDim);
-    gfx.icon(Icon::kMic, cx, cy, 26, theme::kText, theme::kError);
+    mascot_.setMood(Mascot::Mood::kListening);
+    mascot_.setLevel(mic_->level());
+    mascot_.draw(gfx, cx, theme::kContentTop + 58, 4);
+    // Waveform: the newest bar on the right.
+    constexpr int16_t kStep = 4;
+    const int16_t left = cx - kWaveBars * kStep / 2;
+    const int16_t middle = theme::kContentTop + 84;
+    for (uint8_t i = 0; i < kWaveBars; ++i) {
+      const float level = wave_[(waveNext_ + i) % kWaveBars];
+      const int16_t h = 2 + static_cast<int16_t>(30 * min(1.0f, level));
+      const uint8_t age = static_cast<uint8_t>(60 + 195 * i / kWaveBars);
+      c.fillSmoothRoundRect(left + i * kStep, middle - h / 2, 2, h, 1,
+                            Canvas::alphaBlend(age, theme::kAccent, theme::kBackground));
+    }
     char timer[24];
     const uint32_t seconds = mic_->elapsedMs() / 1000;
-    snprintf(timer, sizeof(timer), "%02lu:%02lu / 00:30", static_cast<unsigned long>(seconds / 60),
-             static_cast<unsigned long>(seconds % 60));
-    gfx.text(timer, cx, 112, Font::kBody, theme::kText, TC_DATUM);
-    gfx.progress(60, 134, theme::kWidth - 120, 4,
-                 mic_->elapsedMs() / (Microphone::kMaxSeconds * 1000.0f), theme::kError,
-                 theme::kSurfaceHigh);
-    gfx.text("clique: parar e transcrever · botão: cancelar", cx, 148, Font::kSmall,
-             theme::kTextFaint, TC_DATUM);
+    snprintf(timer, sizeof(timer), "%lu:%02lu de 0:%02lu", static_cast<unsigned long>(seconds / 60),
+             static_cast<unsigned long>(seconds % 60), static_cast<unsigned long>(Microphone::kMaxSeconds));
+    gfx.text(timer, cx, theme::kContentTop + 107, Font::kSmall, theme::kTextMuted, TC_DATUM);
+    gfx.hint("clique: pronto · botão: cancelar");
   } else if (stage_ == Stage::kTranscribing) {
-    gfx.spinner(cx, cy, 22, theme::kInfo, theme::kBackground);
-    gfx.text("Transcrevendo com o Gemini…", cx, 112, Font::kBody, theme::kText, TC_DATUM);
-    gfx.text("botão: cancelar", cx, 148, Font::kSmall, theme::kTextFaint, TC_DATUM);
+    mascot_.setMood(Mascot::Mood::kThinking);
+    mascot_.scene(gfx, "Transcrevendo…", "o Gemini está passando sua fala para texto");
+    gfx.hint("botão: cancelar");
   } else {
-    gfx.icon(Icon::kCross, cx, cy - 6, 30, theme::kError, theme::kBackground);
-    char line[96];
-    size_t used = 0;
-    int16_t y = 98;
-    const char* text = message_.c_str();
-    for (uint8_t row = 0; row < 3 && text[used] != '\0'; ++row) {
-      const size_t step = gfx.wrapLine(text + used, Font::kBody, theme::kWidth - 30, line, sizeof(line));
-      if (step == 0) break;
-      gfx.text(line, cx, y, Font::kBody, theme::kText, TC_DATUM);
-      used += step;
-      y += 18;
-    }
-    gfx.text("clique: gravar de novo · botão: sair", cx, 152, Font::kSmall, theme::kTextFaint, TC_DATUM);
+    mascot_.setMood(Mascot::Mood::kError);
+    mascot_.scene(gfx, "Não deu certo", message_.c_str());
+    gfx.hint("clique: gravar de novo · botão: sair");
   }
 }

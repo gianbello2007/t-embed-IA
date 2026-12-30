@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Generate TFT_eSPI smooth fonts (.vlw format) as C arrays for the firmware.
+"""Generate the interface fonts as C tables for the firmware (ui/FontData.h).
 
 Usage (from the project root):
-    pip install pillow fonttools
-    python tools/gen_fonts.py
+    pip install pillow fonttools brotli
+    npm pack @fontsource/source-serif-4   # unpack it and point FONT_DIR at package/files
+    FONT_DIR=package/files python tools/gen_fonts.py
 
-Fonts used (both permissively licensed, see docs/FONTS.md):
+Fonts used (all permissively licensed, see docs/FONTS.md):
   * Inter (SIL Open Font License 1.1)       - interface text
+  * Source Serif 4 (SIL Open Font License)  - greeting, titles, clock
   * DejaVu Sans / Sans Mono (Bitstream Vera) - code and missing math glyphs
 
-Output: include/ui/fonts/*.h, each declaring `const uint8_t <name>[] PROGMEM`.
-The .vlw layout matches TFT_eSPI's Smooth_font.cpp loadMetrics(): a 24-byte
-big-endian header, 28 bytes of metrics per glyph sorted by code point, then
-8-bit alpha bitmaps.  Code points are limited to the BMP (uint16_t).
+Output: include/ui/fonts/*.h, each declaring a `FontData`: glyph records
+sorted by code point (BMP only) plus 8-bit alpha bitmaps.
 """
 from __future__ import annotations
 
+import io
 import os
-import struct
 import sys
 from pathlib import Path
 
@@ -49,7 +49,7 @@ def r(a: int, b: int) -> list[int]:
 ASCII = r(0x21, 0x7E)
 LATIN1 = r(0xA1, 0xFF)
 GREEK = r(0x391, 0x3A1) + r(0x3A3, 0x3A9) + r(0x3B1, 0x3C9) + [0x3D1, 0x3D5, 0x3F5]
-PUNCT = [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x20AC, 0x2122]
+PUNCT = [0x2039, 0x203A, 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x20AC, 0x2122]
 SUPERSUB = [0x2070, 0x2071] + r(0x2074, 0x208E) + [0x207F]
 ARROWS = r(0x2190, 0x2195) + [0x21B5, 0x21D0, 0x21D2, 0x21D4, 0x21E7]
 MATH = [
@@ -59,6 +59,7 @@ MATH = [
     0x2235, 0x223C, 0x2248, 0x2260, 0x2261, 0x2264, 0x2265, 0x226A, 0x226B, 0x2282,
     0x2283, 0x2286, 0x2287, 0x2295, 0x2297, 0x22A5, 0x22C5, 0x2102, 0x2115, 0x211A,
     0x211D, 0x2124, 0x2135, 0x2016, 0x2032, 0x2033,
+    0x230A, 0x230B, 0x27E8, 0x27E9,
 ]
 SYMBOLS = [0x2713, 0x2717, 0x2318, 0x232B, 0x23CE, 0x2423, 0x25B2, 0x25BC, 0x25B6, 0x25C0,
            0x25CF, 0x25CB, 0x2026]
@@ -71,58 +72,63 @@ DIGITS = [ord(c) for c in "0123456789:"]
 
 
 class Face:
+    """One font file at one size; WOFF2 files are unpacked in memory."""
+
     def __init__(self, path: Path, size: int):
-        self.font = ImageFont.truetype(str(path), size)
-        self.cmap = set(TTFont(str(path), lazy=True).getBestCmap().keys())
+        font = TTFont(str(path), lazy=True)
+        self.cmap = set(font.getBestCmap().keys())
+        if path.suffix == ".woff2":
+            font.flavor = None
+            data = io.BytesIO()
+            font.save(data)
+            data.seek(0)
+            self.font = ImageFont.truetype(data, size)
+        else:
+            self.font = ImageFont.truetype(str(path), size)
 
 
-def glyph(face: Face, code: int):
+def glyph(face: Face, code: int, baseline: int):
+    """(code, w, h, dx, dy, advance, alpha); dy counts from the top of the line box."""
     ch = chr(code)
     ascent, _ = face.font.getmetrics()
-    x0, y0, x1, y1 = face.font.getbbox(ch)
+    x0, y0, x1, y1 = (int(v) for v in face.font.getbbox(ch))
     advance = int(round(face.font.getlength(ch)))
     w, h = max(0, x1 - x0), max(0, y1 - y0)
     if w == 0 or h == 0:
-        return code, 0, 0, advance, 0, 0, b""
+        return code, 0, 0, 0, 0, advance, b""
     img = Image.new("L", (w, h), 0)
     ImageDraw.Draw(img).text((-x0, -y0), ch, font=face.font, fill=255)
-    return code, h, w, advance, ascent - y0, x0, img.tobytes()
+    return code, w, h, x0, baseline - ascent + y0, advance, img.tobytes()
 
 
-def build(name: str, faces: list[Face], codes: list[int], size: int) -> bytes:
+def write_font(name: str, faces: list[Face], codes: list[int], baseline: int, height: int, description: str) -> None:
     glyphs = []
+    missing = []
     for code in codes:
         face = next((f for f in faces if code in f.cmap), None)
         if face is None:
+            missing.append(hex(code))
             continue
-        glyphs.append(glyph(face, code))
-    by_code = {g[0]: g for g in glyphs}
-    d = by_code.get(ord("d")) or by_code.get(ord("0"))
-    p = by_code.get(ord("p")) or by_code.get(ord("0"))
-    ascent = d[4]
-    descent = max(0, p[1] - p[4])
-    out = bytearray(struct.pack(">6i", len(glyphs), 11, size, 0, ascent, descent))
-    for code, h, w, adv, dy, dx, _ in glyphs:
-        out += struct.pack(">7i", code, h, w, adv, dy, dx, 0)
-    for g in glyphs:
-        out += g[6]
-    missing = [hex(c) for c in codes if c not in by_code]
+        glyphs.append(glyph(face, code, baseline))
     if missing:
         print(f"  {name}: {len(missing)} code point(s) without a glyph: {' '.join(missing[:12])}")
-    return bytes(out)
-
-
-def write_header(name: str, data: bytes, description: str) -> None:
-    lines = [", ".join(f"0x{b:02X}" for b in data[i:i + 20]) for i in range(0, len(data), 20)]
-    body = ",\n  ".join(lines)
+    space = int(round(faces[0].font.getlength(" ")))
+    bitmap = bytearray()
+    records = []
+    for code, w, h, dx, dy, advance, alpha in glyphs:
+        records.append(f"{{{len(bitmap)}, 0x{code:04X}, {w}, {h}, {dx}, {dy}, {advance}}}")
+        bitmap += alpha
+    lines = [", ".join(str(b) for b in bitmap[i:i + 32]) for i in range(0, len(bitmap), 32)]
     text = (
         "// Generated by tools/gen_fonts.py - do not edit.\n"
         f"// {description}\n"
-        "#pragma once\n\n#include <Arduino.h>\n\n"
-        f"const uint8_t {name}[] PROGMEM = {{\n  {body}\n}};\n"
+        '#pragma once\n\n#include "ui/FontData.h"\n\n'
+        f"static const uint8_t {name}Alpha[] = {{\n" + ",\n".join(lines) + "};\n\n"
+        f"static const FontGlyph {name}Glyphs[] = {{\n" + ",\n".join(records) + "};\n\n"
+        f"static const FontData {name} = {{{name}Glyphs, {name}Alpha, {len(glyphs)}, {baseline}, {height}, {space}}};\n"
     )
     (OUT / f"{name}.h").write_text(text)
-    print(f"{name}: {len(data)} bytes")
+    print(f"{name}: {len(glyphs)} glyphs, {len(bitmap) + 12 * len(glyphs)} bytes")
 
 
 def main() -> None:
@@ -130,26 +136,29 @@ def main() -> None:
     inter = find("Inter-Regular.otf")
     inter_medium = find("Inter-Medium.otf")
     inter_semibold = find("Inter-SemiBold.otf")
-    inter_display = find("InterDisplay-Light.otf")
     dejavu = find("DejaVuSans.ttf")
     mono = find("DejaVuSansMono.ttf")
+    serif = find("source-serif-4-latin-400-normal.woff2")
+    serif_medium = find("source-serif-4-latin-500-normal.woff2")
 
-    specs = [
-        ("FontSmall", [Face(inter_medium, 12), Face(dejavu, 11)], UI_SET, 12,
-         "Inter Medium 12 px: status bar, hints, metadata"),
-        ("FontBody", [Face(inter, 15), Face(dejavu, 14)], TEXT_SET, 15,
-         "Inter Regular 15 px (+DejaVu Sans for math): body and chat text"),
-        ("FontTitle", [Face(inter_semibold, 19), Face(dejavu, 18)], UI_SET, 19,
-         "Inter SemiBold 19 px: titles and launcher labels"),
-        ("FontBold", [Face(inter_semibold, 15), Face(dejavu, 14)], TEXT_SET, 15,
-         "Inter SemiBold 15 px (+DejaVu Sans for math): emphasis in chat text"),
-        ("FontMono", [Face(mono, 13)], MONO_SET, 13,
-         "DejaVu Sans Mono 13 px: code, terminal and editor"),
-        ("FontClock", [Face(inter_display, 44)], DIGITS, 44,
-         "Inter Display Light 44 px, digits only: home clock"),
-    ]
-    for name, faces, codes, size, description in specs:
-        write_header(name, build(name, faces, codes, size), description)
+    # name, faces (first that has the glyph wins), characters, baseline and
+    # height of the line box in pixels.
+    write_font("FontSmall", [Face(inter_medium, 12), Face(dejavu, 11)], TEXT_SET, 12, 15,
+               "Inter Medium 12 px: status bar, hints, metadata")
+    write_font("FontBody", [Face(inter, 15), Face(dejavu, 14)], TEXT_SET, 16, 21,
+               "Inter Regular 15 px (+DejaVu Sans symbols): lists, chat text")
+    write_font("FontBold", [Face(inter_semibold, 15), Face(dejavu, 14)], TEXT_SET, 16, 21,
+               "Inter SemiBold 15 px (+DejaVu Sans symbols): bold text, card titles")
+    write_font("FontTitle", [Face(serif_medium, 20), Face(inter_medium, 17)], UI_SET, 19, 25,
+               "Source Serif 4 Medium 20 px: titles")
+    write_font("FontHeading", [Face(serif_medium, 16), Face(inter_medium, 14), Face(dejavu, 13)], TEXT_SET, 15, 20,
+               "Source Serif 4 Medium 16 px: screen names, sheet and card headings")
+    write_font("FontDisplay", [Face(serif, 29), Face(inter, 26)], UI_SET, 27, 36,
+               "Source Serif 4 Regular 29 px: greeting and splash")
+    write_font("FontMono", [Face(mono, 13)], MONO_SET, 13, 17,
+               "DejaVu Sans Mono 13 px: code, terminal, tables")
+    write_font("FontClock", [Face(serif, 46)], DIGITS, 34, 36,
+               "Source Serif 4 Regular 46 px, digits: countdown and large numbers")
 
 
 if __name__ == "__main__":
