@@ -16,7 +16,7 @@ for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagRepor
            src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
   g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
 done
-for header in hardware/EncoderLogic.h services/WiFiLogic.h; do
+for header in hardware/EncoderLogic.h services/WiFiLogic.h net/TlsError.h; do
   echo "#include \"$header\"" | g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Iinclude -x c++ -
 done
 echo "C++11 check OK"
@@ -32,6 +32,10 @@ g++ "${FLAGS[@]}" tests/host/test_input.cpp -o "$OUT/test_input"
 # Wi-Fi: connection attempts judged by the driver's events, reasons.
 g++ "${FLAGS[@]}" tests/host/test_wifi.cpp -o "$OUT/test_wifi"
 "$OUT/test_wifi"
+
+# HTTPS roots: the core's bundle lookup finds the roots the APIs chain to.
+g++ "${FLAGS[@]}" tests/host/test_ca_bundle.cpp -o "$OUT/test_ca_bundle"
+"$OUT/test_ca_bundle"
 
 g++ "${FLAGS[@]}" tests/host/test_richtext.cpp src/ui/RichText.cpp tests/host/stubs/utf8.cpp \
     -o "$OUT/test_richtext"

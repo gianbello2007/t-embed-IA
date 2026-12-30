@@ -1,10 +1,13 @@
 #include "net/HttpsClient.h"
 
 #include <SD.h>
+#include <WiFi.h>
+#include <esp_heap_caps.h>
 
 #include "core/Psram.h"
 #include "core/Version.h"
 #include "hardware/SpiBus.h"
+#include "net/TlsError.h"
 
 namespace {
 const uint8_t* gBundle = nullptr;
@@ -349,17 +352,34 @@ bool HttpsClient::request(const char* method, const char* host, const String& pa
     return false;
   }
 
+  // The name first: a failed lookup leaves WiFiClientSecure's last error
+  // from an earlier connection, which would explain nothing.
+  IPAddress address;
+  if (!WiFi.hostByName(host, address)) {
+    error_ = String("servidor não encontrado (DNS) · ") + host;
+    Serial.printf("HTTPS: DNS de %s falhou\n", host);
+    return false;
+  }
+
   client_.setCACertBundle(gBundle);
   client_.setHandshakeTimeout(20);
   client_.setTimeout(max<uint32_t>(5, idleTimeoutMs / 1000));
   if (!client_.connect(host, 443, 15000)) {
-    char reason[96] = "";
-    client_.lastError(reason, sizeof(reason));
-    error_ = String("falha na conexão segura com ") + host;
-    if (reason[0] != '\0') {
-      error_ += ": ";
-      error_ += reason;
+    char detail[128] = "";
+    const int code = client_.lastError(detail, sizeof(detail));
+    // The reason comes first so the screen's two lines show it; the full
+    // mbedTLS text and the memory go to the serial log.
+    const char* reason = net::tlsReason(code);
+    char fallback[32];
+    if (reason == nullptr) {
+      snprintf(fallback, sizeof(fallback), "erro TLS -0x%04X", static_cast<unsigned>(-code));
+      reason = fallback;
     }
+    error_ = String(reason) + " · " + host;
+    Serial.printf("HTTPS: %s:443 falhou: %s (%d); memória interna %u KB livres, maior bloco %u KB\n", host,
+                  detail[0] != '\0' ? detail : "sem detalhe", code,
+                  static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                  static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
     client_.stop();
     return false;
   }

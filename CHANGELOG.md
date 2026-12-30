@@ -1,8 +1,22 @@
 # Changelog
 
-## Próxima versão
+## 1.1.0-rc.3 — 2026-12-30
 
+Chat e Ditado sem o erro "falha na conexão segura … X509 - A…": o pacote de certificados ganhou a raiz que o Google ainda usa, e o erro de conexão aparece em português, curto.
+
+### Corrigido
+
+- **"Falha de rede: falha na conexão segura com generativelanguage.googleapis.com: X509 - A…"** (foto da placa, com o Wi-Fi já conectado). O pacote de certificados raiz vem da lista da Mozilla, que em 2025 tirou a "GlobalSign Root CA" (de 1998, por idade, sem comprometimento). O Google continua mandando, no topo das cadeias padrão, a GTS Root R1 e a GTS Root R4 assinadas por ela (Leaf ← WR2/WR6 ← GTS Root R1 ← GlobalSign Root CA). A checagem do Arduino-ESP32 2.0.17 só procura no pacote o emissor do último certificado enviado, então falhava com "X509 - A fatal error occurred", mesmo com a GTS Root R1 no pacote. Vale para o Gemini e para certificados que o Google emite para outros sites, como já foi o caso do `api.anthropic.com` (Claude). Confirmado no código do núcleo e na documentação do Google; o texto da tela estava cortado, então a confirmação final é a placa conectar. Agora o pacote tem 118 raízes: as da Mozilla e a GlobalSign Root CA (`data/cert/extra_roots.pem`, com o SHA-256 fixado em `tools/gen_ca_bundle.py`).
+- **Mensagem de erro cortada.** O texto do mbedTLS não cabia nas duas linhas da tela. Agora vem um motivo curto primeiro, depois o servidor: "certificado do servidor não reconhecido", "pouca memória para a conexão segura", "certificado inválido ou relógio errado", "o servidor não respondeu a tempo", "servidor não encontrado (DNS)" (`net/TlsError.h`). O texto completo, o código e a memória interna livre vão para o log serial.
 - O mascote fica laranja também nas telas de erro. Ele aparecia cinza, e na placa parecia cor errada.
+
+### Adicionado
+
+- `tests/host/test_ca_bundle.cpp`: refaz a busca do núcleo no pacote (ordem e nomes) e confere que acha as raízes das APIs (GlobalSign Root CA, GTS Root R1 e R4, ISRG Root X1 e X2); falha com o pacote anterior. Testa também os motivos curtos.
+
+### Alterado
+
+- Versão 1.1.0-rc.3.
 
 ## 1.1.0-rc.2 — 2026-12-30
 
