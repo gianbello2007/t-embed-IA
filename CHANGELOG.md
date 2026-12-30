@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.0-rc.7 — 2026-12-30
+
+Wi-Fi: a busca de redes passa a ser feita pelo próprio firmware, com todos os campos preenchidos, os erros do driver aparecem no diagnóstico, e um teste de Wi-Fi isolado entra no Web Flasher.
+
+### Corrigido
+
+- **Busca de redes lenta, que passava do limite do núcleo.** Confirmado no código-fonte do Arduino-ESP32 2.0.17 (ainda não na placa): `WiFi.scanNetworks()` monta a configuração da busca na pilha sem zerá-la, e dois campos ficam com o lixo que estiver lá, o tempo da busca passiva e o tempo no canal de origem. O driver usa esse tempo nos canais que ouve em modo passivo (12 e 13 por padrão), até 1,5 s em cada. É a explicação provável das buscas de mais de 6 s do log da rc.4. A Espressif corrigiu o mesmo erro no núcleo 3.x (arduino-esp32 PR 10282, "Make sure scan struct is cleared before set"), que é o núcleo do Bruce. Agora o firmware chama `esp_wifi_scan_start` com a configuração zerada e preenchida (ativa de 100 a 300 ms por canal, passiva de 360 ms) e espera o aviso de fim de busca do driver (`SCAN_DONE`).
+- **Respostas do driver ignoradas.** A conexão era pedida com `WiFi.begin()` e `WiFi.reconnect()` sem olhar a resposta; se o driver recusasse (por exemplo, rádio ainda ocupado com uma busca), a placa esperava 25 s por um evento que não vinha. Agora a conexão é pedida com `esp_wifi_connect()`, a busca em andamento é parada e o pedido refeito quando o driver responde "ocupado" (`ESP_ERR_WIFI_STATE`), e uma recusa conta como tentativa e é repetida 1,5 s depois (`wifi::Attempt::refused`).
+
+### Alterado
+
+- Roteadores WPA3 e WPA2/WPA3: a conexão oferece os dois métodos de senha do WPA3 (SAE "hunt-and-peck" e "hash-to-element"). Provável ajuda com roteadores que exigem o segundo; não confirmado.
+- Versão 1.0.0-rc.7.
+
+### Adicionado
+
+- **Teste de Wi-Fi no Web Flasher** (botão "Gravar teste de Wi-Fi"; `env:wifi_test`, `src/diag/wifi/`). Uma imagem só com o rádio, a tela e o console, gravada sempre sem apagar a flash para usar as redes já salvas (lidas da NVS, só leitura; a senha nunca aparece, só o tamanho e se tem espaço no começo ou no fim). Ela mede a busca do núcleo e a busca corrigida, mostra a rede salva (sinal, canal, segurança, pontos de acesso), tenta conectar de três formas (padrão do núcleo com reconexão automática, ajustes da rc.7 com até 4 tentativas, potência de transmissão de 8,5 dBm) e, conectada, testa DNS, HTTP (`generate_204`) e HTTPS até `api.anthropic.com` com o pacote de certificados do firmware (resposta 401 esperada, sem chave). O resumo fica na tela, nos LEDs e no botão "Ver resultado do teste de Wi-Fi". Também aceita `wifi add "nome" "senha"` só para aquela execução.
+- Diagnóstico do Wi-Fi: linha "Driver recusou" (busca ou conexão, com o nome do erro) e aviso quando o driver informa falha na busca; o mesmo em `wifi diag`.
+- `tests/host/test_wifi.cpp`: recusa do driver repetida depois da folga, desistência depois da última tentativa e recusa de uma tentativa anterior ignorada.
+- O teste de tela foi para `src/diag/display/`.
+
 ## 1.0.0-rc.6 — 2026-12-15
 
 Wi-Fi: várias tentativas em cada conexão, como o Bruce, e uma tela de diagnóstico que mostra por que não conecta.

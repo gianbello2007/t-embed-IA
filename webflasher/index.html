@@ -74,6 +74,10 @@
             Gravar teste de tela (diagnóstico)
           </button>
           <p class="fine-print">Tela apagada depois de gravar? Grave o teste de tela: se ele acender, o problema está no firmware; se não, na gravação. Depois volte para a imagem oficial.</p>
+          <button class="secondary wide" id="flashWifiTestButton" type="button" disabled>
+            Gravar teste de Wi-Fi (diagnóstico)
+          </button>
+          <p class="fine-print">Wi-Fi não conecta? Grave o teste de Wi-Fi: ele usa a rede já salva (a gravação dele nunca apaga a flash), busca, tenta conectar de três formas e testa a internet. Depois clique em <strong>Ver resultado do teste de Wi-Fi</strong> em "Configurar Wi-Fi" e mande o resumo. Para voltar, grave a imagem oficial com "Instalação limpa" desmarcada, para manter a rede e as chaves.</p>
           <ul class="download-list" id="releaseDownloads" hidden></ul>
           <p class="fine-print">As opções só são liberadas quando o manifesto e todos os binários da release estiverem presentes, com SHA-256 conferido.</p>
         </article>
@@ -123,6 +127,7 @@
             <button class="secondary" id="wifiScanButton" type="button">Buscar redes</button>
             <button class="secondary" id="wifiStatusButton" type="button">Ver status</button>
             <button class="secondary" id="wifiDiagButton" type="button">Diagnóstico do Wi-Fi</button>
+            <button class="secondary" id="wifiTestResultButton" type="button">Ver resultado do teste de Wi-Fi</button>
           </div>
         </form>
         <p class="fine-print">As respostas da placa aparecem no registro abaixo. A senha nunca é exibida.
