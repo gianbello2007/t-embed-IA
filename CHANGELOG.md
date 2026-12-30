@@ -1,5 +1,9 @@
 # Changelog
 
+## Próxima versão
+
+- O mascote fica laranja também nas telas de erro. Ele aparecia cinza, e na placa parecia cor errada.
+
 ## 1.1.0-rc.2 — 2026-12-30
 
 Falar na placa e o computador fazer: o aplicativo "Voz no PC" e o programa T-Embed PC para Windows. Testado num Windows real e no simulador; ainda não na placa.
