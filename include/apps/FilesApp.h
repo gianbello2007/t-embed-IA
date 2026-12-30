@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/App.h"
+#include "ui/Mascot.h"
 #include "core/Psram.h"
 #include "services/FileOps.h"
 #include "ui/Keyboard.h"
@@ -22,6 +23,7 @@ class FilesApp : public App {
   void openAt(const char* directory);
 
   const char* name() const override { return "Arquivos"; }
+  const char* summary() const override { return "Seus arquivos no MicroSD"; }
   const char* title() const override;
   Icon icon() const override { return Icon::kFolder; }
   void onEnter() override;
@@ -106,4 +108,5 @@ class FilesApp : public App {
   Sheet sheet_;
   Keyboard keyboard_;
   mutable char title_[40]{};
+  Mascot mascot_;
 };

@@ -4,7 +4,7 @@
 #include <vector>
 #include "ui/Theme.h"
 enum class Font : uint8_t { kSmall, kBody, kTitle, kMono, kBold, kClock };
-struct TFT_eSprite {
+struct Canvas {
   int fills = 0;
   void fillRect(int, int, int, int, uint32_t) { ++fills; }
   void drawFastHLine(int, int, int, uint32_t) {}
@@ -17,9 +17,9 @@ uint8_t encode(uint32_t code, char* out);
 struct DrawCall { std::string text; int x, y; Font font; uint16_t color; };
 class Gfx {
  public:
-  TFT_eSprite sprite;
+  Canvas sprite;
   std::vector<DrawCall> calls;
-  TFT_eSprite& canvas() { return sprite; }
+  Canvas& canvas() { return sprite; }
   bool hasGlyph(Font f, uint32_t cp) {
     if (cp == 0x2705 || cp == 0x1F600 || (cp >= 0x2500 && cp < 0x2580 && f != Font::kMono)) return false;
     return cp < 0x2600 || (cp >= 0x2190 && cp < 0x2400);

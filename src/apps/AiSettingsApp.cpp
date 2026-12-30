@@ -149,6 +149,8 @@ ListRow AiSettingsApp::row(uint16_t index, char* s, size_t n) {
     switch (index) {
       case kProviderRow:
         r.title = "Provedor do chat";
+        r.hasIcon = true;
+        r.icon = Icon::kAi;
         snprintf(s, n, "%s", AiConfig::providerName(prefs.provider));
         r.detailColor = theme::kAccent;
         break;
@@ -156,6 +158,8 @@ ListRow AiSettingsApp::row(uint16_t index, char* s, size_t n) {
       case kGeminiKeyRow: {
         const uint8_t which = index == kClaudeKeyRow ? 0 : 1;
         r.title = which == 0 ? "Chave da Anthropic" : "Chave do Google";
+        r.hasIcon = true;
+        r.icon = Icon::kKey;
         if (confirmClear_ == static_cast<int16_t>(index)) {
           snprintf(s, n, "pressione para apagar");
           r.detailColor = theme::kError;
@@ -167,28 +171,40 @@ ListRow AiSettingsApp::row(uint16_t index, char* s, size_t n) {
       }
       case kClaudeModelRow:
         r.title = "Modelo do Claude";
+        r.hasIcon = true;
+        r.icon = Icon::kModel;
         r.chevron = true;
         snprintf(s, n, "%s", AiConfig::modelLabel(prefs.claudeModel));
         break;
       case kGeminiModelRow:
         r.title = "Modelo do Gemini";
+        r.hasIcon = true;
+        r.icon = Icon::kModel;
         r.chevron = true;
         snprintf(s, n, "%s", AiConfig::modelLabel(prefs.geminiModel));
         break;
       case kEffortRow:
         r.title = "Esforço (Claude)";
+        r.hasIcon = true;
+        r.icon = Icon::kGauge;
         snprintf(s, n, "%s", AiConfig::effortLabel(prefs.effort));
         break;
       case kMaxTokensRow:
         r.title = "Tamanho máximo";
+        r.hasIcon = true;
+        r.icon = Icon::kSliders;
         snprintf(s, n, "%u tokens", prefs.maxTokens);
         break;
       case kStyleRow:
         r.title = "Estilo das respostas";
+        r.hasIcon = true;
+        r.icon = Icon::kPencil;
         snprintf(s, n, "%s", prefs.style == 1 ? "detalhado" : "conciso");
         break;
       case kFallbackRow:
         r.title = "Fallback em recusas";
+        r.hasIcon = true;
+        r.icon = Icon::kRefresh;
         snprintf(s, n, "%s", prefs.fallback ? "sim" : "não");
         break;
       case kTestRow:
@@ -203,6 +219,8 @@ ListRow AiSettingsApp::row(uint16_t index, char* s, size_t n) {
         break;
       case kPrivacyRow:
         r.title = "Onde ficam as chaves";
+        r.hasIcon = true;
+        r.icon = Icon::kInfo;
         snprintf(s, n, "NVS, sem criptografia");
         r.titleColor = theme::kTextMuted;
         r.detailColor = theme::kTextFaint;
@@ -214,6 +232,8 @@ ListRow AiSettingsApp::row(uint16_t index, char* s, size_t n) {
     const uint8_t presetCount = claude ? AiConfig::kClaudePresetCount : AiConfig::kGeminiPresetCount;
     const size_t fetched = fetchedFor_ == modelsFor_ ? fetched_.size() : 0;
     const char* current = config_->model(modelsFor_);
+    r.hasIcon = true;
+    r.icon = Icon::kModel;
     if (index < presetCount) {
       r.title = presets[index].label;
       const bool active = strcmp(presets[index].id, current) == 0;
@@ -228,7 +248,7 @@ ListRow AiSettingsApp::row(uint16_t index, char* s, size_t n) {
     } else if (index == presetCount + fetched) {
       r.title = "Buscar modelos da conta";
       r.hasIcon = true;
-      r.icon = Icon::kWifi;
+      r.icon = Icon::kRefresh;
       if (waiting_ && !waitingForTest_) snprintf(s, n, "buscando…");
     } else {
       r.title = "Digitar ID do modelo";
@@ -346,7 +366,7 @@ bool AiSettingsApp::handle(const InputEvent& event) {
 }
 
 void AiSettingsApp::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   list_.draw(gfx, theme::kContentTop + 2, theme::kContentHeight - 2,
              [this](uint16_t i, char* s, size_t n) { return row(i, s, n); });

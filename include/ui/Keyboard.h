@@ -67,6 +67,7 @@ class Keyboard : public App {
   bool finished_{false};
   uint32_t lastRotate_{0};
   uint32_t lastTyped_{0};
+  uint32_t lastDelete_{0};
   float highlightX_{0}, highlightY_{0}, highlightW_{0};
   uint32_t lastStep_{0};
 };

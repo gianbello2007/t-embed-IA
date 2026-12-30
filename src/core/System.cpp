@@ -32,6 +32,7 @@ void System::begin() {
   settings_.begin();
   const SettingsData& cfg = settings_.data();
   display_.applyPanelOptions(cfg.invertColors, cfg.swapRedBlue);
+  Display::setFastBus(cfg.fastDisplay && !safeMode);
 
   step("entrada");
   spiBus_.begin();

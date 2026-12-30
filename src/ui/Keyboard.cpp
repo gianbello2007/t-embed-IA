@@ -6,7 +6,10 @@ namespace {
 constexpr uint8_t kColumns = 10;
 constexpr uint8_t kCharRows = 3;
 constexpr uint8_t kCharKeys = kColumns * kCharRows;
-constexpr int16_t kGridTop = 78;
+constexpr int16_t kFieldTop = 24;
+constexpr int16_t kFieldHeight = 27;
+constexpr int16_t kTabsTop = 54;
+constexpr int16_t kGridTop = 74;
 constexpr int16_t kKeyH = 19;
 constexpr int16_t kKeyW = 31;
 constexpr int16_t kGridLeft = 5;
@@ -45,7 +48,7 @@ const Category kCategories[] = {
     "&&","||","==","!=","<=",">=","->","=>","::","//",
     "()","[]","{}","<>","/*","*/","#","$","@","++"},
    {nullptr}},
-  {"\xE2\x88\x91",
+  {"mat",
    {"\xE2\x88\xAB","\xE2\x88\xAC","\xE2\x88\xAE","\xE2\x88\x91","\xE2\x88\x8F","\xE2\x88\x9E","\xE2\x88\x9A","\xE2\x88\x9B","\xE2\x88\x82","\xE2\x88\x87",
     "\xCF\x80","\xCE\x94","\xCE\xB8","\xCF\x83","\xCE\xBB","\xCE\xBC","\xCE\xB1","\xCE\xB2","\xCE\xB3","\xCE\xB5",
     "\xE2\x89\xA4","\xE2\x89\xA5","\xE2\x89\xA0","\xE2\x89\x88","\xC2\xB1","\xC3\x97","\xC3\xB7","\xE2\x86\x92","\xE2\x88\x88","\xE2\x88\x80"},
@@ -148,6 +151,7 @@ void Keyboard::insertText(const char* text) {
 
 void Keyboard::backspace() {
   if (cursor_ == 0) return;
+  lastDelete_ = millis();
   const size_t start = utf8::previous(text_.c_str(), cursor_);
   text_ = text_.substring(0, start) + text_.substring(cursor_);
   cursor_ = start;
@@ -228,7 +232,12 @@ bool Keyboard::handle(const InputEvent& event) {
       shift_ = false;
       return true;
     case InputEventType::kBackClick:
-      backspace();
+      // On an empty field it leaves, unless it was still deleting.
+      if (text_.length() == 0 && millis() - lastDelete_ > 700) {
+        finish(false);
+      } else {
+        backspace();
+      }
       return true;
     case InputEventType::kBackLongPress:
       finish(false);
@@ -245,10 +254,10 @@ bool Keyboard::animating() const {
 }
 
 void Keyboard::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
 
   // Text field.
-  gfx.card(5, 21, theme::kWidth - 10, 30, theme::kSurface, theme::kBorder, 7);
+  gfx.card(8, kFieldTop, theme::kWidth - 16, kFieldHeight, theme::kSurface, theme::kSurface, 10);
   String shown;
   if (options_.password) {
     const size_t chars = utf8::count(text_.c_str());
@@ -268,7 +277,7 @@ void Keyboard::draw(Gfx& gfx) {
   if (options_.password && cursor_ == text_.length()) cursorShown = shown.length();
 
   // Scroll horizontally so the cursor stays visible.
-  const int16_t fieldW = theme::kWidth - 34;
+  const int16_t fieldW = theme::kWidth - 38;
   String before = shown.substring(0, cursorShown);
   size_t start = 0;
   while (gfx.textWidth(before.c_str() + start, Font::kBody) > fieldW - 10 && start < before.length()) {
@@ -276,28 +285,30 @@ void Keyboard::draw(Gfx& gfx) {
   }
   const String visible = shown.substring(start);
   if (visible.length() == 0) {
-    gfx.text(options_.prompt, 14, 27, Font::kBody, theme::kTextFaint);
+    gfx.textFit(options_.prompt, 22, kFieldTop + 3, fieldW, Font::kBody, theme::kTextFaint);
   } else {
-    gfx.textFit(visible.c_str(), 14, 27, fieldW, Font::kBody, theme::kText);
+    gfx.textFit(visible.c_str(), 18, kFieldTop + 3, fieldW, Font::kBody, theme::kText);
   }
-  const int16_t cursorX = 14 + gfx.textWidth(before.c_str() + start, Font::kBody);
-  if ((millis() / 500) % 2 == 0) c.fillRect(cursorX, 26, 2, 20, theme::kAccent);
+  const int16_t cursorX = 18 + gfx.textWidth(before.c_str() + start, Font::kBody);
+  if ((millis() / 500) % 2 == 0) c.fillRect(cursorX, kFieldTop + 5, 2, 17, theme::kAccent);
 
   // Category tabs.
   int16_t tabX = 8;
   for (uint8_t i = 0; i < kCategoryCount; ++i) {
-    const int16_t w = gfx.textWidth(kCategories[i].tab, Font::kSmall) + 14;
-    if (i == category_) gfx.pill(tabX, 55, w, 18, theme::kAccentDim);
-    gfx.text(kCategories[i].tab, tabX + w / 2, 57, Font::kSmall,
-             i == category_ ? theme::kAccent : theme::kTextMuted, TC_DATUM);
-    tabX += w + 4;
+    const int16_t w = gfx.textWidth(kCategories[i].tab, Font::kSmall) + 16;
+    if (i == category_) gfx.pill(tabX, kTabsTop, w, 17, theme::kAccentDim);
+    gfx.text(kCategories[i].tab, tabX + w / 2, kTabsTop + 1, Font::kSmall,
+             i == category_ ? theme::kText : theme::kTextFaint, TC_DATUM);
+    tabX += w + 2;
   }
-  const char* mode = caps_ ? "CAPS" : shift_ ? "shift" : "";
-  if (mode[0] != '\0') gfx.text(mode, theme::kWidth - 8, 57, Font::kSmall, theme::kAccent, TR_DATUM);
+  const char* mode = caps_ ? "MAIÚSCULAS" : shift_ ? "Maiúscula" : "";
+  if (mode[0] != '\0') {
+    gfx.text(mode, theme::kWidth - 12, kTabsTop + 1, Font::kSmall, theme::kAccent, TR_DATUM);
+  }
 
   // Highlight glides to the selected key.
   const uint32_t now = millis();
-  const float k = min(1.0f, (now - lastStep_) / 1000.0f * 22.0f);
+  const float k = 1.0f - expf(-min(0.1f, (now - lastStep_) / 1000.0f) * 26.0f);
   lastStep_ = now;
   int16_t sx, sy, sw, sh;
   keyRect(selected_, sx, sy, sw, sh);
@@ -310,9 +321,9 @@ void Keyboard::draw(Gfx& gfx) {
     keyRect(i, x, y, w, h);
     const Key key = keyAt(i);
     const bool fn = key.fn != Fn::kNone;
-    c.fillSmoothRoundRect(x, y, w, h, 4, fn ? theme::kSurfaceHigh : theme::kSurface);
+    c.fillSmoothRoundRect(x, y, w, h, 5, fn ? theme::kSurfaceHigh : theme::kSurface);
   }
-  c.fillSmoothRoundRect(highlightX_, highlightY_, highlightW_, kKeyH - 2, 4, theme::kAccent);
+  c.fillSmoothRoundRect(highlightX_, highlightY_, highlightW_, kKeyH - 2, 5, theme::kAccent);
   for (uint8_t i = 0; i < keyCount(); ++i) {
     int16_t x, y, w, h;
     keyRect(i, x, y, w, h);
@@ -320,11 +331,11 @@ void Keyboard::draw(Gfx& gfx) {
     const bool isSelected = i == selected_;
     const bool active = key.fn == Fn::kShift && (shift_ || caps_);
     const Font font = strlen(key.label) > 4 && key.fn == Fn::kNone ? Font::kSmall : Font::kBody;
-    const int16_t ty = y + (font == Font::kSmall ? 2 : 0);
+    const int16_t ty = y + (font == Font::kSmall ? 1 : -2);
     gfx.textFit(key.label, x + w / 2, ty, w - 2, font,
                 isSelected ? theme::kAccentInk : active ? theme::kAccent : theme::kText,
                 TC_DATUM);
   }
-  gfx.text("segure: categoria  \xC2\xB7  bot\xC3\xA3o: apagar  \xC2\xB7  segure o bot\xC3\xA3o: cancelar",
-           theme::kWidth / 2, 155, Font::kSmall, theme::kTextFaint, TC_DATUM);
+  gfx.hint(text_.length() == 0 ? "clique: digitar · segure: símbolos · botão: sair"
+                               : "clique: digitar · segure: símbolos · botão: apagar");
 }

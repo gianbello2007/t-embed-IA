@@ -11,6 +11,7 @@ class AiSettingsPage;
 class SettingsApp : public App {
  public:
   const char* name() const override { return "Configurações"; }
+  const char* summary() const override { return "Wi-Fi, IA, tela e muito mais"; }
   const char* title() const override;
   Icon icon() const override { return Icon::kSettings; }
   void onEnter() override;
@@ -42,6 +43,7 @@ class SettingsApp : public App {
   void applyDisplay();
   void applyInput();
   void connectTo(uint8_t scanIndex);
+  void editName();
   uint8_t diagRows(DiagRow* out) const;
   ListRow diagRow(uint16_t index, char* s, size_t n);
 

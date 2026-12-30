@@ -1,31 +1,41 @@
-# Fontes
+# Fontes e ícones
 
-As fontes da interface são geradas por `tools/gen_fonts.py` no formato de fonte suave do TFT_eSPI (`.vlw`, alfa de 8 bits) e embutidas como arrays em `include/ui/fonts/`.
+As fontes da interface são geradas por `tools/gen_fonts.py` como tabelas C (`include/ui/FontData.h`): registros de caractere ordenados por código, mais os bitmaps com alfa de 8 bits. Ficam na flash e são lidas direto de lá, sem cópia para a RAM.
 
 | Arquivo | Família | Tamanho | Uso |
 | --- | --- | ---: | --- |
-| `FontSmall.h` | Inter Medium | 12 px | cabeçalho, rótulos, dicas |
-| `FontBody.h` | Inter Regular + DejaVu Sans (símbolos que faltam) | 15 px | listas, texto do chat |
-| `FontTitle.h` | Inter SemiBold | 19 px | títulos |
-| `FontBold.h` | Inter SemiBold + DejaVu Sans | 15 px | negrito e títulos no chat |
+| `FontSmall.h` | Inter Medium + DejaVu Sans | 12 px | detalhes, rótulos, dicas |
+| `FontBody.h` | Inter Regular + DejaVu Sans | 15 px | listas, texto do chat |
+| `FontBold.h` | Inter SemiBold + DejaVu Sans | 15 px | negrito, cartões |
+| `FontHeading.h` | Source Serif 4 Medium + DejaVu Sans | 16 px | título na barra, seções |
+| `FontTitle.h` | Source Serif 4 Medium | 20 px | títulos |
+| `FontDisplay.h` | Source Serif 4 Regular | 29 px | saudação do Início |
 | `FontMono.h` | DejaVu Sans Mono (com caracteres de caixa) | 13 px | código, terminal, tabelas |
-| `FontClock.h` | Inter Display Light (só dígitos e `:`) | 44 px | relógio da tela inicial |
+| `FontClock.h` | Source Serif 4 Regular (só dígitos e `:`) | 46 px | contagem |
 
-Cobertura: ASCII e Latin-1 (todos os acentos do português), pontuação tipográfica, setas, letras gregas e os símbolos matemáticos usados pelo teclado (∑ ∫ √ ∞ ≤ ≥ ≠ ≈ ± × ÷ ∂ ∇ ∈ ∀ ∃ …). Apenas o plano multilíngue básico (BMP) é suportado pelo TFT_eSPI.
+DejaVu Sans entra só nos caracteres que a família principal não tem. Cobertura das fontes de texto: ASCII e Latin-1 (todos os acentos do português), pontuação tipográfica, setas, letras gregas e os símbolos matemáticos usados pelo teclado e pelo TeX (∑ ∫ √ ∞ ≤ ≥ ≠ ≈ ± × ÷ ∂ ∇ ∈ ∀ ∃ …). Apenas o plano multilíngue básico (BMP). O simulador (`tests/sim`) confere se todo caractere usado nas telas existe na fonte.
+
+Os ícones (`include/ui/Icons.h`) são gerados por `tools/gen_icons.mjs` a partir do Lucide, como máscaras de alfa de 4 bits em seis tamanhos (12 a 32 px), com traço mais fino nos maiores para o peso ficar igual.
 
 ## Licenças
 
 - **Inter**, de Rasmus Andersson: SIL Open Font License 1.1. A OFL permite embutir a fonte em software, inclusive comercial, desde que a fonte não seja vendida isoladamente e o aviso de licença acompanhe a distribuição.
+- **Source Serif 4**, da Adobe: SIL Open Font License 1.1.
 - **DejaVu Sans / DejaVu Sans Mono**: licença Bitstream Vera com extensões em domínio público (DejaVu changes). Permite uso, modificação e redistribuição.
+- **Lucide**: licença ISC (parte dos ícones vem do Feather, MIT).
 
-As fontes originais não são copiadas para o repositório; apenas os bitmaps renderizados que o firmware usa.
+As fontes e os SVGs originais não são copiados para o repositório; apenas os bitmaps renderizados que o firmware usa.
+
+O mascote é desenhado em código próprio (`src/ui/Mascot.cpp`), uma homenagem ao do Claude Code. Este é um projeto pessoal, sem vínculo com a Anthropic; "Claude" e o mascote pertencem a ela.
 
 ## Regenerar
 
 ```bash
-pip install pillow fonttools
+pip install pillow fonttools brotli
 # Debian/Ubuntu: apt install fonts-inter fonts-dejavu-core
-python tools/gen_fonts.py
-```
+npm pack @fontsource/source-serif-4      # descompacte; os arquivos ficam em package/files
+FONT_DIR=package/files python tools/gen_fonts.py
 
-Se as fontes estiverem em outra pasta, defina `FONT_DIR`.
+npm pack lucide-static                   # descompacte; precisa de Playwright com Chromium
+LUCIDE_DIR=package/icons node tools/gen_icons.mjs
+```

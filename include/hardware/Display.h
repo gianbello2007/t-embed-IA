@@ -16,6 +16,9 @@ class Display {
   // Panel options from Settings: flip the inversion default and/or the
   // red/blue order (for panels that differ from LilyGo's reference).
   void applyPanelOptions(bool invertColors, bool swapRedBlue);
+  // Panel clock: 80 MHz halves the time of a full frame; 40 MHz is the
+  // conservative value of the boot screen.  Takes effect on the next transfer.
+  static void setFastBus(bool fast);
 
  private:
   TFT_eSPI tft_;

@@ -68,10 +68,10 @@ void LabLedsScreen::apply() {
 }
 
 void LabLedsScreen::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   // What the ring should show now, LED 1 to 8, left to right.
   const int16_t top = theme::kContentTop + 4;
-  gfx.card(6, top, theme::kWidth - 12, 34, theme::kSurface, theme::kBorder);
+  gfx.card(8, top, theme::kWidth - 16, 34, theme::kSurface, theme::kSurface);
   for (uint8_t i = 0; i < 8; ++i) {
     const int16_t x = 30 + i * 37;
     const int16_t y = top + 17;
@@ -89,5 +89,5 @@ void LabLedsScreen::draw(Gfx& gfx) {
     if (i == mode_) row.titleColor = theme::kAccent;
     return row;
   });
-  labui::hint(gfx, "os LEDs devem repetir o desenho · apertar: escolher");
+  labui::hint(gfx, "os LEDs devem repetir o desenho · clique: escolher");
 }

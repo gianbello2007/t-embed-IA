@@ -13,14 +13,14 @@
 
 namespace {
 constexpr int16_t kAreaTop = theme::kContentTop;
-constexpr int16_t kFooterHeight = 18;
+constexpr int16_t kFooterHeight = 28;
 constexpr int16_t kAreaBottom = theme::kHeight - kFooterHeight;
 constexpr int16_t kAreaHeight = kAreaBottom - kAreaTop;
-constexpr int16_t kSideMargin = 10;
+constexpr int16_t kSideMargin = 12;
 constexpr int16_t kAssistantWidth = theme::kWidth - 2 * kSideMargin;
 constexpr int16_t kBubbleMax = 240;
-constexpr int16_t kBubblePad = 8;
-constexpr int16_t kHeaderHeight = 16;
+constexpr int16_t kBubblePad = 11;
+constexpr int16_t kHeaderHeight = 19;
 constexpr int16_t kNoticeLine = 15;
 constexpr int16_t kScrollStep = 36;
 constexpr size_t kMaxAttachments = 4;
@@ -61,6 +61,14 @@ void shortCount(uint32_t value, char* out, size_t size) {
   }
 }
 
+// What the assistant is up to while no text has arrived yet, in the playful
+// spirit of Claude Code; one word every few seconds.
+const char* thinkingWord(uint32_t elapsedMs) {
+  static const char* const kWords[] = {"Pensando", "Matutando", "Ruminando", "Tramando", "Cozinhando ideias",
+                                       "Ligando os pontos", "Rabiscando", "Afinando"};
+  return kWords[(elapsedMs / 3500) % (sizeof(kWords) / sizeof(kWords[0]))];
+}
+
 const char* baseName(const PString& path) {
   const size_t slash = path.find_last_of('/');
   return slash == PString::npos ? path.c_str() : path.c_str() + slash + 1;
@@ -90,17 +98,16 @@ void ChatApp::begin(AiConfig& config, AiService& ai, ConversationStore& store, M
 }
 
 const char* ChatApp::title() const {
-  if (page_ == Page::kList) return "Chat IA";
-  const AiProviderId provider = config_->prefs().provider;
-  snprintf(title_, sizeof(title_), "%s · %s", AiConfig::providerName(provider),
-           AiConfig::modelLabel(config_->model(provider)));
-  return title_;
+  if (page_ == Page::kList) return "Conversas";
+  if (!conversation_.title.empty()) return conversation_.title.c_str();
+  return "Nova conversa";
 }
 
 bool ChatApp::animating() const {
   if (page_ == Page::kList) return list_.animating();
+  if (conversation_.messages.empty() && !streaming_ && mascot_.animating()) return true;
   return streaming_ || menu_.animating() || blockSheet_.animating() || fabsf(scroll_ - scrollTarget_) > 0.5f ||
-         (menuOpen_ && millis() - menuOpenedAt_ < 200);
+         (menuOpen_ && millis() - menuOpenedAt_ < theme::kSheetMs + 40);
 }
 
 void ChatApp::onEnter() {
@@ -190,7 +197,7 @@ bool ChatApp::handleList(const InputEvent& event) {
 }
 
 void ChatApp::drawList(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, kAreaTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   list_.draw(gfx, kAreaTop + 2, theme::kContentHeight - 2, [this](uint16_t i, char* s, size_t n) {
     ListRow r;
@@ -264,7 +271,7 @@ void ChatApp::layoutView(size_t index) {
   if (m.role == ChatRole::kUser) {
     v.text.layout(gfx, m.text.data(), m.text.size(), kBubbleMax - 2 * kBubblePad, false);
     v.noticeLines = 0;
-    v.height = (m.attachments.empty() ? 0 : 16) + v.text.height() + 2 * 6 + 8;
+    v.height = (m.attachments.empty() ? 0 : 16) + v.text.height() + 2 * 5 + 10;
   } else {
     v.text.layout(gfx, m.text.data(), m.text.size(), kAssistantWidth, true);
     v.noticeLines = countNoticeLines(gfx, m.notice);
@@ -387,7 +394,7 @@ void ChatApp::send(const PString& text) {
   streamView_.clear();
   lastStreamLayout_ = 0;
   scrollToEnd(true);
-  services_->rgb->setActivity(true, 0xE8825A);
+  services_->rgb->setActivity(true, theme::kLedAccent);
   invalidate();
 }
 
@@ -499,7 +506,7 @@ bool ChatApp::handleChat(const InputEvent& event) {
 }
 
 void ChatApp::drawMessage(Gfx& gfx, size_t index, int16_t y, int16_t clipTop, int16_t clipBottom) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   const ChatMessage& m = conversation_.messages[index];
   const View& v = views_[index];
   if (m.role == ChatRole::kUser) {
@@ -512,24 +519,24 @@ void ChatApp::drawMessage(Gfx& gfx, size_t index, int16_t y, int16_t clipTop, in
         used += snprintf(names + used, sizeof(names) - used, "%s%s", used == 0 ? "" : ", ", a.name.c_str());
         if (used >= sizeof(names) - 1) break;
       }
-      gfx.icon(Icon::kFolder, theme::kWidth - kSideMargin - 6, top + 7, 11, theme::kAccent, theme::kBackground);
+      gfx.icon(Icon::kAttach, theme::kWidth - kSideMargin - 6, top + 7, 12, theme::kAccent);
       gfx.textFit(names, theme::kWidth - kSideMargin - 16, top, 220, Font::kSmall, theme::kTextMuted, TR_DATUM);
       top += 16;
     }
     const int16_t width = min<int16_t>(kBubbleMax, v.text.contentWidth() + 2 * kBubblePad);
     const int16_t x = theme::kWidth - kSideMargin - width;
-    c.fillSmoothRoundRect(x, top, width, v.text.height() + 12, 9, theme::kUserBubble, theme::kBackground);
+    c.fillSmoothRoundRect(x, top, width, v.text.height() + 10, 12, theme::kUserBubble);
     v.text.draw(gfx, x + kBubblePad, top + 6, clipTop, clipBottom, theme::kText);
     return;
   }
 
   // Assistant: provider header, Markdown body, notice.
   const bool gemini = m.provider == "gemini";
-  c.fillSmoothCircle(kSideMargin + 3, y + 7, 3, gemini ? theme::kInfo : theme::kAccent, theme::kBackground);
+  drawAuthor(gfx, gemini, y, false);
   char header[80];
   snprintf(header, sizeof(header), "%s · %s", gemini ? "Gemini" : "Claude",
            AiConfig::modelLabel(m.model.c_str()));
-  gfx.textFit(header, kSideMargin + 12, y, 200, Font::kSmall, theme::kTextFaint);
+  gfx.textFit(header, kSideMargin + 18, y, 190, Font::kSmall, theme::kTextMuted);
   if (m.outputTokens > 0) {
     char in[12];
     char out[12];
@@ -556,82 +563,103 @@ void ChatApp::drawMessage(Gfx& gfx, size_t index, int16_t y, int16_t clipTop, in
   }
 }
 
+void ChatApp::drawAuthor(Gfx& gfx, bool gemini, int16_t y, bool working) {
+  if (gemini) {
+    gfx.icon(Icon::kAi, kSideMargin + 6, y + 8, 12, theme::kInfo);
+  } else {
+    gfx.spark(kSideMargin + 6, y + 8, 6, theme::kAccent, working);
+  }
+}
+
 void ChatApp::drawStreaming(Gfx& gfx, int16_t y, int16_t clipTop, int16_t clipBottom) {
-  TFT_eSprite& c = gfx.canvas();
   const bool gemini = ai_->jobProvider() == AiProviderId::kGemini;
-  const float pulse = 0.5f + 0.5f * sinf(millis() / 180.0f);
-  const uint16_t dot = c.alphaBlend(static_cast<uint8_t>(90 + 165 * pulse),
-                                    gemini ? theme::kInfo : theme::kAccent, theme::kBackground);
-  c.fillSmoothCircle(kSideMargin + 3, y + 7, 3, dot, theme::kBackground);
+  drawAuthor(gfx, gemini, y, true);
+  if (streamText_.empty()) {
+    // "Matutando…" with a highlight running through the word.
+    char word[40];
+    snprintf(word, sizeof(word), "%s…", thinkingWord(millis() - ai_->startedAt()));
+    int16_t x = kSideMargin + 18;
+    const size_t length = strlen(word);
+    const float head = (millis() % 1500) / 1500.0f * 1.6f - 0.3f;
+    size_t index = 0;
+    while (index < length) {
+      const size_t from = index;
+      utf8::decode(word, length, index);
+      const float distance = fabsf(from / static_cast<float>(length) - head);
+      const uint8_t glow = static_cast<uint8_t>(255 * max(0.0f, 1.0f - distance * 4.0f));
+      gfx.textN(word + from, index - from, x, y - 3, Font::kBody,
+                Canvas::alphaBlend(glow, theme::kText, gemini ? theme::kInfo : theme::kAccent));
+      x += gfx.measure(word + from, index - from, Font::kBody);
+    }
+    return;
+  }
   char header[80];
   snprintf(header, sizeof(header), "%s · %s", gemini ? "Gemini" : "Claude",
            AiConfig::modelLabel(ai_->jobModel().c_str()));
-  gfx.textFit(header, kSideMargin + 12, y, 200, Font::kSmall, theme::kTextFaint);
-  const int16_t top = y + kHeaderHeight;
-  streamView_.draw(gfx, kSideMargin, top, clipTop, clipBottom, theme::kText);
-  if (streamText_.empty()) {
-    // Three bouncing dots while the model thinks.
-    for (uint8_t i = 0; i < 3; ++i) {
-      const float phase = sinf(millis() / 160.0f - i * 0.9f);
-      const int16_t dy = static_cast<int16_t>(phase > 0 ? -3 * phase : 0);
-      c.fillSmoothCircle(kSideMargin + 6 + i * 11, top + 8 + dy, 3, theme::kTextMuted, theme::kBackground);
-    }
-  }
+  gfx.textFit(header, kSideMargin + 18, y, 190, Font::kSmall, theme::kTextMuted);
+  streamView_.draw(gfx, kSideMargin, y + kHeaderHeight, clipTop, clipBottom, theme::kText);
 }
 
 void ChatApp::drawEmpty(Gfx& gfx) {
   const int16_t cx = theme::kWidth / 2;
   const AiProviderId provider = config_->prefs().provider;
-  gfx.icon(Icon::kChat, cx, 50, 34, theme::kAccent, theme::kBackground);
-  gfx.text("Pergunte qualquer coisa", cx, 74, Font::kTitle, theme::kText, TC_DATUM);
-  char line[80];
-  snprintf(line, sizeof(line), "%s · %s", AiConfig::providerName(provider),
-           AiConfig::modelLabel(config_->model(provider)));
-  const int16_t w = gfx.textWidth(line, Font::kSmall) + 20;
-  gfx.pill(cx - w / 2, 100, w, 18, theme::kSurfaceHigh);
-  gfx.text(line, cx, 102, Font::kSmall, theme::kTextMuted, TC_DATUM);
+  mascot_.draw(gfx, cx, kAreaTop + 50, 4);
+  gfx.text("Pergunte qualquer coisa", cx, kAreaTop + 58, Font::kTitle, theme::kText, TC_DATUM);
   const char* warning = nullptr;
   if (!config_->hasKey(provider)) {
     warning = "Configure a chave em Configurações → IA";
   } else if (!services_->wifi->connected()) {
     warning = "Sem Wi-Fi: conecte em Configurações → Wi-Fi";
   }
-  if (warning != nullptr) gfx.text(warning, cx, 126, Font::kSmall, theme::kWarning, TC_DATUM);
+  if (warning != nullptr) {
+    gfx.text(warning, cx, kAreaTop + 90, Font::kSmall, theme::kWarning, TC_DATUM);
+    return;
+  }
+  char line[80];
+  snprintf(line, sizeof(line), "%s · %s", AiConfig::providerName(provider),
+           AiConfig::modelLabel(config_->model(provider)));
+  gfx.badge(line, cx, kAreaTop + 88, theme::kSurface, theme::kTextMuted, TC_DATUM);
 }
 
 void ChatApp::drawFooter(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, kAreaBottom, theme::kWidth, kFooterHeight, theme::kBackground);
-  c.drawFastHLine(kSideMargin, kAreaBottom, theme::kWidth - 2 * kSideMargin, theme::kBorder);
-  const int16_t y = kAreaBottom + 3;
   if (streaming_) {
-    gfx.spinner(kSideMargin + 6, kAreaBottom + 9, 5, theme::kAccent, theme::kBackground);
     char status[48];
-    snprintf(status, sizeof(status), "%s %lus", AiService::stateLabel(ai_->state()),
+    snprintf(status, sizeof(status), "%s · %lu s", AiService::stateLabel(ai_->state()),
              static_cast<unsigned long>((millis() - ai_->startedAt()) / 1000));
-    gfx.text(status, kSideMargin + 18, y, Font::kSmall, theme::kTextMuted);
-    gfx.text("botão: cancelar", theme::kWidth - kSideMargin, y, Font::kSmall, theme::kTextFaint, TR_DATUM);
+    gfx.text(status, kSideMargin, kAreaBottom + 9, Font::kSmall, theme::kTextMuted);
+    gfx.hint("botão: cancelar", kAreaBottom + 8, TR_DATUM, theme::kWidth - kSideMargin);
     return;
   }
+  // The message field: press to write.
+  const int16_t y = kAreaBottom + 2;
+  constexpr int16_t h = 23;
+  c.fillSmoothRoundRect(8, y, theme::kWidth - 16, h, 11, theme::kSurface);
+  int16_t x = 20;
   if (!pending_.empty()) {
-    char attached[32];
-    snprintf(attached, sizeof(attached), "%u anexo(s)", static_cast<unsigned>(pending_.size()));
-    gfx.icon(Icon::kFolder, kSideMargin + 6, kAreaBottom + 9, 11, theme::kAccent, theme::kBackground);
-    gfx.text(attached, kSideMargin + 16, y, Font::kSmall, theme::kAccent);
+    char attached[16];
+    snprintf(attached, sizeof(attached), "%u", static_cast<unsigned>(pending_.size()));
+    gfx.icon(Icon::kAttach, x + 5, y + h / 2, 14, theme::kAccent);
+    gfx.text(attached, x + 15, y + 4, Font::kSmall, theme::kAccent);
+    x += 28;
   }
-  gfx.text("clique: escrever · segure: menu", theme::kWidth - kSideMargin, y, Font::kSmall,
-           theme::kTextFaint, TR_DATUM);
+  gfx.text(conversation_.messages.empty() ? "Escrever mensagem…" : "Responder…", x, y + 4, Font::kSmall,
+           theme::kTextMuted);
+  c.fillSmoothCircle(theme::kWidth - 20, y + h / 2, 8.5f, theme::kAccent);
+  gfx.icon(Icon::kSend, theme::kWidth - 20, y + h / 2, 12, theme::kAccentInk);
+  gfx.text("segure: menu", theme::kWidth - 36, y + 4, Font::kSmall, theme::kTextFaint, TR_DATUM);
 }
 
 void ChatApp::drawChat(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, kAreaTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
 
   // Smooth scrolling toward the target.
   const uint32_t now = millis();
   const float dt = min(0.1f, (now - lastStep_) / 1000.0f);
   lastStep_ = now;
-  scroll_ += (scrollTarget_ - scroll_) * min(1.0f, dt * 14.0f);
+  scroll_ += (scrollTarget_ - scroll_) * (1.0f - expf(-dt * 15.0f));
   if (fabsf(scrollTarget_ - scroll_) < 0.5f) scroll_ = scrollTarget_;
 
   if (conversation_.messages.empty() && !streaming_) {
@@ -650,7 +678,12 @@ void ChatApp::drawChat(Gfx& gfx) {
       if (y < kAreaBottom) drawStreaming(gfx, y, kAreaTop, kAreaBottom);
     }
     c.resetViewport();
-    gfx.scrollbar(theme::kWidth - 4, kAreaTop + 2, kAreaHeight - 4, contentHeight(), kAreaHeight,
+    // Text dissolves at the edges instead of being cut.
+    if (scroll_ > 1.0f) c.fadeRows(0, kAreaTop, theme::kWidth, 8, theme::kBackground, true);
+    if (scroll_ < contentHeight() - kAreaHeight - 1) {
+      c.fadeRows(0, kAreaBottom - 8, theme::kWidth, 8, theme::kBackground, false);
+    }
+    gfx.scrollbar(theme::kWidth - 5, kAreaTop + 2, kAreaHeight - 4, contentHeight(), kAreaHeight,
                   static_cast<int32_t>(scroll_));
   }
   drawFooter(gfx);
@@ -847,12 +880,13 @@ void ChatApp::activateMenu(MenuItem item) {
 }
 
 void ChatApp::drawMenu(Gfx& gfx) {
-  const float t = ease::outCubic(ease::progress(menuOpenedAt_, 200));
+  const float t = ease::outCubic(ease::progress(menuOpenedAt_, theme::kSheetMs));
   const int16_t rows = menuCount();
-  const int16_t height = min<int16_t>(rows * ListView::kRowHeight + 10, theme::kContentHeight - 8);
-  const int16_t top = theme::kHeight - static_cast<int16_t>(height * t) - 4;
-  gfx.card(6, top, theme::kWidth - 12, height + 8, theme::kSurface, theme::kBorder, 10);
-  menu_.draw(gfx, top + 5, height - 2, [this](uint16_t i, char* s, size_t n) {
+  const int16_t height = min<int16_t>(rows * ListView::kRowHeight + 12, theme::kContentHeight - 4);
+  const int16_t top = theme::kHeight - static_cast<int16_t>(height * t);
+  overlay::scrim(gfx, t);
+  gfx.card(0, top, theme::kWidth, height + 14, theme::kSurface, theme::kSurface, 14);
+  menu_.draw(gfx, top + 6, height - 12, [this](uint16_t i, char* s, size_t n) {
     ListRow r;
     r.hasIcon = true;
     const AiProviderId provider = config_->prefs().provider;

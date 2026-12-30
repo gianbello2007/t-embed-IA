@@ -52,18 +52,18 @@ uint32_t HidTypeApp::estimatedSeconds(size_t strokes) const {
 void HidTypeApp::openActions() {
   const UsbService::Prefs& p = usb_->prefs();
   char detail[28];
-  sheet_.open("Digitar no computador");
+  sheet_.open("Digitar no PC");
   if (!usb_->active()) {
     sheet_.add(kActivate, Icon::kUsb, "Ativar modo USB", "console volta ao reiniciar", theme::kAccent);
   } else if (!strokes_.empty()) {
     snprintf(detail, sizeof(detail), "começa em 3 s");
     sheet_.add(kTypeNow, Icon::kPlay, "Digitar agora", detail, theme::kAccent);
   }
-  sheet_.add(kLayout, Icon::kKeyboard, "Layout do computador", hid::shortName(p.layout));
+  sheet_.add(kLayout, Icon::kGlobe, "Layout do computador", hid::shortName(p.layout));
   snprintf(detail, sizeof(detail), "%s (%u/s)", UsbService::speedLabel(p.speed), UsbService::kSpeeds[p.speed]);
-  sheet_.add(kSpeed, Icon::kSettings, "Velocidade", detail);
-  sheet_.add(kNewline, Icon::kChevronRight, "Quebra de linha", UsbService::newlineLabel(p.newline));
-  sheet_.add(kTabs, Icon::kCode, "Tabulação", p.tabsAsSpaces ? "4 espaços" : "tecla Tab");
+  sheet_.add(kSpeed, Icon::kGauge, "Velocidade", detail);
+  sheet_.add(kNewline, Icon::kSliders, "Quebra de linha", UsbService::newlineLabel(p.newline));
+  sheet_.add(kTabs, Icon::kSliders, "Tabulação", p.tabsAsSpaces ? "4 espaços" : "tecla Tab");
   sheet_.add(kIndent, Icon::kEditor, "Recuo no início da linha", p.stripIndent ? "remover" : "manter");
   sheet_.add(kClose, Icon::kCross, "Fechar sem digitar");
   invalidate();
@@ -199,7 +199,7 @@ bool HidTypeApp::animating() const {
 // ------------------------------------------------------------------ drawing
 
 void HidTypeApp::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   switch (phase_) {
     case Phase::kPreview: drawPreview(gfx); break;
@@ -211,10 +211,10 @@ void HidTypeApp::draw(Gfx& gfx) {
 }
 
 void HidTypeApp::drawPreview(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   const UsbService::Prefs& p = usb_->prefs();
   // The text as it will be typed (first lines).
-  gfx.card(6, kBoxTop, theme::kWidth - 12, kBoxHeight, theme::kCodeBackground, theme::kBorder, 6);
+  gfx.card(6, kBoxTop, theme::kWidth - 12, kBoxHeight, theme::kCodeBackground, theme::kCodeBackground);
   const int16_t rowHeight = gfx.height(Font::kMono);
   int16_t y = kBoxTop + 3;
   size_t start = 0;
@@ -227,12 +227,12 @@ void HidTypeApp::drawPreview(Gfx& gfx) {
       if (ch == '\t') ch = ' ';
       if (ch == '\r') ch = ' ';
     }
-    gfx.textFit(shown.c_str(), 12, y, theme::kWidth - 24, Font::kMono, theme::kText);
+    gfx.textFit(shown.c_str(), 14, y, theme::kWidth - 28, Font::kMono, theme::kText);
     y += rowHeight;
     start = end + 1;
   }
   if (length == 0) gfx.text("(texto vazio)", 12, y, Font::kSmall, theme::kTextFaint);
-  gfx.text(source_, theme::kWidth - 12, kBoxTop + kBoxHeight - 14, Font::kSmall, theme::kTextFaint, TR_DATUM);
+  gfx.text(source_, theme::kWidth - 12, kBoxTop + kBoxHeight - 17, Font::kSmall, theme::kTextFaint, TR_DATUM);
 
   // Facts and warnings.
   char line[96];
@@ -249,7 +249,7 @@ void HidTypeApp::drawPreview(Gfx& gfx) {
   gfx.textFit(link, 8, y, theme::kWidth - 16, Font::kSmall, color);
   y += 15;
   if (usb_->active() && usb_->capsLock()) {
-    gfx.textFit("Caps Lock está ligado no computador: as letras sairão trocadas", 8, y, theme::kWidth - 16,
+    gfx.textFit("Caps Lock ligado no PC: as letras sairão trocadas", 8, y, theme::kWidth - 16,
                 Font::kSmall, theme::kWarning);
     y += 15;
   }
@@ -260,15 +260,14 @@ void HidTypeApp::drawPreview(Gfx& gfx) {
     gfx.textFit(line, 8, y, theme::kWidth - 16, Font::kSmall, theme::kWarning);
     y += 15;
   }
-  if (breaks_ > 0 && p.newline == UsbService::Newline::kEnter && y < theme::kHeight - 14) {
-    snprintf(line, sizeof(line), "%u quebra%s viram Enter: num terminal, cada linha é executada",
+  if (breaks_ > 0 && p.newline == UsbService::Newline::kEnter && y < theme::kHeight - 30) {
+    snprintf(line, sizeof(line), "%u Enter%s: num terminal, cada linha é executada",
              static_cast<unsigned>(breaks_), breaks_ == 1 ? "" : "s");
     gfx.textFit(line, 8, y, theme::kWidth - 16, Font::kSmall, theme::kWarning);
     y += 15;
   }
-  if (y < theme::kHeight - 14) {
-    gfx.text("clique: opções e Digitar agora · botão: voltar", theme::kWidth / 2, theme::kHeight - 14, Font::kSmall,
-             theme::kTextFaint, TC_DATUM);
+  if (y < theme::kHeight - 30) {
+    gfx.hint("clique: opções e Digitar agora · botão: voltar");
   }
   (void)c;
 }
@@ -279,9 +278,9 @@ void HidTypeApp::drawCountdown(Gfx& gfx) {
   char number[4];
   snprintf(number, sizeof(number), "%lu", static_cast<unsigned long>(left));
   const int16_t cy = theme::kContentTop + 46;
-  gfx.canvas().fillCircle(theme::kWidth / 2, cy, 30, theme::kAccentDim);
+  gfx.canvas().fillSmoothCircle(theme::kWidth / 2, cy, 32, theme::kAccentDim);
   gfx.text(number, theme::kWidth / 2, cy - gfx.height(Font::kClock) / 2, Font::kClock, theme::kAccent, TC_DATUM);
-  gfx.text("Clique na janela do computador onde o texto vai entrar", theme::kWidth / 2, cy + 40, Font::kSmall,
+  gfx.text("Clique na janela do PC que vai receber o texto", theme::kWidth / 2, cy + 40, Font::kSmall,
            theme::kText, TC_DATUM);
   gfx.text("qualquer tecla da placa cancela", theme::kWidth / 2, cy + 58, Font::kSmall, theme::kTextFaint, TC_DATUM);
   const float progress = static_cast<float>(elapsed) / kCountdownMs;
@@ -300,28 +299,22 @@ void HidTypeApp::drawTyping(Gfx& gfx) {
     state = "Aguardando o computador (cabo ou repouso)";
     color = theme::kWarning;
   }
-  gfx.icon(Icon::kKeyboard, 26, theme::kContentTop + 26, 22, color, theme::kBackground);
-  gfx.textFit(state, 46, theme::kContentTop + 12, theme::kWidth - 56, Font::kBold, theme::kText);
-  gfx.textFit(source_, 46, theme::kContentTop + 32, theme::kWidth - 56, Font::kSmall, theme::kTextMuted);
-  gfx.progress(12, theme::kContentTop + 62, theme::kWidth - 24, 10, progress, color, theme::kSurfaceHigh);
+  gfx.headerCard(theme::kContentTop + 4, Icon::kKeyboard, state, source_, color);
+  gfx.progress(12, theme::kContentTop + 58, theme::kWidth - 24, 8, progress, color, theme::kSurfaceHigh);
   char line[80];
   const size_t left = status_.total > status_.done ? status_.total - status_.done : 0;
   snprintf(line, sizeof(line), "%u de %u teclas · %.0f%% · faltam ~%lu s", static_cast<unsigned>(status_.done),
            static_cast<unsigned>(status_.total), progress * 100.0f, static_cast<unsigned long>(estimatedSeconds(left)));
-  gfx.text(line, 12, theme::kContentTop + 80, Font::kSmall, theme::kText);
+  gfx.text(line, 12, theme::kContentTop + 76, Font::kSmall, theme::kText);
   snprintf(line, sizeof(line), "Velocidade: %s (%u teclas/s) · layout %s", UsbService::speedLabel(p.speed),
            UsbService::kSpeeds[p.speed], hid::shortName(p.layout));
-  gfx.text(line, 12, theme::kContentTop + 98, Font::kSmall, theme::kTextMuted);
-  gfx.text(status_.state == UsbService::TypeState::kPaused ? "clique: continuar · girar: velocidade · botão: cancelar"
-                                                            : "clique: pausar · girar: velocidade · botão: cancelar",
-           theme::kWidth / 2, theme::kHeight - 14, Font::kSmall, theme::kTextFaint, TC_DATUM);
+  gfx.text(line, 12, theme::kContentTop + 94, Font::kSmall, theme::kTextMuted);
+  gfx.hint(status_.state == UsbService::TypeState::kPaused ? "clique: continuar · girar: ritmo · botão: parar"
+                                                            : "clique: pausar · girar: ritmo · botão: parar");
 }
 
 void HidTypeApp::drawFinished(Gfx& gfx) {
   const bool done = status_.state == UsbService::TypeState::kDone;
-  const int16_t cy = theme::kContentTop + 40;
-  gfx.icon(done ? Icon::kCheck : Icon::kCross, theme::kWidth / 2, cy, 30, done ? theme::kGood : theme::kWarning,
-           theme::kBackground);
   char line[80];
   if (done) {
     snprintf(line, sizeof(line), "Pronto: %u teclas digitadas", static_cast<unsigned>(status_.total));
@@ -329,8 +322,7 @@ void HidTypeApp::drawFinished(Gfx& gfx) {
     snprintf(line, sizeof(line), "Cancelado em %u de %u teclas", static_cast<unsigned>(status_.done),
              static_cast<unsigned>(status_.total));
   }
-  gfx.text(line, theme::kWidth / 2, cy + 28, Font::kBold, theme::kText, TC_DATUM);
-  gfx.text("Nenhum Enter final foi enviado", theme::kWidth / 2, cy + 50, Font::kSmall, theme::kTextMuted, TC_DATUM);
-  gfx.text("clique: fechar · segurar: digitar de novo", theme::kWidth / 2, theme::kHeight - 14, Font::kSmall,
-           theme::kTextFaint, TC_DATUM);
+  mascot_.setMood(done ? Mascot::Mood::kHappy : Mascot::Mood::kIdle);
+  mascot_.scene(gfx, line, "Nenhum Enter final foi enviado");
+  gfx.hint("clique: fechar · segure: digitar de novo");
 }

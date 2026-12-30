@@ -134,47 +134,47 @@ bool LabMicScreen::animating() const {
 }
 
 void LabMicScreen::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   char text[64];
   const char* subtitle = state_ == State::kRecording ? "gravando…" : "SPM1423 · PDM · 16 kHz";
   labui::header(gfx, Icon::kMic, "Microfone", subtitle, state_ == State::kRecording ? theme::kError : theme::kAccent);
   const int16_t top = theme::kContentTop + 46;
 
   if (state_ == State::kIdle) {
-    gfx.text("Apertar para gravar 5 segundos", theme::kWidth / 2, top + 24, Font::kBody, theme::kText, TC_DATUM);
+    gfx.text("Clique para gravar 5 segundos", theme::kWidth / 2, top + 24, Font::kBody, theme::kText, TC_DATUM);
     gfx.text("fale a uns 20 cm, depois faça silêncio", theme::kWidth / 2, top + 48, Font::kSmall,
              theme::kTextMuted, TC_DATUM);
-    labui::hint(gfx, "o resultado mostra pico, volume médio, ruído e cortes");
+    labui::hint(gfx, "mostra pico, volume médio, ruído e cortes");
   } else if (state_ == State::kRecording) {
     Microphone& mic = *services_->mic;
     labui::meter(gfx, 14, top + 4, theme::kWidth - 28, 12, mic.level(), peakHold_, theme::kGood);
     // Level history.
-    const int16_t gy = top + 26, gh = 50;
+    const int16_t gy = top + 24, gh = 40;
     for (uint8_t i = 0; i < 64; ++i) {
       const float v = history_[(historyIndex_ + i) % 64];
       const int16_t bh = static_cast<int16_t>(gh * constrain(v, 0.0f, 1.0f));
-      if (bh > 0) c.fillRect(14 + i * 4 + 6, gy + gh - bh, 3, bh, theme::kAccent);
+      if (bh > 0) c.fillRect(14 + i * (theme::kWidth - 28) / 64, gy + gh - bh, 3, bh, theme::kAccent);
     }
     snprintf(text, sizeof(text), "%.1f s de %.0f", mic.elapsedMs() / 1000.0f, kRecordMs / 1000.0f);
-    gfx.text(text, theme::kWidth / 2, gy + gh + 6, Font::kSmall, theme::kText, TC_DATUM);
-    labui::hint(gfx, "apertar: parar agora");
+    gfx.text(text, theme::kWidth / 2, gy + gh + 3, Font::kSmall, theme::kText, TC_DATUM);
+    labui::hint(gfx, "clique: parar agora");
   } else {
     int16_t y = top;
     snprintf(text, sizeof(text), "%.1f s", durationMs_ / 1000.0f);
     labui::row(gfx, y, "Duração", text);
-    y += 15;
+    y += 13;
     snprintf(text, sizeof(text), "%.1f dBFS", peakDbfs_);
     labui::row(gfx, y, "Pico", text, peakDbfs_ > -1.0f ? theme::kWarning : 0);
-    y += 15;
+    y += 13;
     snprintf(text, sizeof(text), "%.1f dBFS", rmsDbfs_);
     labui::row(gfx, y, "Volume médio (RMS)", text);
-    y += 15;
+    y += 13;
     snprintf(text, sizeof(text), "%.1f dBFS", floorDbfs_);
     labui::row(gfx, y, "Ruído de fundo", text);
-    y += 15;
+    y += 13;
     snprintf(text, sizeof(text), "%ld · cortes %lu", static_cast<long>(dc_), static_cast<unsigned long>(clipped_));
     labui::row(gfx, y, "Offset DC", text, clipped_ > 0 ? theme::kWarning : 0);
-    y += 17;
+    y += 14;
     const char* verdict;
     uint16_t color = theme::kGood;
     if (peakDbfs_ < -70.0f) {
@@ -189,13 +189,13 @@ void LabMicScreen::draw(Gfx& gfx) {
     } else {
       verdict = "Captura boa";
     }
-    gfx.textFit(verdict, theme::kWidth / 2, y, theme::kWidth - 20, Font::kBold, color, TC_DATUM);
+    gfx.textFit(verdict, theme::kWidth / 2, y, theme::kWidth - 20, Font::kSmall, color, TC_DATUM);
     if (state_ == State::kPlaying) {
-      gfx.progress(14, theme::kHeight - 26, theme::kWidth - 28, 6, services_->speaker->progress(), theme::kAccent,
+      gfx.progress(14, theme::kHeight - 21, theme::kWidth - 28, 3, services_->speaker->progress(), theme::kAccent,
                    theme::kSurfaceHigh);
-      labui::hint(gfx, "tocando · apertar: parar");
+      labui::hint(gfx, "tocando · clique: parar");
     } else {
-      labui::hint(gfx, "apertar: gravar de novo, ouvir ou salvar");
+      labui::hint(gfx, "clique: gravar de novo, ouvir ou salvar");
     }
   }
   sheet_.draw(gfx);
@@ -298,7 +298,7 @@ void LabSpeakerScreen::draw(Gfx& gfx) {
   } else {
     snprintf(sub, sizeof(sub), "MAX98357A · I2S · 16 kHz");
   }
-  labui::header(gfx, Icon::kPlay, "Alto-falante", sub, playing_ >= 0 ? theme::kGood : theme::kAccent);
+  labui::header(gfx, Icon::kSpeaker, "Alto-falante", sub, playing_ >= 0 ? theme::kGood : theme::kAccent);
   if (playing_ >= 0) {
     gfx.progress(42, theme::kContentTop + 36, theme::kWidth - 58, 3, speaker.progress(), theme::kGood,
                  theme::kSurfaceHigh);
@@ -333,7 +333,7 @@ void LabSpeakerScreen::draw(Gfx& gfx) {
         break;
       case kVolume:
         r.title = editingVolume_ ? "Volume (girar para ajustar)" : "Volume";
-        r.icon = Icon::kSettings;
+        r.icon = Icon::kSliders;
         snprintf(s, n, "%u%%", speaker.volume());
         if (editingVolume_) r.detailColor = theme::kAccent;
         break;
@@ -345,5 +345,5 @@ void LabSpeakerScreen::draw(Gfx& gfx) {
     r.detail = s[0] != '\0' ? s : nullptr;
     return r;
   });
-  labui::hint(gfx, playing_ >= 0 ? "apertar de novo: parar" : "apertar: tocar · comece com volume baixo");
+  labui::hint(gfx, playing_ >= 0 ? "clique: parar" : "clique: tocar · comece com volume baixo");
 }

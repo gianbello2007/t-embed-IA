@@ -49,11 +49,11 @@ Uma compilação sem erros não é considerada prova de funcionamento no disposi
 
 | Teste | Procedimento | Critério de aprovação |
 | --- | --- | --- |
-| Abertura | Ligue a placa | animação "T-Embed AI" e, em seguida, relógio e carrossel |
-| Cores | Compare o destaque coral e o fundo quase preto | cores corretas; se trocadas, Tela → "Trocar vermelho e azul" resolve e persiste após reiniciar |
+| Abertura | Ligue a placa | o mascote entra andando, aparece "T-Embed AI" e, em seguida, a saudação com a fileira de apps |
+| Cores | Olhe o mascote e o app selecionado | laranja terracota sobre fundo quase preto, nunca azul; se trocadas, Tela → "Trocar vermelho e azul" resolve e persiste após reiniciar |
 | Fontes | Abra Sistema e Configurações | texto suave, acentos corretos (ç, ã, é) |
-| Carrossel | Gire o encoder devagar e rápido no Início | um app por passo, animação contínua; sensibilidade ajustável em Entrada |
-| Transições | Abra e feche apps | deslizamento sem rasgos nem piscadas |
+| Carrossel | Gire o encoder devagar e rápido no Início | um app por passo, o botão selecionado abre com o nome, animação contínua; sensibilidade ajustável em Entrada |
+| Transições | Abra e feche apps | deslizamento contínuo sem rasgos, riscos nem piscadas; com riscos, Tela → "Velocidade da tela" → 40 MHz |
 | Voltar | Clique e segure o botão de usuário em telas internas | clique volta um nível; segurar volta ao Início |
 | Teclado | Configurações → Wi-Fi → rede → senha | digitação, Shift, categorias, cursor, apagar e OK funcionam; senha aparece só como pontos |
 | Wi-Fi pela placa | Conecte a uma rede real pelo teclado | toast de conexão e ícone de sinal na barra de status |
@@ -233,7 +233,7 @@ Abra Início → Hardware Lab (ou `lab` no terminal).
 
 | Teste | Procedimento | Critério de aprovação |
 | --- | --- | --- |
-| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.0.0-rc.7" |
+| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.1.0-rc.1" |
 | Reinício pelo sistema | Sistema → Reiniciar (apertar duas vezes) | volta ao Início; Último reinício "reinício pelo sistema" |
 | Relatório | Sistema → Salvar relatório de diagnóstico; `diag` no terminal; `diag` no console serial | arquivo em `LOGS/diagnostico-….txt` com as seções Inicialização, Memória, Tela, MicroSD, Energia, Rede e IA, Barramentos; sem senha, chave, nome de rede ou MAC |
 | Pilhas | No relatório, após usar Chat, um script e o USB | nenhuma tarefa com menos de 1024 B de pilha livre (anotar os valores) |

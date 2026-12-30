@@ -295,6 +295,7 @@ class LabSdScreen : public App {
 class HardwareLabApp : public App {
  public:
   const char* name() const override { return "Hardware Lab"; }
+  const char* summary() const override { return "Teste cada peça da placa"; }
   Icon icon() const override { return Icon::kLab; }
   void onEnter() override;
   void onExit() override;

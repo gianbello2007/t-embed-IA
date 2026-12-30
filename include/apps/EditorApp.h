@@ -4,6 +4,7 @@
 
 #include "ai/Conversation.h"
 #include "core/App.h"
+#include "ui/Mascot.h"
 #include "core/Psram.h"
 #include "editor/LineDiff.h"
 #include "editor/Syntax.h"
@@ -53,6 +54,7 @@ class EditorApp : public App {
   void returnFromScript(uint32_t line, const char* aiRequest);
 
   const char* name() const override { return "Editor"; }
+  const char* summary() const override { return "Escreva textos e códigos"; }
   const char* title() const override;
   Icon icon() const override { return Icon::kEditor; }
   void onEnter() override;
@@ -196,4 +198,5 @@ class EditorApp : public App {
   mutable char title_[48]{};
   PVector<syntax::Span> spans_;
   PString scratch_;
+  Mascot mascot_;
 };

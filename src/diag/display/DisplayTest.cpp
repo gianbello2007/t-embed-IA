@@ -17,6 +17,8 @@
 
 #include "BoardPins.h"
 
+int tftSpiHz = 40000000;  // panel clock (TftSetup.h)
+
 namespace {
 TFT_eSPI tft;
 CRGB leds[pins::kRgbCount];
