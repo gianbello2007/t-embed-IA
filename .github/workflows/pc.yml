@@ -1,0 +1,66 @@
+name: T-Embed PC (Windows)
+
+on:
+  pull_request:
+    paths: ["pc/**", "tests/pc/**", "tools/tembed_receiver.py", "tools/package_pc.py", ".github/workflows/pc.yml"]
+  push:
+    branches: [main]
+    paths: ["pc/**", "tests/pc/**", "tools/tembed_receiver.py", "tools/package_pc.py", ".github/workflows/pc.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Install and use it on Windows
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Cache the speech model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small-1
+
+      - name: Build the download and install it like a person would
+        shell: pwsh
+        run: |
+          python tools/package_pc.py
+          Expand-Archive webflasher/tools/t-embed-pc.zip "$env:RUNNER_TEMP/baixado"
+          cmd /c "`"$env:RUNNER_TEMP\baixado\T-Embed PC\Instalar.bat`" -SemAbrir < nul"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:LOCALAPPDATA\T-Embed PC\venv\Scripts\python.exe" -m pip install --quiet pillow
+
+      - name: Unit tests
+        shell: pwsh
+        run: |
+          & "$env:LOCALAPPDATA\T-Embed PC\venv\Scripts\python.exe" -m unittest discover -s tests/pc -p "test_pc.py"
+
+      - name: Programs, browser, keyboard, speech and window
+        shell: pwsh
+        run: |
+          & "$env:LOCALAPPDATA\T-Embed PC\venv\Scripts\python.exe" tests/pc/windows_check.py "$env:RUNNER_TEMP/imagens"
+
+      - name: Update over the installed copy
+        shell: pwsh
+        run: |
+          cmd /c "`"$env:RUNNER_TEMP\baixado\T-Embed PC\Instalar.bat`" -SemAbrir < nul"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: t-embed-pc-imagens
+          path: ${{ runner.temp }}/imagens

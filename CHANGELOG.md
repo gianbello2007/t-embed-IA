@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0-rc.2 — 2026-12-30
+
+Falar na placa e o computador fazer: o aplicativo "Voz no PC" e o programa T-Embed PC para Windows. Testado num Windows real e no simulador; ainda não na placa.
+
+### Adicionado
+
+- **Voz no PC.** Aplicativo novo no Início: fale no microfone da placa e o computador faz, como "abra o Chrome e pesquise receita de pão no navegador e entre no YouTube". A gravação vai pelo cabo USB, então não depende do Wi-Fi. A tela mostra a fala entendida, o andamento e o resultado, e pergunta antes de desligar, fechar janelas ou enviar um texto digitado.
+- **T-Embed PC** (`pc/`), o programa do Windows que recebe a fala: transcreve no próprio computador (Whisper), entende os pedidos comuns sem chave e as frases livres com a API do Claude, e executa só uma lista fechada de ações. Também recebe os arquivos enviados pela placa. Instalador `Instalar.bat`, para baixar na página do Web Flasher.
+- Protocolo USB: envio de gravação da memória (`VOICE_OFFER`), estados, confirmação e resposta do comando (`usb/VoiceLink`). Detalhes em `docs/PC_VOICE.md`.
+- Testes: comando de voz de ponta a ponta entre o código da placa e o programa do PC, e um CI no Windows que instala o programa e abre aplicativos, navegador, teclado e fala de verdade.
+- Telas do "Voz no PC" no simulador (`tests/sim`).
+
+### Corrigido
+
+- Digitar no PC: na tela "Pronto", segurar o botão não voltava ao Início.
+
 ## 1.1.0-rc.1 — 2026-12-30
 
 Interface nova em todas as telas, inspirada no Claude, com o mascote laranja em pixels, e um motor de desenho mais fluido. Conferida no simulador; ainda não testada na placa.

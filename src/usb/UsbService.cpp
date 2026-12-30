@@ -64,6 +64,8 @@ struct UsbService::Io : xfer::Sender::Io {
   USBCDC* cdc{nullptr};
   SpiBus* bus{nullptr};
   fs::File file;
+  uint8_t* memory{nullptr};  // a recording, instead of a file
+  size_t memorySize{0};
 
   size_t write(const uint8_t* data, size_t length) override { return cdc->write(data, length); }
   size_t read(uint8_t* out, size_t length) override {
@@ -73,13 +75,22 @@ struct UsbService::Io : xfer::Sender::Io {
   }
   uint32_t now() override { return millis(); }
   size_t readFile(uint32_t offset, uint8_t* out, size_t length) override {
+    if (memory != nullptr) {
+      if (offset > memorySize || length > memorySize - offset) return 0;
+      memcpy(out, memory + offset, length);
+      return length;
+    }
     if (!bus->lock(pdMS_TO_TICKS(2000))) return 0;
     size_t n = 0;
     if (file && file.seek(offset)) n = file.read(out, length);
     bus->unlock();
     return n;
   }
+  bool isOpen() { return memory != nullptr || static_cast<bool>(file); }
   void close() {
+    if (memory != nullptr) heap_caps_free(memory);
+    memory = nullptr;
+    memorySize = 0;
     if (!file) return;
     if (bus->lock(pdMS_TO_TICKS(2000))) {
       file.close();
@@ -122,9 +133,11 @@ bool UsbService::activate(const char*& error) {
   // Buffers first: if PSRAM is short, nothing has changed yet.
   void* senderMemory = psramAlloc(sizeof(xfer::Sender));
   void* ioMemory = psramAlloc(sizeof(Io));
-  if (senderMemory == nullptr || ioMemory == nullptr) {
+  void* voiceMemory = psramAlloc(sizeof(voice::Link));
+  if (senderMemory == nullptr || ioMemory == nullptr || voiceMemory == nullptr) {
     heap_caps_free(senderMemory);
     heap_caps_free(ioMemory);
+    heap_caps_free(voiceMemory);
     error = "sem memória para o modo USB";
     return false;
   }
@@ -157,6 +170,8 @@ bool UsbService::activate(const char*& error) {
   io_->bus = bus_;
   sender_ = new (senderMemory) xfer::Sender();
   sender_->begin(*io_, "T-Embed AI");
+  voice_ = new (voiceMemory) voice::Link();
+  voice_->begin(*sender_, *io_);
   active_ = true;
   xTaskCreatePinnedToCore(typerTask, "usb-type", 4096, this, 3, &typer_, 1);
   xTaskCreatePinnedToCore(transferTask, "usb-xfer", 6144, this, 2, &transfer_, 1);
@@ -322,6 +337,55 @@ bool UsbService::startSend(const char* path, const char*& error) {
   return true;
 }
 
+bool UsbService::startVoice(uint8_t* wav, size_t bytes, const char*& error) {
+  error = nullptr;
+  if (!active_) {
+    error = "ative o modo USB primeiro";
+  } else if (!assistantConnected()) {
+    error = "abra o T-Embed PC no computador";
+  } else if (sending()) {
+    error = "já há um envio em andamento";
+  }
+  if (wav == nullptr || error != nullptr) {
+    heap_caps_free(wav);
+    if (error == nullptr) error = "não há gravação";
+    return false;
+  }
+  portENTER_CRITICAL(&mux_);
+  voiceWav_ = wav;
+  voiceBytes_ = bytes;
+  status_ = SendStatus();
+  status_.state = xfer::Sender::State::kWaitingReceiver;
+  voiceStatus_ = voice::Status();
+  voiceReply_ = 0;
+  requestPending_ = true;
+  portEXIT_CRITICAL(&mux_);
+  cancelSend_ = false;
+  return true;
+}
+
+void UsbService::cancelVoice() {
+  // Both: the audio may finish between this call and the transfer task.
+  voiceReply_ = 2;
+  cancelSend_ = true;
+}
+
+voice::Status UsbService::voiceStatus() const {
+  voice::Status copy;
+  portENTER_CRITICAL(const_cast<portMUX_TYPE*>(&mux_));
+  copy = voiceStatus_;
+  portEXIT_CRITICAL(const_cast<portMUX_TYPE*>(&mux_));
+  return copy;
+}
+
+void UsbService::publishVoice() {
+  if (voice_->version() == voiceVersion_) return;
+  voiceVersion_ = voice_->version();
+  portENTER_CRITICAL(&mux_);
+  if (voiceWav_ == nullptr) voiceStatus_ = voice_->status();  // not while a new command waits
+  portEXIT_CRITICAL(&mux_);
+}
+
 UsbService::SendStatus UsbService::sendStatus() const {
   SendStatus copy;
   portENTER_CRITICAL(const_cast<portMUX_TYPE*>(&mux_));
@@ -357,9 +421,26 @@ void UsbService::transferLoop() {
       holdStatus = false;
       portENTER_CRITICAL(&mux_);
       memcpy(path, request_, sizeof(path));
+      uint8_t* wav = voiceWav_;
+      const size_t wavBytes = voiceBytes_;
+      voiceWav_ = nullptr;
       portEXIT_CRITICAL(&mux_);
       io_->close();
       sender_->reset();
+      if (wav != nullptr) {
+        const uint32_t id = esp_random();
+        io_->memory = wav;
+        io_->memorySize = wavBytes;
+        voice_->open(id);
+        portENTER_CRITICAL(&mux_);
+        status_.startedAt = millis();
+        status_.size = wavBytes;
+        requestPending_ = false;
+        portEXIT_CRITICAL(&mux_);
+        sender_->start("comando.wav", wavBytes, id, xfer::Type::kVoiceOffer);
+        continue;
+      }
+      voice_->close();
       const char* failure = nullptr;
       uint32_t size = 0;
       if (!bus_->lock(pdMS_TO_TICKS(3000))) {
@@ -389,13 +470,22 @@ void UsbService::transferLoop() {
     }
     if (cancelSend_) {
       cancelSend_ = false;
+      if (sender_->active()) voice_->close();  // no command to follow any more
       sender_->cancel("cancelado na placa");
     }
+    if (voiceReply_ != 0) {
+      const bool accept = voiceReply_ == 1;
+      voiceReply_ = 0;
+      voice_->reply(accept);
+    }
     sender_->poll(5);
+    voice_->tick();
+    publishVoice();
     const xfer::Sender::State state = sender_->state();
-    if (!sender_->active() && io_->file) io_->close();
+    if (!sender_->active() && io_->isOpen()) io_->close();
     helloSeen_ = sender_->receiverSeen();
     lastHelloAt_ = sender_->lastHelloAt();
+    assistantSeen_ = sender_->assistantSeen();
     if (!requestPending_ && !holdStatus) publish();
     vTaskDelay(state == xfer::Sender::State::kSending || state == xfer::Sender::State::kEnding ? 1
                                                                                                   : pdMS_TO_TICKS(10));

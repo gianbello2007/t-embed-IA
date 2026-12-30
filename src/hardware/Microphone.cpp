@@ -129,6 +129,15 @@ void Microphone::release() {
   samples_ = 0;
 }
 
+uint8_t* Microphone::detach(size_t& bytes) {
+  if (recording_) stop();
+  bytes = wavBytes();
+  uint8_t* wav = buffer_;
+  buffer_ = nullptr;
+  samples_ = 0;
+  return wav;
+}
+
 void Microphone::writeHeader() {
   const uint32_t dataBytes = samples_ * 2;
   uint8_t* h = buffer_;

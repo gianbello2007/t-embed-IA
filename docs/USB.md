@@ -104,6 +104,8 @@ O CRC-32 (o mesmo do zlib) cobre de `tipo` até o fim dos dados. Um quadro com C
 
 Fluxo: o receptor manda HELLO a cada segundo enquanto está ocioso; a placa sempre responde HELLO_ACK e, se há um envio esperando, OFFER. Depois de ACCEPT, os blocos vão um de cada vez (stop-and-wait): o próximo só sai depois do ACK do anterior. Um bloco sem resposta em 1,5 s ou com NAK é reenviado, até 6 vezes seguidas; o receptor responde de novo a um bloco repetido sem gravá-lo duas vezes e pede o bloco esperado (NAK) assim que detecta um quadro danificado. END leva o CRC dos blocos confirmados, e DONE fecha o envio. Um DONE perdido é reenviado quando o END se repete.
 
+Os comandos de voz para o computador usam o mesmo protocolo, com quatro tipos a mais: veja [PC_VOICE.md](PC_VOICE.md#protocolo).
+
 ### Testes no computador
 
 `bash tests/host/run.sh` (também no CI) roda:

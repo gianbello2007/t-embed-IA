@@ -109,6 +109,10 @@ void Microphone::poll() {
 }
 void Microphone::stop() { recording_ = false; }
 void Microphone::release() { samples_ = 0; }
+uint8_t* Microphone::detach(size_t& bytes) {
+  bytes = 0;
+  return nullptr;
+}
 bool Microphone::full() const { return elapsedMs() >= kMaxSeconds * 1000; }
 uint32_t Microphone::elapsedMs() const { return recording_ ? millis() - startedAt_ : durationMs(); }
 
@@ -360,6 +364,12 @@ bool UsbService::startSend(const char*, const char*&) {
   status_.state = xfer::Sender::State::kWaitingReceiver;
   return true;
 }
+bool UsbService::startVoice(uint8_t*, size_t, const char*&) {
+  status_.state = xfer::Sender::State::kSending;
+  return true;
+}
+void UsbService::cancelVoice() {}
+voice::Status UsbService::voiceStatus() const { return voiceStatus_; }
 UsbService::SendStatus UsbService::sendStatus() const { return status_; }
 
 // --------------------------------------------------------------- scripts

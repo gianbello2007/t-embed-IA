@@ -8,6 +8,7 @@
 #include "apps/EditorApp.h"
 #include "apps/FilesApp.h"
 #include "apps/HardwareLabApp.h"
+#include "apps/PcVoiceApp.h"
 #include "apps/HomeApp.h"
 #include "apps/ScriptsApp.h"
 #include "apps/SettingsApp.h"
@@ -64,6 +65,7 @@ struct Device {
   AiSettingsApp aiSettings;
   SystemApp system;
   HardwareLabApp lab;
+  PcVoiceApp pcVoice;
   Services services;
 };
 
@@ -252,7 +254,8 @@ void setUp(const char* card) {
   d->usbApp.attach(&s);
   d->scriptsApp.begin(d->scripts);
   d->scriptsApp.attach(&s);
-  App* const apps[] = {&d->chat,   &d->terminal, &d->filesApp, &d->editor,     &d->scriptsApp,
+  d->pcVoice.begin(d->mic, d->usb);
+  App* const apps[] = {&d->chat, &d->pcVoice, &d->terminal, &d->filesApp, &d->editor,     &d->scriptsApp,
                        &d->usbApp, &d->lab,      &d->system,   &d->settingsApp};
   for (App* app : apps) d->home.add(app);
   d->apps.begin(s, &d->home);
@@ -381,7 +384,7 @@ void walkVoice() {
 }
 
 void walkTerminal() {
-  openApp(1);
+  openApp(2);
   shot("30-terminal");
   d->terminal.execute("ls");
   d->terminal.execute("help");
@@ -402,7 +405,7 @@ void walkTerminal() {
 }
 
 void walkFiles() {
-  openApp(2);
+  openApp(3);
   shot("40-arquivos");
   turn(2);
   shot("41-arquivos");
@@ -413,10 +416,10 @@ void walkFiles() {
   back();
   back();
   home();
-  openApp(4);
+  openApp(5);
   click();
   shot("45-escolher-arquivo");
-  openApp(2);
+  openApp(3);
   sim::cardReady = false;
   run(1100);
   shot("44-arquivos-sem-cartao");
@@ -425,7 +428,7 @@ void walkFiles() {
 }
 
 void walkEditor() {
-  openApp(3);
+  openApp(4);
   shot("50-editor-inicio");
   home();
   d->editor.openFile("/T-EMBED-AI/SCRIPTS/PYTHON/clima.py", 3);
@@ -453,7 +456,7 @@ void walkEditor() {
 }
 
 void walkScripts() {
-  openApp(4);
+  openApp(5);
   shot("60-scripts");
   d->scriptsApp.runFile("/T-EMBED-AI/SCRIPTS/PYTHON/clima.py");
   run(600);
@@ -470,7 +473,7 @@ void walkScripts() {
   run(600);
   shot("63-script-erro");
   home();
-  openApp(4);
+  openApp(5);
   turn(9);
   click();
   shot("64-scripts-sobre");
@@ -478,7 +481,7 @@ void walkScripts() {
 }
 
 void walkUsb() {
-  openApp(5);
+  openApp(6);
   shot("70-usb");
   d->usb.active_ = true;
   d->usb.leds_ = 2;
@@ -509,17 +512,76 @@ void walkUsb() {
   d->usb.status_.confirmed = 180;
   run(300);
   shot("77-enviando");
+  home();  // cancels, back to the USB app
   home();
   d->usb.leds_ = 0;
 }
 
+void voiceState(voice::Stage stage, const char* heard, const char* detail, uint8_t step = 0, uint8_t total = 0) {
+  voice::Status& v = d->usb.voiceStatus_;
+  v.stage = stage;
+  v.step = step;
+  v.total = total;
+  snprintf(v.heard, sizeof(v.heard), "%s", heard);
+  snprintf(v.detail, sizeof(v.detail), "%s", detail);
+}
+
+// Speaks for a moment and sends it.
+void speak() {
+  d->usb.voiceStatus_ = voice::Status();
+  click();
+  run(1500);
+  click();
+  run(300);
+}
+
+void walkPcVoice() {
+  const char* const heard = "Abra o Chrome e pesquise receita de pão e entre no YouTube";
+  d->usb.active_ = d->usb.helloSeen_ = d->usb.assistantSeen_ = false;
+  openApp(1);
+  shot("78-voz-pc-ligar");
+  d->usb.active_ = true;
+  run(1100);
+  shot("78-voz-pc-programa");
+  d->usb.helloSeen_ = d->usb.assistantSeen_ = true;
+  run(1100);
+  shot("78-voz-pc-pronto");
+  click();
+  run(1500);
+  shot("78-voz-pc-ouvindo");
+  click();
+  run(300);
+  voiceState(voice::Stage::kThinking, heard, "");
+  run(500);
+  shot("78-voz-pc-pensando");
+  voiceState(voice::Stage::kRunning, heard, "Pesquisar “receita de pão” no Google no Chrome", 1, 2);
+  run(500);
+  shot("78-voz-pc-fazendo");
+  voiceState(voice::Stage::kDone, heard,
+             "Pesquisar “receita de pão” no Google no Chrome; Entrar em www.youtube.com no Chrome");
+  run(1500);
+  shot("78-voz-pc-pronto-feito");
+  speak();
+  voiceState(voice::Stage::kConfirm, "Desligue o computador", "Desligar o computador em 30 segundos");
+  run(500);
+  shot("78-voz-pc-confirmar");
+  turn(1);
+  run(300);
+  shot("78-voz-pc-confirmar-sim");
+  voiceState(voice::Stage::kFailed, "Abra o Fotochope", "Não achei “Fotochope” no menu Iniciar.");
+  run(1500);
+  shot("78-voz-pc-erro");
+  d->usb.status_ = UsbService::SendStatus();
+  home();
+}
+
 void walkLab() {
-  openApp(6);
+  openApp(7);
   shot("80-lab");
   const char* const names[] = {"display", "encoder", "leds", "microfone", "som",     "nfc",
                                "cc1101",  "nrf24",   "ir",   "bateria",   "microsd"};
   for (int i = 0; i < 11; ++i) {
-    openApp(6);
+    openApp(7);
     turn(i);
     click();
     if (i == 1) turn(2);
@@ -553,15 +615,15 @@ void walkLab() {
 }
 
 void walkSystem() {
-  openApp(7);
+  openApp(8);
   shot("90-sistema");
   turn(9);
   shot("91-sistema");
-  openApp(8);
+  openApp(9);
   shot("92-configuracoes");
   turn(4);
   shot("93-configuracoes");
-  openApp(8);
+  openApp(9);
   click();
   shot("94-wifi");
   back();
@@ -573,7 +635,7 @@ void walkSystem() {
   click();
   shot("96-nome");
   home();
-  openApp(8);
+  openApp(9);
   turn(3);
   click();
   turn(6);
@@ -585,7 +647,7 @@ void walkSystem() {
   d->wifi.state_ = WiFiService::State::kIdle;
   d->wifi.diag_.scanned = d->wifi.diag_.scanFinished = true;
   d->wifi.diag_.scanFound = 7;
-  openApp(8);
+  openApp(9);
   click();
   turn(8);
   click();
@@ -595,7 +657,7 @@ void walkSystem() {
 // Pixels sent per frame in the situations that repeat the most.
 void measure() {
   d->wifi.state_ = WiFiService::State::kConnected;
-  openApp(8);
+  openApp(9);
   TFT_eSPI& tft = d->display.tft_;
   const uint32_t frames = d->health.frames_;
   tft.pixels = 0;
@@ -646,6 +708,7 @@ int main(int argc, char** argv) {
   walkEditor();
   walkScripts();
   walkUsb();
+  walkPcVoice();
   walkLab();
   walkSystem();
   measure();

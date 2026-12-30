@@ -7,6 +7,7 @@
 #include "core/Psram.h"
 #include "usb/KeyLayout.h"
 #include "usb/TransferProtocol.h"
+#include "usb/VoiceLink.h"
 
 class SpiBus;
 class USBCDC;
@@ -85,6 +86,16 @@ class UsbService {
   SendStatus sendStatus() const;
   bool sending() const;
 
+  // Voice commands: the PC assistant (pc/tembed_pc) is listening on the port.
+  bool assistantConnected() const { return receiverConnected() && assistantSeen_; }
+  // Sends a recording to the assistant and takes ownership of `wav` (freed
+  // with heap_caps_free when no longer needed, also when this returns false).
+  bool startVoice(uint8_t* wav, size_t bytes, const char*& error);
+  void replyVoice(bool accept) { voiceReply_ = accept ? 1 : 2; }
+  // Drops the command: stops the audio, or tells the assistant to stop.
+  void cancelVoice();
+  voice::Status voiceStatus() const;
+
   // Called from the USB event task.
   void markSuspended(bool suspended) { suspended_ = suspended; }
   void markLeds(uint8_t leds) { leds_ = leds; }
@@ -96,6 +107,7 @@ class UsbService {
   void transferLoop();
   bool pressRelease(uint8_t modifiers, uint8_t key, uint32_t holdMs);
   void publish();
+  void publishVoice();
 
   SpiBus* bus_{nullptr};
   Prefs prefs_{};
@@ -128,4 +140,12 @@ class UsbService {
   volatile uint32_t lastHelloAt_{0};
   volatile bool helloSeen_{false};
   SendStatus status_{};
+
+  voice::Link* voice_{nullptr};
+  uint8_t* voiceWav_{nullptr};  // handed over by startVoice()
+  size_t voiceBytes_{0};
+  volatile uint8_t voiceReply_{0};  // 1 = do it, 2 = cancel
+  volatile bool assistantSeen_{false};
+  uint32_t voiceVersion_{0};
+  voice::Status voiceStatus_{};
 };

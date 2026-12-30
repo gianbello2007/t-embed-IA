@@ -18,6 +18,9 @@ class Microphone {
   void poll();           // drain DMA buffers; call every frame while recording
   void stop();           // finalize the WAV (normalized) and free the driver
   void release();        // free the recording buffer
+  // Hands the finished WAV over to the caller, who frees it with
+  // heap_caps_free (after stop(); nullptr when there is no recording).
+  uint8_t* detach(size_t& bytes);
 
   bool recording() const { return recording_; }
   bool full() const;

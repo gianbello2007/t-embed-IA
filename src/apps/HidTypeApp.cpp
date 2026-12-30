@@ -164,7 +164,7 @@ bool HidTypeApp::handle(const InputEvent& event) {
         services_->apps->pop();
         return true;
       }
-      return true;
+      return event.type != InputEventType::kBackLongPress;  // held: home screen
   }
   return false;
 }

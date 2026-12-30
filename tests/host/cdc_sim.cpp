@@ -11,8 +11,13 @@
 // --corrupt-out N  flips one bit in every Nth frame sent by the board
 // --corrupt-in N   flips one bit in every Nth byte received from the computer
 // --cancel-after B cancels on the board once B bytes are confirmed
+// --voice MODE     sends each FILE as a voice command and follows it like the
+//                  board does; MODE answers its question: yes, no, or cancel
+//                  (cancels as soon as the speech is being recognised)
 // Results go to stderr, one tab-separated line per file:
 //   RESULT <name> <state> <saved> <retries> <error>
+// and, for voice commands, one line per state shown on the board:
+//   VOICE <stage> <step>/<total> <heard> <detail>
 #include <fcntl.h>
 #include <poll.h>
 #include <unistd.h>
@@ -25,6 +30,7 @@
 #include <vector>
 
 #include "usb/TransferProtocol.h"
+#include "usb/VoiceLink.h"
 
 namespace {
 
@@ -34,6 +40,7 @@ struct Options {
   long corruptOut{0};
   long corruptIn{0};
   long cancelAfter{-1};
+  std::string voice;
   std::vector<std::string> files;
 };
 
@@ -99,6 +106,32 @@ const char* stateName(xfer::Sender::State state) {
   }
 }
 
+// Follows one voice command to its end, as UsbService and PcVoiceApp do.
+void followVoice(xfer::Sender& sender, voice::Link& link, PipeIo& io, const std::string& mode) {
+  uint32_t shown = 0;
+  const uint32_t began = io.now();
+  while (!io.closed && io.now() - began < 30000) {
+    pollfd p{0, POLLIN, 0};
+    ::poll(&p, 1, 5);
+    sender.poll(0);
+    link.tick();
+    if (link.version() == shown) continue;
+    shown = link.version();
+    const voice::Status& s = link.status();
+    if (s.stage == voice::Stage::kNone) continue;
+    fprintf(stderr, "VOICE\t%d\t%u/%u\t%s\t%s\n", static_cast<int>(s.stage), s.step, s.total, s.heard, s.detail);
+    if (s.stage == voice::Stage::kConfirm) link.reply(mode == "yes");
+    if (s.stage == voice::Stage::kTranscribing && mode == "cancel") link.reply(false);
+    if (voice::finished(s.stage)) break;
+  }
+  // Keep answering for a moment: the assistant repeats what we do not confirm.
+  for (const uint32_t end = io.now() + 300; io.now() < end && !io.closed;) {
+    pollfd p{0, POLLIN, 0};
+    ::poll(&p, 1, 5);
+    sender.poll(0);
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -116,6 +149,8 @@ int main(int argc, char** argv) {
       options.corruptIn = value();
     } else if (arg == "--cancel-after") {
       options.cancelAfter = value();
+    } else if (arg == "--voice" && i + 1 < argc) {
+      options.voice = argv[++i];
     } else {
       options.files.push_back(arg);
     }
@@ -130,6 +165,9 @@ int main(int argc, char** argv) {
   sender.begin(io, "T-Embed AI (simulador)");
   sender.setTimeout(options.timeoutMs);
 
+  static voice::Link link;
+  link.begin(sender, io);
+
   int failures = 0;
   uint32_t id = 0x51A70000;
   for (const std::string& path : options.files) {
@@ -143,7 +181,10 @@ int main(int argc, char** argv) {
     const long size = ftell(io.file);
     const size_t slash = path.find_last_of('/');
     const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
-    sender.start(name.c_str(), static_cast<uint32_t>(size), ++id);
+    ++id;
+    if (!options.voice.empty()) link.open(id);
+    sender.start(name.c_str(), static_cast<uint32_t>(size), id,
+                 options.voice.empty() ? xfer::Type::kOffer : xfer::Type::kVoiceOffer);
     const uint32_t began = io.now();
     while (sender.active() && !io.closed) {
       pollfd p{0, POLLIN, 0};
@@ -162,6 +203,10 @@ int main(int argc, char** argv) {
             saved.empty() ? "-" : std::string(saved.data(), saved.size()).c_str(), sender.retries(),
             sender.error()[0] ? sender.error() : "");
     if (sender.state() != xfer::Sender::State::kDone) ++failures;
+    if (!options.voice.empty() && sender.state() == xfer::Sender::State::kDone) {
+      if (!sender.assistantSeen()) ++failures;
+      followVoice(sender, link, io, options.voice);
+    }
     if (io.closed) break;
   }
   // Let the last DONE/CANCEL drain before closing the pipe.

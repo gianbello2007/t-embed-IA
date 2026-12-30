@@ -1,0 +1,16 @@
+T-Embed PC
+
+1. Extraia este .zip inteiro para uma pasta.
+2. Abra o Instalar.bat. Se o Windows avisar que o arquivo veio da internet,
+   clique em "Mais informações" e em "Executar assim mesmo".
+3. Quando a janela do T-Embed PC abrir, teste escrevendo um pedido, como
+   "abra a calculadora", no campo de baixo.
+4. Na placa: conecte o cabo USB, abra Início > Voz no PC e clique para ligar
+   ao computador. Clique de novo para falar e outra vez para enviar.
+
+A chave da API do Claude é opcional: sem ela funcionam os pedidos comuns
+(abrir programas e sites, pesquisar, volume, música, janelas); com ela, frases
+livres também.
+
+Para remover: apague a pasta "T-Embed PC" dentro de %LOCALAPPDATA% e os
+atalhos do menu Iniciar e da Área de Trabalho.

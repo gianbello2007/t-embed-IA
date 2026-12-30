@@ -24,7 +24,7 @@ constexpr size_t kHeaderSize = 9;  // magic(2) type(1) seq(4) length(2)
 constexpr size_t kFrameOverhead = kHeaderSize + 4;
 constexpr size_t kMaxFrame = kMaxPayload + kFrameOverhead;
 constexpr uint16_t kBlockSize = 4096;
-constexpr size_t kMaxControlPayload = 256;  // largest frame the computer sends
+constexpr size_t kMaxControlPayload = 512;  // largest frame the computer sends
 
 enum class Type : uint8_t {
   kHello = 0x01,     // receiver: "TEMBED-RX" + version
@@ -32,12 +32,16 @@ enum class Type : uint8_t {
   kOffer = 0x10,     // device: id, size, block size, name
   kAccept = 0x11,    // receiver: id, name it will save as
   kReject = 0x12,    // receiver: id, reason
+  kVoiceOffer = 0x13,  // device: like kOffer, but a spoken command (WAV) for the PC assistant
   kData = 0x20,      // device: seq = block index, bytes
   kAck = 0x21,       // receiver: seq = block index, id
   kNak = 0x22,       // receiver: seq = block it expects, id
   kEnd = 0x30,       // device: id, size, crc32 of the file
   kDone = 0x31,      // receiver: id, status, saved name
   kCancel = 0x40,    // either: id, reason
+  kVoiceState = 0x50,  // assistant: see usb/VoiceLink.h
+  kVoiceAck = 0x51,    // device: seq = state it received, id
+  kVoiceReply = 0x52,  // device: id, 1 = do it, 0 = cancel
 };
 
 enum class DoneStatus : uint8_t { kOk = 0, kCrcMismatch = 1, kSizeMismatch = 2, kWriteError = 3 };
@@ -91,6 +95,11 @@ class Sender {
     // Reads file bytes; returns how many were read (0 on error).
     virtual size_t readFile(uint32_t offset, uint8_t* out, size_t length) = 0;
   };
+  // Frames that are not part of a file transfer (voice command states).
+  struct Extension {
+    virtual ~Extension() = default;
+    virtual void onFrame(Type type, uint32_t seq, const uint8_t* payload, size_t length) = 0;
+  };
   enum class State : uint8_t { kIdle, kWaitingReceiver, kOffered, kSending, kEnding, kDone, kFailed, kCancelled };
 
   static constexpr uint32_t kAckTimeoutMs = 1500;
@@ -100,14 +109,20 @@ class Sender {
   void setTimeout(uint32_t ms) { timeoutMs_ = ms; }  // tests use a shorter one
   // Answers HELLO even with no transfer, so the receiver can show "connected".
   void poll(uint32_t budgetMs = 20);
-  bool start(const char* name, uint32_t size, uint32_t id);
+  bool start(const char* name, uint32_t size, uint32_t id, Type offer = Type::kOffer);
   void cancel(const char* reason = "cancelado na placa");
   void reset();
+  void setExtension(Extension* extension) { extension_ = extension; }
+  // Sends one frame of an extension (same task as poll()).
+  void sendFrame(Type type, uint32_t seq, const uint8_t* payload, size_t length) { send(type, seq, payload, length); }
 
   State state() const { return state_; }
   bool active() const;
   bool receiverSeen() const { return receiverSeen_; }
   uint32_t lastHelloAt() const { return lastHelloAt_; }
+  // The last hello came from the PC assistant (tembed_pc), which also runs
+  // voice commands, and not from the plain file receiver.
+  bool assistantSeen() const { return assistantSeen_; }
   uint32_t bytesConfirmed() const { return confirmed_; }
   uint32_t size() const { return size_; }
   uint32_t retries() const { return retriesTotal_; }
@@ -123,6 +138,8 @@ class Sender {
   void fail(const char* why);
 
   Io* io_{nullptr};
+  Extension* extension_{nullptr};
+  Type offer_{Type::kOffer};
   Decoder decoder_{kMaxControlPayload};
   PString deviceName_;
   State state_{State::kIdle};
@@ -139,6 +156,7 @@ class Sender {
   uint8_t retries_{0};
   uint32_t retriesTotal_{0};
   bool receiverSeen_{false};
+  bool assistantSeen_{false};
   uint32_t lastHelloAt_{0};
   PString savedName_;
   char error_[64]{};
