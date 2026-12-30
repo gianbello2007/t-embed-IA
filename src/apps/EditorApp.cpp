@@ -16,7 +16,7 @@
 
 namespace {
 
-constexpr int16_t kHeaderHeight = 16;
+constexpr int16_t kHeaderHeight = 18;
 constexpr int16_t kAreaTop = theme::kContentTop + kHeaderHeight;
 constexpr int16_t kAreaHeight = theme::kHeight - kAreaTop;
 constexpr int16_t kMaxCursorRows = 5;
@@ -32,8 +32,6 @@ constexpr const char* kEditorSystem =
     "reticências no lugar de código. Depois do bloco, explique as mudanças em no máximo três "
     "linhas curtas, em português do Brasil.";
 
-constexpr uint16_t kDeletedBg = theme::rgb(0x3A, 0x18, 0x18);
-constexpr uint16_t kInsertedBg = theme::rgb(0x14, 0x32, 0x20);
 
 using codestyle::advanceColumns;
 using codestyle::expandTabs;
@@ -329,12 +327,12 @@ bool EditorApp::handleStart(const InputEvent& event) {
 }
 
 void EditorApp::drawStart(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   if (services_->files == nullptr || !services_->files->available()) {
-    gfx.icon(Icon::kSd, theme::kWidth / 2, 70, 28, theme::kWarning, theme::kBackground);
-    gfx.text("Insira um MicroSD para editar arquivos", theme::kWidth / 2, 100, Font::kBody,
-             theme::kTextMuted, TC_DATUM);
+    mascot_.setMood(Mascot::Mood::kSleeping);
+    mascot_.scene(gfx, "Sem cartão MicroSD", "O editor abre e salva arquivos no cartão");
+    gfx.hint("botão: voltar");
     return;
   }
   startList_.draw(gfx, theme::kContentTop + 4, theme::kContentHeight - 4,
@@ -359,7 +357,7 @@ void EditorApp::drawStart(Gfx& gfx) {
                         break;
                       case 3:
                         r.title = "Novo arquivo de texto";
-                        r.icon = Icon::kPlus;
+                        r.icon = Icon::kFile;
                         r.detail = ".txt";
                         break;
                       case 4:
@@ -370,7 +368,7 @@ void EditorApp::drawStart(Gfx& gfx) {
                       default: {
                         const PString& path = recents_[i - 5];
                         r.title = paths::base(path.c_str());
-                        r.icon = Icon::kChevronRight;
+                        r.icon = Icon::kClock;
                         const PString folder = paths::parent(path.c_str());
                         snprintf(s, n, "%s", paths::base(folder.c_str()));
                         r.detail = s;
@@ -556,15 +554,15 @@ void EditorApp::insertLine(size_t index) {
 void EditorApp::openMainMenu() {
   char detail[28];
   sheet_.open(paths::base(path_.c_str()));
-  sheet_.add(kLineMenu, Icon::kEditor, "Linha…");
+  sheet_.add(kLineMenu, Icon::kPencil, "Linha…");
   if (buffer_.undoDepth() > 0) {
     snprintf(detail, sizeof(detail), "%u", static_cast<unsigned>(buffer_.undoDepth()));
-    sheet_.add(kUndo, Icon::kChevronLeft, "Desfazer", detail);
+    sheet_.add(kUndo, Icon::kRefresh, "Desfazer", detail);
   }
   sheet_.add(kGoto, Icon::kChevronRight, "Ir para a linha…");
-  sheet_.add(kFind, Icon::kInfo, "Buscar…");
-  if (!query_.empty()) sheet_.add(kFindNext, Icon::kInfo, "Buscar próxima", query_.c_str());
-  sheet_.add(kReplace, Icon::kCode, "Substituir…");
+  sheet_.add(kFind, Icon::kSearch, "Buscar…");
+  if (!query_.empty()) sheet_.add(kFindNext, Icon::kSearch, "Buscar próxima", query_.c_str());
+  sheet_.add(kReplace, Icon::kPencil, "Substituir…");
   sheet_.add(kSave, Icon::kCheck, "Salvar", buffer_.modified() ? "não salvo" : nullptr,
              buffer_.modified() ? theme::kAccent : 0);
   sheet_.add(kSaveAs, Icon::kFolder, "Salvar como…");
@@ -586,11 +584,11 @@ void EditorApp::openLineMenu() {
   sheet_.open(heading);
   sheet_.add(kInsertBelow, Icon::kPlus, "Inserir linha abaixo");
   sheet_.add(kInsertAbove, Icon::kPlus, "Inserir linha acima");
-  sheet_.add(kDuplicate, Icon::kCode, "Duplicar");
-  sheet_.add(kCopyLine, Icon::kEditor, "Copiar");
-  sheet_.add(kCutLine, Icon::kEditor, "Recortar");
+  sheet_.add(kDuplicate, Icon::kCopy, "Duplicar");
+  sheet_.add(kCopyLine, Icon::kCopy, "Copiar");
+  sheet_.add(kCutLine, Icon::kScissors, "Recortar");
   if (services_->clipboard != nullptr && !services_->clipboard->empty()) {
-    sheet_.add(kPaste, Icon::kEditor, "Colar abaixo");
+    sheet_.add(kPaste, Icon::kAttach, "Colar abaixo");
   }
   sheet_.add(kDeleteLine, Icon::kTrash, "Apagar linha", nullptr, theme::kError);
   invalidate();
@@ -925,7 +923,7 @@ void EditorApp::tick() {
 // ------------------------------------------------------------------ drawing
 
 int16_t EditorApp::drawLine(Gfx& gfx, size_t index, int16_t y, int16_t maxRows, bool cursor) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   const int16_t rowHeight = gfx.height(Font::kMono) + 1;
   const int16_t charWidth = max<int16_t>(1, gfx.advance(Font::kMono, 'M'));
   char number[12];
@@ -997,7 +995,7 @@ int16_t EditorApp::drawLine(Gfx& gfx, size_t index, int16_t y, int16_t maxRows, 
 }
 
 void EditorApp::drawEdit(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
 
   // Header.
@@ -1010,7 +1008,7 @@ void EditorApp::drawEdit(Gfx& gfx) {
   const PString folder = paths::parent(path_.c_str());
   gfx.textFit(folder.c_str(), theme::kPadding, theme::kContentTop + 2,
               theme::kWidth - 2 * theme::kPadding - infoWidth - 8, Font::kSmall, theme::kTextFaint);
-  c.drawFastHLine(0, kAreaTop - 1, theme::kWidth, theme::kBorder);
+  c.drawFastHLine(0, kAreaTop - 1, theme::kWidth, theme::kSurface);
 
   const int16_t rowHeight = gfx.height(Font::kMono) + 1;
   int16_t y = kAreaTop;
@@ -1046,9 +1044,7 @@ void EditorApp::draw(Gfx& gfx) {
       char line[48];
       snprintf(line, sizeof(line), "%u caracteres recebidos", static_cast<unsigned>(aiText_.size()));
       overlay::card(gfx, "A IA está trabalhando", AiService::stateLabel(ai_->state()), line);
-      gfx.spinner(theme::kWidth / 2 + 112, theme::kContentTop + theme::kContentHeight / 2 - 22, 7,
-                  theme::kAccent, theme::kSurface);
-      break;
+        break;
     }
     case Mode::kReview:
       drawReview(gfx);
@@ -1126,7 +1122,7 @@ void EditorApp::startAi(const PString& instruction) {
     return;
   }
   mode_ = Mode::kAiWaiting;
-  services_->rgb->setActivity(true, theme::kAccent);
+  services_->rgb->setActivity(true, theme::kLedAccent);
   invalidate();
 }
 
@@ -1348,16 +1344,19 @@ bool EditorApp::handleReview(const InputEvent& event) {
 }
 
 void EditorApp::drawReview(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   char header[64];
-  snprintf(header, sizeof(header), "Proposta da IA  +%u −%u", static_cast<unsigned>(stats_.inserted),
+  snprintf(header, sizeof(header), "Proposta da IA  +%u -%u", static_cast<unsigned>(stats_.inserted),
            static_cast<unsigned>(stats_.deleted));
   gfx.text(header, theme::kPadding, theme::kContentTop + 2, Font::kSmall, theme::kText);
-  gfx.text(truncated_ ? "incompleta" : "clique: ações", theme::kWidth - theme::kPadding,
-           theme::kContentTop + 2, Font::kSmall, truncated_ ? theme::kWarning : theme::kTextFaint,
-           TR_DATUM);
-  c.drawFastHLine(0, kAreaTop - 1, theme::kWidth, theme::kBorder);
+  if (truncated_) {
+    gfx.text("incompleta", theme::kWidth - theme::kPadding, theme::kContentTop + 2, Font::kSmall, theme::kWarning,
+             TR_DATUM);
+  } else {
+    gfx.hint("clique: ações", theme::kContentTop, TR_DATUM, theme::kWidth - theme::kPadding, 120);
+  }
+  c.drawFastHLine(0, kAreaTop - 1, theme::kWidth, theme::kSurface);
 
   const int16_t rowHeight = gfx.height(Font::kMono) + 1;
   const size_t notesRows = aiNotes_.empty() ? 0 : 1;
@@ -1381,12 +1380,12 @@ void EditorApp::drawReview(Gfx& gfx) {
     uint16_t color = theme::kTextMuted;
     const char* mark = " ";
     if (r.kind == ReviewRow::kDeleted) {
-      c.fillRect(0, y, theme::kWidth, rowHeight, kDeletedBg);
-      color = theme::rgb(0xF0, 0x9A, 0x94);
+      c.fillRect(0, y, theme::kWidth, rowHeight, theme::kErrorBackground);
+      color = theme::kErrorText;
       mark = "-";
     } else if (r.kind == ReviewRow::kInserted) {
-      c.fillRect(0, y, theme::kWidth, rowHeight, kInsertedBg);
-      color = theme::rgb(0x9C, 0xE6, 0xB8);
+      c.fillRect(0, y, theme::kWidth, rowHeight, theme::kGoodBackground);
+      color = theme::kGoodText;
       mark = "+";
     }
     gfx.text(mark, 4, y, Font::kMono, color);

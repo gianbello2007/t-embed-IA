@@ -18,7 +18,7 @@ const Solid kSolids[] = {{"Vermelho", 255, 0, 0},   {"Verde", 0, 255, 0},     {"
                          {"Ciano", 0, 255, 255},    {"Magenta", 255, 0, 255}, {"Amarelo", 255, 255, 0}};
 constexpr uint8_t kSolidCount = sizeof(kSolids) / sizeof(kSolids[0]);
 
-uint16_t hue(TFT_eSprite& c, uint16_t h) {  // h: 0..1535
+uint16_t hue(Canvas& c, uint16_t h) {  // h: 0..1535
   const uint8_t x = h & 0xFF;
   switch (h >> 8) {
     case 0: return c.color565(255, x, 0);
@@ -93,17 +93,17 @@ bool LabDisplayScreen::animating() const {
 }
 
 void LabDisplayScreen::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   const int16_t W = theme::kWidth, H = theme::kHeight;
   switch (mode_) {
     case Mode::kMenu: {
-      list_.draw(gfx, theme::kContentTop + 2, theme::kContentHeight - 18, [](uint16_t i, char*, size_t) {
+      list_.draw(gfx, theme::kContentTop + 2, 4 * ListView::kRowHeight, [](uint16_t i, char*, size_t) {
         ListRow r;
         r.title = kMenu[i];
         r.chevron = true;
         return r;
       });
-      labui::hint(gfx, "apertar: abrir · girar: trocar padrão · voltar: menu");
+      labui::hint(gfx, "clique: abrir · girar: trocar · botão: menu");
       return;
     }
     case Mode::kColors: {
@@ -174,7 +174,7 @@ void LabDisplayScreen::draw(Gfx& gfx) {
       gfx.text("Brilho do backlight (AW9364)", W / 2, 22, Font::kBody, theme::kTextMuted, TC_DATUM);
       gfx.text(text, W / 2, 56, Font::kClock, theme::kText, TC_DATUM);
       gfx.progress(30, 118, W - 60, 10, level_ / 16.0f, theme::kAccent, theme::kSurfaceHigh);
-      labui::hint(gfx, "girar: ajustar · apertar: voltar (restaura o brilho das Configurações)");
+      labui::hint(gfx, "girar: ajustar · clique: voltar");
       return;
     }
     case Mode::kMotion: {

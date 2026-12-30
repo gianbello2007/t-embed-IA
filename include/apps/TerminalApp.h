@@ -32,6 +32,7 @@ class TerminalApp : public App {
   void service();
 
   const char* name() const override { return "Terminal"; }
+  const char* summary() const override { return "Linha de comando com IA"; }
   const char* title() const override;
   Icon icon() const override { return Icon::kTerminal; }
   void onEnter() override;

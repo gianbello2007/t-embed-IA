@@ -48,7 +48,7 @@ bool LabInputScreen::animating() const {
 }
 
 void LabInputScreen::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   // Dial: one notch per detent, eased towards the current position.
   const float target = position_ * 0.5236f;  // 30 degrees per step
   angle_ += (target - angle_) * 0.35f;

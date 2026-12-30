@@ -128,8 +128,7 @@ void LabSdScreen::draw(Gfx& gfx) {
         break;
       case kSpeed:
         r.title = "Testar gravação e leitura";
-        r.hasIcon = true;
-        r.icon = Icon::kPlay;
+        r.titleColor = theme::kAccent;
         if (bench.phase() == SdBench::Phase::kDone) {
           snprintf(s, n, "%lu / %lu KB/s", static_cast<unsigned long>(bench.writeKBps()),
                    static_cast<unsigned long>(bench.readKBps()));
@@ -143,13 +142,11 @@ void LabSdScreen::draw(Gfx& gfx) {
         break;
       case kCreate:
         r.title = "Criar pastas que faltam";
-        r.hasIcon = true;
-        r.icon = Icon::kFolder;
+        r.titleColor = theme::kAccent;
         break;
       case kRemount:
         r.title = "Remontar o cartão";
-        r.hasIcon = true;
-        r.icon = Icon::kSd;
+        r.titleColor = theme::kAccent;
         break;
     }
     r.detail = s[0] != '\0' ? s : nullptr;
@@ -158,6 +155,6 @@ void LabSdScreen::draw(Gfx& gfx) {
   if (bench.active()) {
     overlay::card(gfx, "Testando o MicroSD",
                   bench.phase() == SdBench::Phase::kWriting ? "gravando 512 KB em TEMP…" : "lendo e conferindo…",
-                  "apertar: cancelar", bench.progress());
+                  "clique: cancelar", bench.progress());
   }
 }

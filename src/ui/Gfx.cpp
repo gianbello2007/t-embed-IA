@@ -1,22 +1,19 @@
 #include "ui/Gfx.h"
 
+#include "ui/Icons.h"
 #include "ui/fonts/FontBody.h"
 #include "ui/fonts/FontBold.h"
 #include "ui/fonts/FontClock.h"
+#include "ui/fonts/FontDisplay.h"
+#include "ui/fonts/FontHeading.h"
 #include "ui/fonts/FontMono.h"
 #include "ui/fonts/FontSmall.h"
 #include "ui/fonts/FontTitle.h"
 
+static_assert(kIconCount == kIconMaskCount, "enum Icon and tools/gen_icons.mjs differ");
+
 namespace {
-TFT_eSprite* activeFrame = nullptr;
-
-// Smooth fonts blend their edges with the pixel already in the sprite, so
-// text looks right on cards, bubbles and highlights alike.
-uint16_t readBackground(uint16_t x, uint16_t y) {
-  return activeFrame != nullptr ? activeFrame->readPixel(x, y) : theme::kBackground;
-}
-
-const uint8_t* fontData(Font font) {
+const FontData& dataOf(Font font) {
   switch (font) {
     case Font::kSmall:
       return FontSmall;
@@ -30,102 +27,72 @@ const uint8_t* fontData(Font font) {
       return FontBold;
     case Font::kClock:
       return FontClock;
+    case Font::kHeading:
+      return FontHeading;
+    case Font::kDisplay:
+      return FontDisplay;
   }
   return FontBody;
 }
-uint32_t be32(const uint8_t* p) {
-  return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
-         (static_cast<uint32_t>(p[2]) << 8) | p[3];
-}
 
-// Glyph advances parsed from the .vlw arrays (header: 6 x int32; then 7 x
-// int32 per glyph, sorted by code point).  Code points below 256 are cached.
-struct FontTable {
-  const uint8_t* data{nullptr};
-  uint16_t count{0};
-  int16_t space{4};
-  int16_t height{0};
-  int16_t latin[256];
-  bool ready{false};
-};
-FontTable tables[kFontCount];
-
-FontTable& table(Font font) {
-  FontTable& t = tables[static_cast<uint8_t>(font)];
-  if (t.ready) return t;
-  t.data = fontData(font);
-  t.count = static_cast<uint16_t>(be32(t.data));
-  const int32_t ascent = static_cast<int32_t>(be32(t.data + 16));
-  const int32_t descent = static_cast<int32_t>(be32(t.data + 20));
-  t.space = static_cast<int16_t>((ascent + descent) * 2 / 7);
-  for (int16_t& value : t.latin) value = -1;
-  for (uint16_t i = 0; i < t.count; ++i) {
-    const uint8_t* g = t.data + 24 + static_cast<size_t>(i) * 28;
-    const uint32_t code = be32(g);
-    if (code >= 256) break;
-    t.latin[code] = static_cast<uint8_t>(be32(g + 12));
-  }
-  t.ready = true;
-  return t;
-}
-
-// Advance of a glyph, or -1 when the font has no such glyph.
-int16_t lookup(FontTable& t, uint32_t code) {
-  if (code < 256) return t.latin[code];
+// Glyph of a character, or nullptr.  All fonts hold 0x21..0x7E without gaps
+// except the clock digits, so ASCII is a direct hit most of the time.
+const FontGlyph* find(const FontData& font, uint32_t code) {
+  if (code > 0xFFFF) return nullptr;
+  const uint32_t guess = code - 0x21;
+  if (guess < font.count && font.glyphs[guess].code == code) return &font.glyphs[guess];
   int32_t lo = 0;
-  int32_t hi = static_cast<int32_t>(t.count) - 1;
+  int32_t hi = static_cast<int32_t>(font.count) - 1;
   while (lo <= hi) {
     const int32_t mid = (lo + hi) / 2;
-    const uint8_t* g = t.data + 24 + static_cast<size_t>(mid) * 28;
-    const uint32_t value = be32(g);
-    if (value == code) return static_cast<uint8_t>(be32(g + 12));
+    const uint16_t value = font.glyphs[mid].code;
+    if (value == code) return &font.glyphs[mid];
     if (value < code) {
       lo = mid + 1;
     } else {
       hi = mid - 1;
     }
   }
-  return -1;
+  return nullptr;
 }
+
+constexpr const char* kEllipsis = "\xE2\x80\xA6";  // …
+constexpr const char* kSeparator = " \xC2\xB7 ";    // " · "
 }  // namespace
 
 bool Gfx::begin(TFT_eSPI& tft) {
   tft_ = &tft;
-  frame_ = new TFT_eSprite(&tft);
-  previous_ = new TFT_eSprite(&tft);
-  frame_->setColorDepth(16);
-  previous_->setColorDepth(16);
-  // 2 x 106 KB, placed in PSRAM by TFT_eSPI when PSRAM is present.
-  if (frame_->createSprite(theme::kWidth, theme::kHeight) == nullptr) {
+  // 2 x 106 KB in PSRAM.
+  if (!frame_.create(theme::kWidth, theme::kHeight)) {
     Serial.println("UI: sem memoria para o quadro");
     return false;
   }
-  if (previous_->createSprite(theme::kWidth, theme::kHeight) == nullptr) {
-    Serial.println("UI: sem memoria para transicoes; seguem sem animacao");
-    delete previous_;
-    previous_ = nullptr;
+  if (!shown_.create(theme::kWidth, theme::kHeight)) {
+    Serial.println("UI: sem memoria para o espelho da tela; quadros inteiros e sem transicoes");
   }
-  activeFrame = frame_;
-  frame_->setCallback(readBackground);
-  frame_->fillSprite(theme::kBackground);
-  for (uint8_t i = 0; i < kFontCount; ++i) {
-    FontTable& t = table(static_cast<Font>(i));
-    setFont(static_cast<Font>(i));
-    t.height = frame_->fontHeight();
-  }
+  frame_.fillSprite(theme::kBackground);
   return true;
 }
 
+bool Gfx::ready() const {
+  return frame_.width() > 0;
+}
+
+Canvas& Gfx::canvas() {
+  return frame_;
+}
+
+// ------------------------------------------------------------------ text
+
 bool Gfx::hasGlyph(Font font, uint32_t codepoint) {
-  if (codepoint == ' ') return true;
-  return lookup(table(font), codepoint) >= 0;
+  return codepoint == ' ' || find(dataOf(font), codepoint) != nullptr;
 }
 
 int16_t Gfx::advance(Font font, uint32_t codepoint) {
-  FontTable& t = table(font);
-  if (codepoint == ' ') return t.space;
-  const int16_t value = lookup(t, codepoint);
-  return value >= 0 ? value : t.space + 1;
+  const FontData& data = dataOf(font);
+  if (codepoint == ' ') return data.space;
+  const FontGlyph* glyph = find(data, codepoint);
+  return glyph != nullptr ? glyph->advance : data.space + 1;
 }
 
 int16_t Gfx::measure(const char* text, size_t length, Font font) {
@@ -138,111 +105,91 @@ int16_t Gfx::measure(const char* text, size_t length, Font font) {
 }
 
 int16_t Gfx::height(Font font) {
-  FontTable& t = table(font);
-  if (t.height == 0) {
-    setFont(font);
-    t.height = frame_->fontHeight();
-  }
-  return t.height;
-}
-
-void Gfx::textN(const char* text, size_t length, int16_t x, int16_t y, Font font,
-                uint16_t color) {
-  char buffer[192];
-  while (length > 0) {
-    // Split on a character boundary so long runs still draw completely.
-    size_t take = min(length, sizeof(buffer) - 1);
-    while (take < length && take > 0 && (static_cast<uint8_t>(text[take]) & 0xC0) == 0x80) --take;
-    if (take == 0) break;
-    memcpy(buffer, text, take);
-    buffer[take] = '\0';
-    this->text(buffer, x, y, font, color);
-    x += measure(text, take, font);
-    text += take;
-    length -= take;
-  }
-}
-
-bool Gfx::ready() const {
-  return frame_ != nullptr;
-}
-
-TFT_eSprite& Gfx::canvas() {
-  return *frame_;
-}
-
-void Gfx::setFont(Font font) {
-  if (loaded_ == static_cast<int8_t>(font)) {
-    return;
-  }
-  if (loaded_ >= 0) {
-    frame_->unloadFont();
-  }
-  frame_->loadFont(fontData(font));
-  loaded_ = static_cast<int8_t>(font);
-}
-
-int16_t Gfx::lineHeight(Font font) {
-  setFont(font);
-  return frame_->fontHeight();
+  return dataOf(font).height;
 }
 
 int16_t Gfx::textWidth(const char* text, Font font) {
-  setFont(font);
-  return frame_->textWidth(text);
+  return measure(text, strlen(text), font);
 }
 
-void Gfx::text(const char* text, int16_t x, int16_t y, Font font, uint16_t color,
-               uint8_t datum) {
-  setFont(font);
-  frame_->setTextDatum(datum);
-  frame_->setTextColor(color, theme::kBackground, false);
-  frame_->drawString(text, x, y);
+void Gfx::textN(const char* text, size_t length, int16_t x, int16_t y, Font font, uint16_t color) {
+  const FontData& data = dataOf(font);
+  size_t index = 0;
+  while (index < length) {
+    const uint32_t code = utf8::decode(text, length, index);
+    if (code == ' ') {
+      x += data.space;
+      continue;
+    }
+    const FontGlyph* glyph = find(data, code);
+    if (glyph == nullptr) {
+      x += data.space + 1;
+      continue;
+    }
+    frame_.mask8(data.alpha + glyph->offset, x + glyph->dx, y + glyph->dy, glyph->width, glyph->height, color);
+    x += glyph->advance;
+  }
+}
+
+void Gfx::text(const char* text, int16_t x, int16_t y, Font font, uint16_t color, uint8_t datum) {
+  const size_t length = strlen(text);
+  if (datum == TC_DATUM) {
+    x -= measure(text, length, font) / 2;
+  } else if (datum == TR_DATUM) {
+    x -= measure(text, length, font);
+  }
+  textN(text, length, x, y, font, color);
 }
 
 void Gfx::textFit(const char* text, int16_t x, int16_t y, int16_t maxWidth, Font font,
                   uint16_t color, uint8_t datum) {
-  setFont(font);
-  if (frame_->textWidth(text) <= maxWidth) {
+  const size_t length = strlen(text);
+  const int16_t width = measure(text, length, font);
+  if (width <= maxWidth) {
     this->text(text, x, y, font, color, datum);
     return;
   }
-  static const char kEllipsis[] = "\xE2\x80\xA6";  // …
-  const int16_t budget = maxWidth - frame_->textWidth(kEllipsis);
-  char buffer[160];
-  size_t used = 0;
+  const int16_t dots = textWidth(kEllipsis, font);
+  int16_t used = 0;
   size_t index = 0;
-  while (text[index] != '\0') {
-    const uint8_t length = utf8::length(static_cast<uint8_t>(text[index]));
-    if (used + length + 4 >= sizeof(buffer)) break;
-    memcpy(buffer + used, text + index, length);
-    buffer[used + length] = '\0';
-    if (frame_->textWidth(buffer) > budget) {
-      buffer[used] = '\0';
-      break;
+  size_t cut = 0;
+  int16_t cutWidth = 0;
+  while (index < length) {
+    const uint32_t code = utf8::decode(text, length, index);
+    const int16_t w = advance(font, code);
+    if (used + w > maxWidth - dots) break;
+    used += w;
+    if (code != ' ') {
+      cut = index;
+      cutWidth = used;
     }
-    used += length;
-    index += length;
   }
-  while (used > 0 && buffer[used - 1] == ' ') --used;
-  memcpy(buffer + used, kEllipsis, sizeof(kEllipsis));
-  this->text(buffer, x, y, font, color, datum);
+  if (datum == TC_DATUM) {
+    x -= (cutWidth + dots) / 2;
+  } else if (datum == TR_DATUM) {
+    x -= cutWidth + dots;
+  }
+  textN(text, cut, x, y, font, color);
+  textN(kEllipsis, 3, x + cutWidth, y, font, color);
 }
 
 size_t Gfx::wrapLine(const char* text, Font font, int16_t maxWidth, char* out,
                      size_t outSize) {
-  setFont(font);
+  size_t length = 0;  // up to the end of this line of text
+  while (text[length] != '\0' && text[length] != '\n') ++length;
+  int32_t width = 0;
   size_t index = 0;
   size_t used = 0;
   size_t lastSpaceIndex = 0;  // in `text`, just after the space
   size_t lastSpaceUsed = 0;   // in `out`, before the space
   out[0] = '\0';
-  while (text[index] != '\0' && text[index] != '\n') {
-    const uint8_t length = utf8::length(static_cast<uint8_t>(text[index]));
-    if (used + length + 1 >= outSize) break;
-    memcpy(out + used, text + index, length);
-    out[used + length] = '\0';
-    if (frame_->textWidth(out) > maxWidth && used > 0) {
+  while (index < length) {
+    size_t next = index;
+    const uint32_t code = utf8::decode(text, length, next);
+    const size_t bytes = next - index;
+    if (used + bytes + 1 >= outSize) break;
+    width += advance(font, code);
+    if (width > maxWidth && used > 0) {
       out[used] = '\0';
       if (lastSpaceIndex > 0) {
         out[lastSpaceUsed] = '\0';
@@ -250,239 +197,82 @@ size_t Gfx::wrapLine(const char* text, Font font, int16_t maxWidth, char* out,
       }
       return index;  // a single word wider than the line: hard break
     }
-    if (text[index] == ' ') {
-      lastSpaceIndex = index + 1;
+    if (code == ' ') {
+      lastSpaceIndex = next;
       lastSpaceUsed = used;
     }
-    used += length;
-    index += length;
+    memcpy(out + used, text + index, bytes);
+    used += bytes;
+    out[used] = '\0';
+    index = next;
   }
   if (text[index] == '\n') return index + 1;
   return index;
 }
 
+int16_t Gfx::textBlock(const char* text, int16_t x, int16_t y, int16_t maxWidth, Font font, uint16_t color,
+                       uint8_t maxLines, uint8_t datum) {
+  char line[160];
+  const int16_t step = height(font);
+  size_t used = 0;
+  for (uint8_t i = 0; i < maxLines && text[used] != '\0'; ++i) {
+    if (i + 1 == maxLines) {
+      textFit(text + used, x, y, maxWidth, font, color, datum);  // the rest, cut with "…"
+      return y + step;
+    }
+    const size_t taken = wrapLine(text + used, font, maxWidth, line, sizeof(line));
+    if (taken == 0) break;
+    this->text(line, x, y, font, color, datum);
+    used += taken;
+    y += step;
+  }
+  return y;
+}
+
+// ---------------------------------------------------------------- shapes
+
 void Gfx::card(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t fill, uint16_t border,
                int16_t radius) {
-  if (border != fill) {
-    frame_->fillSmoothRoundRect(x, y, w, h, radius, border);
-    frame_->fillSmoothRoundRect(x + 1, y + 1, w - 2, h - 2, radius - 1, fill);
-  } else {
-    frame_->fillSmoothRoundRect(x, y, w, h, radius, fill);
-  }
+  frame_.fillSmoothRoundRect(x, y, w, h, radius, fill);
+  if (border != fill) frame_.drawRoundRect(x, y, w, h, radius, border);
 }
 
 void Gfx::pill(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t fill) {
-  frame_->fillSmoothRoundRect(x, y, w, h, h / 2, fill);
+  frame_.fillSmoothRoundRect(x, y, w, h, h / 2.0f, fill);
 }
 
-void Gfx::icon(Icon icon, int16_t cx, int16_t cy, int16_t size, uint16_t color, uint16_t bg) {
-  TFT_eSprite& c = *frame_;
-  const float u = size / 16.0f;  // icons are designed on a 16x16 grid
-  const float x0 = cx - 8 * u;
-  const float y0 = cy - 8 * u;
-  const float stroke = max(1.5f, 1.4f * u);
-  auto P = [&](float gx, float gy, float& px, float& py) {
-    px = x0 + gx * u;
-    py = y0 + gy * u;
-  };
-  auto line = [&](float ax, float ay, float bx, float by) {
-    float pax, pay, pbx, pby;
-    P(ax, ay, pax, pay);
-    P(bx, by, pbx, pby);
-    c.drawWideLine(pax, pay, pbx, pby, stroke, color, bg);
-  };
-  auto outlineRect = [&](float ax, float ay, float w, float h, float r) {
-    float px, py;
-    P(ax, ay, px, py);
-    c.fillSmoothRoundRect(px, py, w * u, h * u, r * u, color, bg);
-    c.fillSmoothRoundRect(px + stroke, py + stroke, w * u - 2 * stroke, h * u - 2 * stroke,
-                          max(0.0f, r * u - stroke), bg, color);
-  };
-  auto dot = [&](float gx, float gy, float r) {
-    float px, py;
-    P(gx, gy, px, py);
-    c.fillSmoothCircle(px, py, r * u, color, bg);
-  };
-  auto tri = [&](float ax, float ay, float bx, float by, float qx, float qy) {
-    float pax, pay, pbx, pby, pqx, pqy;
-    P(ax, ay, pax, pay);
-    P(bx, by, pbx, pby);
-    P(qx, qy, pqx, pqy);
-    c.fillTriangle(pax, pay, pbx, pby, pqx, pqy, color);
-  };
-
-  switch (icon) {
-    case Icon::kChat:
-      outlineRect(1, 2, 14, 10, 3.5f);
-      tri(4, 11, 8, 11, 4, 15);
-      dot(5, 7, 1.1f);
-      dot(8, 7, 1.1f);
-      dot(11, 7, 1.1f);
-      break;
-    case Icon::kTerminal:
-      outlineRect(1, 2, 14, 12, 2.5f);
-      line(4, 6, 6.5f, 8);
-      line(6.5f, 8, 4, 10);
-      line(8, 10.5f, 12, 10.5f);
-      break;
-    case Icon::kFolder:
-      outlineRect(1, 4, 14, 10, 2);
-      line(1.8f, 4.5f, 2.5f, 2.5f);
-      line(2.5f, 2.5f, 6, 2.5f);
-      line(6, 2.5f, 7.5f, 4.5f);
-      break;
-    case Icon::kEditor:
-      outlineRect(2, 1, 10, 14, 2);
-      line(4.5f, 5, 9.5f, 5);
-      line(4.5f, 8, 8, 8);
-      line(9, 14, 15, 8);
-      line(15, 8, 13.5f, 6.5f);
-      break;
-    case Icon::kUsb:
-      line(8, 1.5f, 8, 13);
-      dot(8, 13.5f, 1.8f);
-      tri(8, 0.5f, 6.5f, 3, 9.5f, 3);
-      line(8, 9, 4.5f, 6.5f);
-      line(4.5f, 6.5f, 4.5f, 5);
-      dot(4.5f, 4.5f, 1.2f);
-      line(8, 10.5f, 11.5f, 8);
-      line(11.5f, 8, 11.5f, 6);
-      break;
-    case Icon::kCode:
-      line(5, 4, 1.5f, 8);
-      line(1.5f, 8, 5, 12);
-      line(11, 4, 14.5f, 8);
-      line(14.5f, 8, 11, 12);
-      line(9.5f, 3, 6.5f, 13);
-      break;
-    case Icon::kLab:
-      line(6, 1.5f, 10, 1.5f);
-      line(6.8f, 1.5f, 6.8f, 6);
-      line(9.2f, 1.5f, 9.2f, 6);
-      line(6.8f, 6, 2.5f, 13.5f);
-      line(9.2f, 6, 13.5f, 13.5f);
-      line(2.5f, 13.8f, 13.5f, 13.8f);
-      line(4.5f, 10.5f, 11.5f, 10.5f);
-      break;
-    case Icon::kSettings: {
-      for (uint8_t i = 0; i < 8; ++i) {
-        const float a = i * PI / 4;
-        line(8 + cosf(a) * 4.5f, 8 + sinf(a) * 4.5f, 8 + cosf(a) * 7.2f, 8 + sinf(a) * 7.2f);
-      }
-      float px, py;
-      P(8, 8, px, py);
-      c.fillSmoothCircle(px, py, 5.2f * u, color, bg);
-      c.fillSmoothCircle(px, py, 2.2f * u, bg, color);
-      break;
-    }
-    case Icon::kSystem:
-      outlineRect(1, 2, 14, 12, 2.5f);
-      line(3, 8.5f, 5.5f, 8.5f);
-      line(5.5f, 8.5f, 7, 5);
-      line(7, 5, 9, 11.5f);
-      line(9, 11.5f, 10.5f, 8.5f);
-      line(10.5f, 8.5f, 13, 8.5f);
-      break;
-    case Icon::kWifi: {
-      float px, py;
-      P(8, 13, px, py);
-      for (uint8_t ring = 0; ring < 3; ++ring) {
-        const float r = (4.0f + ring * 3.5f) * u;
-        c.drawSmoothArc(px, py, r, r - stroke, 135, 225, color, bg, true);
-      }
-      dot(8, 12.5f, 1.4f);
-      break;
-    }
-    case Icon::kKeyboard:
-      outlineRect(0.5f, 3.5f, 15, 9, 2);
-      for (uint8_t i = 0; i < 4; ++i) dot(3.5f + i * 3, 6.5f, 0.8f);
-      line(4.5f, 9.5f, 11.5f, 9.5f);
-      break;
-    case Icon::kAi:
-      tri(8, 0.5f, 6.3f, 8, 9.7f, 8);
-      tri(8, 15.5f, 6.3f, 8, 9.7f, 8);
-      tri(0.5f, 8, 8, 6.3f, 8, 9.7f);
-      tri(15.5f, 8, 8, 6.3f, 8, 9.7f);
-      tri(13, 1, 12.2f, 3, 13.8f, 3);
-      tri(13, 5, 12.2f, 3, 13.8f, 3);
-      break;
-    case Icon::kBattery:
-      outlineRect(0.5f, 4, 13, 8, 2);
-      line(14.5f, 6.5f, 14.5f, 9.5f);
-      break;
-    case Icon::kSd:
-      line(4, 1.5f, 13, 1.5f);
-      line(13, 1.5f, 13, 14.5f);
-      line(13, 14.5f, 3, 14.5f);
-      line(3, 14.5f, 3, 4.5f);
-      line(3, 4.5f, 4, 1.5f);
-      line(6, 4, 6, 6.5f);
-      line(8.5f, 4, 8.5f, 6.5f);
-      line(11, 4, 11, 6.5f);
-      break;
-    case Icon::kMic:
-      outlineRect(5.5f, 0.5f, 5, 9.5f, 2.5f);
-      line(3, 7.5f, 3.5f, 10);
-      line(3.5f, 10, 8, 12.5f);
-      line(8, 12.5f, 12.5f, 10);
-      line(12.5f, 10, 13, 7.5f);
-      line(8, 12.5f, 8, 15);
-      break;
-    case Icon::kSend:
-      tri(1, 8, 15, 1.5f, 15, 14.5f);
-      break;
-    case Icon::kCheck:
-      line(2.5f, 8.5f, 6, 12);
-      line(6, 12, 13.5f, 4);
-      break;
-    case Icon::kCross:
-      line(3.5f, 3.5f, 12.5f, 12.5f);
-      line(12.5f, 3.5f, 3.5f, 12.5f);
-      break;
-    case Icon::kChevronRight:
-      line(6, 3, 11, 8);
-      line(11, 8, 6, 13);
-      break;
-    case Icon::kChevronLeft:
-      line(10, 3, 5, 8);
-      line(5, 8, 10, 13);
-      break;
-    case Icon::kPlus:
-      line(8, 2.5f, 8, 13.5f);
-      line(2.5f, 8, 13.5f, 8);
-      break;
-    case Icon::kTrash:
-      line(2, 4, 14, 4);
-      line(6, 4, 6.5f, 1.8f);
-      line(6.5f, 1.8f, 9.5f, 1.8f);
-      line(9.5f, 1.8f, 10, 4);
-      line(3.5f, 4, 4.5f, 14.5f);
-      line(4.5f, 14.5f, 11.5f, 14.5f);
-      line(11.5f, 14.5f, 12.5f, 4);
-      break;
-    case Icon::kPlay:
-      tri(4, 2, 4, 14, 14, 8);
-      break;
-    case Icon::kInfo: {
-      float px, py;
-      P(8, 8, px, py);
-      c.fillSmoothCircle(px, py, 7.5f * u, color, bg);
-      c.fillSmoothCircle(px, py, 7.5f * u - stroke, bg, color);
-      line(8, 7, 8, 11.5f);
-      dot(8, 4.5f, 1.1f);
-      break;
-    }
+void Gfx::icon(Icon icon, int16_t cx, int16_t cy, int16_t size, uint16_t color, uint16_t) {
+  uint8_t best = 0;
+  for (uint8_t i = 1; i < kIconSizeCount; ++i) {
+    if (abs(kIconSizes[i] - size) <= abs(kIconSizes[best] - size)) best = i;
   }
+  const int16_t n = kIconSizes[best];
+  frame_.mask4(kIconAlpha + kIconOffsets[static_cast<uint8_t>(icon)][best], cx - n / 2, cy - n / 2, n, n, color);
 }
 
-void Gfx::spinner(int16_t cx, int16_t cy, int16_t radius, uint16_t color, uint16_t bg) {
-  const uint32_t start = (millis() / 3) % 360;
-  const uint32_t end = start + 100;
-  if (end <= 360) {
-    frame_->drawSmoothArc(cx, cy, radius, radius - 2, start, end, color, bg, true);
-  } else {
-    frame_->drawSmoothArc(cx, cy, radius, radius - 2, start, 360, color, bg, false);
-    frame_->drawSmoothArc(cx, cy, radius, radius - 2, 0, end - 360, color, bg, true);
+void Gfx::spinner(int16_t cx, int16_t cy, int16_t radius, uint16_t color, uint16_t) {
+  if (radius <= 9) {
+    spark(cx, cy, radius + 1, color);
+    return;
+  }
+  const uint32_t now = millis();
+  const uint32_t start = (now / 3) % 360;
+  // The arc grows and shrinks while it turns.
+  const uint32_t sweep = 70 + static_cast<uint32_t>(50 * (1 + sinf(now / 420.0f)));
+  frame_.drawSmoothArc(cx, cy, radius, radius - 0.5f, 0, 360, theme::kSurfaceHigh);
+  frame_.drawSmoothArc(cx, cy, radius + 0.5f, radius - 2.0f, start, start + sweep, color);
+}
+
+void Gfx::spark(float cx, float cy, float radius, uint16_t color, bool moving) {
+  constexpr uint8_t kRays = 8;
+  const float t = moving ? millis() / 1000.0f : 0.0f;
+  const float turn = moving ? t * 0.9f : 0.0f;
+  const float width = max(1.3f, radius * 0.2f);
+  for (uint8_t i = 0; i < kRays; ++i) {
+    const float angle = turn + i * (2.0f * static_cast<float>(PI) / kRays);
+    // Opposite rays breathe together, so it stays round at small sizes.
+    const float reach = moving ? 0.84f + 0.16f * sinf(t * 6.0f + (i % (kRays / 2)) * 1.57f) : (i % 2 == 0 ? 1.0f : 0.84f);
+    frame_.drawWideLine(cx, cy, cx + cosf(angle) * radius * reach, cy + sinf(angle) * radius * reach, width, color);
   }
 }
 
@@ -491,41 +281,172 @@ void Gfx::progress(int16_t x, int16_t y, int16_t w, int16_t h, float value, uint
   value = constrain(value, 0.0f, 1.0f);
   pill(x, y, w, h, track);
   const int16_t filled = static_cast<int16_t>(w * value);
-  if (filled >= h) pill(x, y, filled, h, fill);
+  if (filled > 0) pill(x, y, max(filled, h), h, fill);
 }
 
 void Gfx::scrollbar(int16_t x, int16_t y, int16_t h, int32_t contentHeight, int32_t viewHeight,
                     int32_t offset) {
   if (contentHeight <= viewHeight || h <= 0) return;
-  const int16_t thumb = max<int16_t>(12, h * viewHeight / contentHeight);
+  const int16_t thumb = max<int16_t>(14, h * viewHeight / contentHeight);
   const int32_t range = contentHeight - viewHeight;
   const int16_t top = y + (h - thumb) * constrain(offset, 0, range) / range;
-  frame_->fillSmoothRoundRect(x, top, 3, thumb, 1, theme::kTextFaint);
+  frame_.fillSmoothRoundRect(x, top, 2, thumb, 1, theme::kTextFaint);
 }
 
-void Gfx::snapshot() {
-  if (previous_ == nullptr) return;
-  memcpy(previous_->getPointer(), frame_->getPointer(),
-         static_cast<size_t>(theme::kWidth) * theme::kHeight * 2);
+// ---------------------------------------------------------- shared pieces
+
+void Gfx::headerCard(int16_t y, Icon icon, const char* title, const char* detail, uint16_t accent,
+                     uint16_t detailColor, int16_t reservedRight) {
+  card(8, y, theme::kWidth - 16, kHeaderCardHeight, theme::kSurface, theme::kSurface);
+  this->icon(icon, 28, y + kHeaderCardHeight / 2, 20, accent);
+  const int16_t room = theme::kWidth - 16 - 50 - reservedRight;
+  if (detail == nullptr || detail[0] == '\0') {
+    textFit(title, 48, y + 9, room, Font::kBold, theme::kText);
+    return;
+  }
+  textFit(title, 48, y + 1, room, Font::kBold, theme::kText);
+  textFit(detail, 48, y + 20, room, Font::kSmall, detailColor);
+}
+
+int16_t Gfx::badge(const char* text, int16_t x, int16_t y, uint16_t fill, uint16_t ink, uint8_t datum) {
+  const int16_t w = textWidth(text, Font::kSmall) + 14;
+  if (datum == TR_DATUM) x -= w;
+  if (datum == TC_DATUM) x -= w / 2;
+  pill(x, y, w, 17, fill);
+  this->text(text, x + 7, y + 1, Font::kSmall, ink);
+  return w;
+}
+
+int16_t Gfx::hintWidth(const char* text, bool draw, int16_t x, int16_t y) {
+  const int16_t start = x;
+  while (*text != '\0') {
+    const char* end = strstr(text, kSeparator);
+    const size_t length = end != nullptr ? static_cast<size_t>(end - text) : strlen(text);
+    const char* colon = static_cast<const char*>(memchr(text, ':', length));
+    size_t from = 0;
+    if (colon != nullptr) {
+      const size_t key = static_cast<size_t>(colon - text);
+      const int16_t w = measure(text, key, Font::kSmall) + 8;
+      if (draw) {
+        frame_.fillSmoothRoundRect(x, y, w, 15, 4, theme::kSurface);
+        textN(text, key, x + 4, y, Font::kSmall, theme::kTextMuted);
+      }
+      x += w + 5;
+      from = key + 1;
+      while (from < length && text[from] == ' ') ++from;
+    }
+    if (draw) textN(text + from, length - from, x, y, Font::kSmall, theme::kTextFaint);
+    x += measure(text + from, length - from, Font::kSmall);
+    if (end == nullptr) break;
+    text = end + strlen(kSeparator);
+    x += 11;
+  }
+  return x - start;
+}
+
+void Gfx::hint(const char* text, int16_t y, uint8_t datum, int16_t x, int16_t maxWidth) {
+  y += 1;
+  const int16_t width = hintWidth(text, false, 0, y);
+  if (width > maxWidth) {
+    textFit(text, x, y, maxWidth, Font::kSmall, theme::kTextFaint, datum);
+    return;
+  }
+  if (datum == TC_DATUM) x -= width / 2;
+  if (datum == TR_DATUM) x -= width;
+  hintWidth(text, true, x, y);
+}
+
+// ---------------------------------------------------------------- output
+
+void Gfx::pushRect(int16_t x, int16_t y, int16_t w, int16_t h) {
+  tft_->setAddrWindow(x, y, w, h);
+  if (w == theme::kWidth) {
+    tft_->pushPixels(frame_.row(y), static_cast<uint32_t>(w) * h);
+  } else {
+    for (int16_t j = 0; j < h; ++j) tft_->pushPixels(frame_.row(y + j) + x, w);
+  }
 }
 
 void Gfx::present() {
-  frame_->pushSprite(0, 0);
-}
-
-void Gfx::presentSlide(int16_t offset, bool forward) {
-  if (previous_ == nullptr) {
-    present();
+  tft_->startWrite();
+  if (!shownValid_ || shown_.width() == 0) {
+    pushRect(0, 0, theme::kWidth, theme::kHeight);
+    if (shown_.width() > 0) {
+      memcpy(shown_.pixels(), frame_.pixels(), static_cast<size_t>(theme::kWidth) * theme::kHeight * 2);
+      shownValid_ = true;
+    }
+    tft_->endWrite();
     return;
   }
-  // forward: new screen enters from the right; back: from the left.
-  if (forward) {
-    previous_->pushSprite(-offset, 0);
-    frame_->pushSprite(theme::kWidth - offset, 0);
-  } else {
-    previous_->pushSprite(offset, 0);
-    frame_->pushSprite(offset - theme::kWidth, 0);
+  // Runs of changed rows, each sent as one rectangle; up to kGap unchanged
+  // rows join two runs (opening a window costs about as much as a few rows).
+  constexpr int16_t kGap = 2;
+  constexpr int16_t kWords = theme::kWidth / 2;
+  int16_t top = -1, bottom = 0, left = 0, right = 0;
+  for (int16_t y = 0; y <= theme::kHeight; ++y) {
+    int16_t lo = kWords, hi = -1;
+    if (y < theme::kHeight) {
+      const uint32_t* now = reinterpret_cast<const uint32_t*>(frame_.row(y));
+      const uint32_t* old = reinterpret_cast<const uint32_t*>(shown_.row(y));
+      lo = 0;
+      while (lo < kWords && now[lo] == old[lo]) ++lo;
+      if (lo < kWords) {
+        hi = kWords - 1;
+        while (now[hi] == old[hi]) --hi;
+        memcpy(shown_.pixels() + static_cast<int32_t>(y) * theme::kWidth + lo * 2, now + lo,
+               static_cast<size_t>(hi - lo + 1) * 4);
+      }
+    }
+    if (hi >= 0) {
+      if (top < 0) {
+        top = y;
+        left = lo;
+        right = hi;
+      } else {
+        left = min(left, lo);
+        right = max(right, hi);
+      }
+      bottom = y;
+    } else if (top >= 0 && (y - bottom > kGap || y == theme::kHeight)) {
+      pushRect(left * 2, top, (right - left + 1) * 2, bottom - top + 1);
+      top = -1;
+    }
   }
+  tft_->endWrite();
+}
+
+void Gfx::presentSlide(int16_t offset, bool forward, int16_t top) {
+  constexpr int16_t W = theme::kWidth;
+  offset = constrain(offset, 0, W);
+  // `over`: the deeper screen, on top; `under`: moves a third as fast.
+  const Canvas& over = forward ? frame_ : shown_;
+  const Canvas& under = forward ? shown_ : frame_;
+  const int16_t edge = forward ? W - offset : offset;
+  const int16_t drift = (W - edge) / 3;
+  constexpr int16_t kShadow = 12;
+  uint32_t aligned[W / 2];
+  uint16_t* line = reinterpret_cast<uint16_t*>(aligned);
+  tft_->startWrite();
+  tft_->setAddrWindow(0, 0, W, theme::kHeight);
+  if (top > 0) tft_->pushPixels(frame_.row(0), static_cast<uint32_t>(W) * top);
+  for (int16_t y = top; y < theme::kHeight; ++y) {
+    if (edge > 0) {
+      const int16_t first = min<int16_t>(edge, W - drift);
+      memcpy(line, under.row(y) + drift, static_cast<size_t>(first) * 2);
+      for (int16_t x = first; x < edge; ++x) line[x] = line[first - 1];
+      // Soft shadow at the edge of the upper screen.
+      for (int16_t i = 1; i <= kShadow && edge - i >= 0; ++i) {
+        const uint16_t c = static_cast<uint16_t>((line[edge - i] << 8) | (line[edge - i] >> 8));
+        const uint16_t d = Canvas::alphaBlend(static_cast<uint8_t>(110 * (kShadow - i + 1) / kShadow), 0, c);
+        line[edge - i] = static_cast<uint16_t>((d << 8) | (d >> 8));
+      }
+    }
+    if (edge < W) memcpy(line + edge, over.row(y), static_cast<size_t>(W - edge) * 2);
+    tft_->pushPixels(line, W);
+  }
+  tft_->endWrite();
+  // The panel no longer matches shown_, which keeps the old screen until the
+  // transition ends with a full present().
 }
 
 namespace ease {

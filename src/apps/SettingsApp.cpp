@@ -25,7 +25,7 @@ void formatDelay(uint16_t seconds, char* s, size_t n) {
   }
 }
 
-enum RootItem : uint8_t { kWifiItem, kAiItem, kDisplayItem, kInputItem, kTimeItem, kLedItem, kAboutItem };
+enum RootItem : uint8_t { kWifiItem, kAiItem, kNameItem, kDisplayItem, kInputItem, kTimeItem, kLedItem, kAboutItem };
 }  // namespace
 
 const char* SettingsApp::title() const {
@@ -75,7 +75,7 @@ void SettingsApp::open(Page page) {
 uint16_t SettingsApp::rowCount() const {
   switch (page_) {
     case Page::kRoot:
-      return aiPage_ != nullptr ? 7 : 6;
+      return aiPage_ != nullptr ? 8 : 7;
     case Page::kWifi:
       return 4 + services_->wifi->scanCount();
     case Page::kSaved:
@@ -85,7 +85,7 @@ uint16_t SettingsApp::rowCount() const {
       return diagRows(rows);
     }
     case Page::kDisplay:
-      return 6;
+      return 7;
     case Page::kInput:
       return 2;
     case Page::kTime:
@@ -219,8 +219,8 @@ ListRow SettingsApp::diagRow(uint16_t index, char* s, size_t n) {
       break;
     case DiagRow::kRetry:
       r.title = "Tentar conectar agora";
-      r.hasIcon = true;
-      r.icon = Icon::kWifi;
+      r.titleColor = theme::kAccent;
+      r.chevron = true;
       break;
   }
   r.detail = s[0] != '\0' ? s : nullptr;
@@ -247,23 +247,28 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
           r.title = "Inteligência artificial";
           r.icon = Icon::kAi;
           break;
+        case kNameItem:
+          r.title = "Seu nome";
+          r.icon = Icon::kPencil;
+          snprintf(s, n, "%s", cfg.userName[0] != '\0' ? cfg.userName : "para a saudação");
+          break;
         case kDisplayItem:
           r.title = "Tela";
-          r.icon = Icon::kSystem;
+          r.icon = Icon::kDisplay;
           snprintf(s, n, "brilho %u/16", cfg.brightness);
           break;
         case kInputItem:
           r.title = "Encoder e botões";
-          r.icon = Icon::kSettings;
+          r.icon = Icon::kDial;
           break;
         case kTimeItem:
           r.title = "Data e hora";
-          r.icon = Icon::kInfo;
+          r.icon = Icon::kClock;
           snprintf(s, n, "%s", services_->clock->valid() ? "sincronizada" : "sem hora");
           break;
         case kLedItem:
           r.title = "LEDs";
-          r.icon = Icon::kLab;
+          r.icon = Icon::kLight;
           break;
         case kAboutItem:
           r.title = "Sobre";
@@ -276,8 +281,11 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
 
     case Page::kWifi: {
       const uint8_t scanCount = wifi.scanCount();
+      r.hasIcon = true;
+      r.icon = Icon::kWifi;
       if (index == 0) {
         r.title = "Wi-Fi";
+        r.icon = Icon::kPower;
         const bool off = wifi.state() == WiFiService::State::kDisabled ||
                          wifi.state() == WiFiService::State::kOff;
         if (off) {
@@ -291,8 +299,7 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
         r.detailColor = wifi.connected() ? theme::kGood : 0;
       } else if (index == 1) {
         r.title = "Buscar redes";
-        r.hasIcon = true;
-        r.icon = Icon::kWifi;
+        r.icon = Icon::kRefresh;
         if (wifi.state() == WiFiService::State::kScanning) {
           snprintf(s, n, "procurando…");
         } else if (wifi.scanCompletedAt() > 0) {
@@ -307,10 +314,12 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
         r.titleColor = current ? theme::kGood : 0;
       } else if (index == 2 + scanCount) {
         r.title = "Redes salvas";
+        r.icon = Icon::kStar;
         r.chevron = true;
         snprintf(s, n, "%u", wifi.knownCount());
       } else {
         r.title = "Diagnóstico";
+        r.icon = Icon::kInfo;
         r.chevron = true;
         if (!wifi.connected() && wifi.diag().failing) {
           snprintf(s, n, "ver o motivo");
@@ -366,6 +375,10 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
           r.title = "Trocar vermelho e azul";
           snprintf(s, n, "%s", cfg.swapRedBlue ? "sim" : "não");
           break;
+        case 6:
+          r.title = "Velocidade da tela";
+          snprintf(s, n, "%s", cfg.fastDisplay ? "rápida (80 MHz)" : "segura (40 MHz)");
+          break;
       }
       break;
 
@@ -415,7 +428,7 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
           break;
         case 3:
           r.title = "Fontes";
-          snprintf(s, n, "Inter (OFL) · DejaVu");
+          snprintf(s, n, "Inter · Source Serif · DejaVu");
           break;
         case 4:
           r.title = "Console USB";
@@ -498,6 +511,26 @@ void SettingsApp::connectTo(uint8_t scanIndex) {
   services_->apps->push(&keyboard_);
 }
 
+void SettingsApp::editName() {
+  SettingsData& cfg = services_->settings->data();
+  Keyboard::Options options;
+  options.prompt = "Como devo chamar você?";
+  options.initial = String(cfg.userName);
+  options.maxBytes = sizeof(cfg.userName) - 1;
+  options.okLabel = "Salvar";
+  keyboard_.open(options, [this](bool accepted, const String& text) {
+    if (!accepted) return;
+    String name(text);
+    name.trim();
+    SettingsData& data = services_->settings->data();
+    strncpy(data.userName, name.c_str(), sizeof(data.userName) - 1);
+    data.userName[sizeof(data.userName) - 1] = '\0';
+    services_->settings->save();
+    services_->apps->toast(name.length() > 0 ? "Prazer em conhecer você!" : "Nome removido", theme::kGood);
+  });
+  services_->apps->push(&keyboard_);
+}
+
 void SettingsApp::activate(uint16_t index) {
   SettingsData& cfg = services_->settings->data();
   WiFiService& wifi = *services_->wifi;
@@ -511,6 +544,9 @@ void SettingsApp::activate(uint16_t index) {
           break;
         case kAiItem:
           if (aiPage_ != nullptr) services_->apps->push(aiPage_);
+          break;
+        case kNameItem:
+          editName();
           break;
         case kDisplayItem:
           open(Page::kDisplay);
@@ -597,9 +633,12 @@ void SettingsApp::activate(uint16_t index) {
       } else if (index == 4) {
         cfg.invertColors = !cfg.invertColors;
         applyDisplay();
-      } else {
+      } else if (index == 5) {
         cfg.swapRedBlue = !cfg.swapRedBlue;
         applyDisplay();
+      } else {
+        cfg.fastDisplay = !cfg.fastDisplay;
+        services_->display->setFastBus(cfg.fastDisplay);
       }
       services_->settings->save();
       return;

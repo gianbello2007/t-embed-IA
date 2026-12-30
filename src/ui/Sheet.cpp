@@ -39,28 +39,25 @@ int Sheet::handle(const InputEvent& event) {
 }
 
 bool Sheet::animating() const {
-  return open_ && (millis() - openedAt_ < 220 || list_.animating());
+  return open_ && (millis() - openedAt_ < theme::kSheetMs + 40 || list_.animating());
 }
 
 void Sheet::draw(Gfx& gfx) {
   if (!open_) return;
-  TFT_eSprite& c = gfx.canvas();
-  const float t = ease::outCubic(ease::progress(openedAt_, 200));
-  const int16_t headingHeight = heading_[0] != '\0' ? 18 : 0;
-  const int16_t maxHeight = theme::kContentHeight - 10;
+  const float t = ease::outCubic(ease::progress(openedAt_, theme::kSheetMs));
+  constexpr int16_t kPad = 6;
+  const int16_t headingHeight = heading_[0] != '\0' ? 25 : 0;
+  const int16_t maxHeight = theme::kContentHeight - 4;
   const int16_t listHeight =
-      min<int16_t>(count_ * ListView::kRowHeight, maxHeight - headingHeight - 10);
-  const int16_t height = listHeight + headingHeight + 10;
-  const int16_t top = theme::kHeight - static_cast<int16_t>((height + 4) * t);
+      min<int16_t>(count_ * ListView::kRowHeight, maxHeight - headingHeight - 2 * kPad);
+  const int16_t height = listHeight + headingHeight + 2 * kPad;
+  const int16_t top = theme::kHeight - static_cast<int16_t>(height * t);
 
-  // Dim the content behind the sheet.
-  for (int16_t y = theme::kContentTop; y < top; y += 2) {
-    c.drawFastHLine(0, y, theme::kWidth, theme::kBackground);
-  }
-  gfx.card(6, top, theme::kWidth - 12, height + 8, theme::kSurface, theme::kBorder, 10);
-  int16_t y = top + 5;
+  overlay::scrim(gfx, t);
+  gfx.card(0, top, theme::kWidth, height + 14, theme::kSurface, theme::kSurface, 14);
+  int16_t y = top + kPad;
   if (headingHeight > 0) {
-    gfx.textFit(heading_, 16, y + 1, theme::kWidth - 32, Font::kSmall, theme::kTextMuted);
+    gfx.textFit(heading_, 20, y + 1, theme::kWidth - 40, Font::kHeading, theme::kText);
     y += headingHeight;
   }
   list_.draw(gfx, y, listHeight, [this](uint16_t i, char*, size_t) {
@@ -77,22 +74,24 @@ void Sheet::draw(Gfx& gfx) {
 
 namespace overlay {
 
+void scrim(Gfx& gfx, float strength) {
+  gfx.canvas().blendRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::rgb(8, 6, 4),
+                         static_cast<uint8_t>(150 * constrain(strength, 0.0f, 1.0f)));
+}
+
 void card(Gfx& gfx, const char* title, const char* line1, const char* line2, float progress,
           uint16_t accent) {
-  TFT_eSprite& c = gfx.canvas();
-  for (int16_t y = theme::kContentTop; y < theme::kHeight; y += 2) {
-    c.drawFastHLine(0, y, theme::kWidth, theme::kBackground);
-  }
-  const int16_t w = 260;
-  const int16_t h = progress >= 0.0f ? 86 : 72;
+  scrim(gfx);
+  const int16_t w = 264;
+  const int16_t h = (progress >= 0.0f ? 88 : 72) - (line2 == nullptr ? 16 : 0);
   const int16_t x = (theme::kWidth - w) / 2;
-  const int16_t y = theme::kContentTop + (theme::kContentHeight - h) / 2;
-  gfx.card(x, y, w, h, theme::kSurface, theme::kBorder, 10);
-  gfx.textFit(title, x + 14, y + 10, w - 28, Font::kBold, theme::kText);
-  if (line1 != nullptr) gfx.textFit(line1, x + 14, y + 32, w - 28, Font::kSmall, theme::kTextMuted);
-  if (line2 != nullptr) gfx.textFit(line2, x + 14, y + 48, w - 28, Font::kSmall, theme::kTextFaint);
+  const int16_t y = theme::kContentTop + (theme::kContentHeight - h) / 2 - 4;
+  gfx.card(x, y, w, h, theme::kSurface, theme::kBorder, 12);
+  gfx.textFit(title, x + 16, y + 9, w - 32, Font::kHeading, theme::kText);
+  if (line1 != nullptr) gfx.textFit(line1, x + 16, y + 33, w - 32, Font::kSmall, theme::kTextMuted);
+  if (line2 != nullptr) gfx.textFit(line2, x + 16, y + 49, w - 32, Font::kSmall, theme::kTextFaint);
   if (progress >= 0.0f) {
-    gfx.progress(x + 14, y + h - 18, w - 28, 6, min(1.0f, progress), accent, theme::kSurfaceHigh);
+    gfx.progress(x + 16, y + h - 17, w - 32, 5, min(1.0f, progress), accent, theme::kSurfaceHigh);
   }
 }
 

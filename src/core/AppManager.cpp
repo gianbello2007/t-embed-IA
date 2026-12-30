@@ -1,5 +1,6 @@
 #include "core/AppManager.h"
 
+#include "ai/AiService.h"
 #include "core/HealthMonitor.h"
 #include "core/PowerManager.h"
 #include "hardware/Battery.h"
@@ -12,6 +13,7 @@
 
 namespace {
 constexpr uint32_t kIdleFrameMs = 1000;  // status bar clock refresh
+constexpr uint32_t kSparkFrameMs = 50;   // spark in the status bar
 }  // namespace
 
 void AppManager::begin(Services& services, App* root) {
@@ -34,23 +36,23 @@ uint8_t AppManager::depth() const {
 
 void AppManager::push(App* app) {
   if (app == nullptr || depth_ >= kMaxDepth) return;
-  services_->gfx->snapshot();
+  const bool bar = top() == nullptr || top()->showStatusBar();
   stack_[depth_++] = app;
   app->attach(services_);
   app->onEnter();
   app->invalidate();
-  startTransition(true);
+  startTransition(true, bar);
 }
 
 void AppManager::pop() {
   if (depth_ <= 1) return;
-  services_->gfx->snapshot();
+  const bool bar = top()->showStatusBar();
   App* leaving = stack_[--depth_];
   stack_[depth_] = nullptr;
   leaving->onExit();
   top()->onResume();
   top()->invalidate();
-  startTransition(false);
+  startTransition(false, bar);
 }
 
 bool AppManager::contains(const App* app) const {
@@ -66,7 +68,7 @@ void AppManager::replace(App* app) {
     push(app);
     return;
   }
-  services_->gfx->snapshot();
+  const bool bar = top()->showStatusBar();
   App* leaving = stack_[--depth_];
   stack_[depth_] = nullptr;
   leaving->onExit();
@@ -74,12 +76,12 @@ void AppManager::replace(App* app) {
   app->attach(services_);
   app->onEnter();
   app->invalidate();
-  startTransition(true);
+  startTransition(true, bar);
 }
 
 void AppManager::home() {
   if (depth_ <= 1) return;
-  services_->gfx->snapshot();
+  const bool bar = top()->showStatusBar();
   while (depth_ > 1) {
     App* leaving = stack_[--depth_];
     stack_[depth_] = nullptr;
@@ -87,13 +89,26 @@ void AppManager::home() {
   }
   top()->onResume();
   top()->invalidate();
-  startTransition(false);
+  startTransition(false, bar);
 }
 
-void AppManager::startTransition(bool forward) {
+void AppManager::startTransition(bool forward, bool barBefore) {
+  requestFrame();
+  // Without a mirror of the panel (or before the first frame) screens change
+  // at once.
+  if (!services_->gfx->canSlide()) return;
   transitioning_ = true;
+  transitionDrawn_ = false;
   transitionForward_ = forward;
+  // The status bar stays still when both screens have one.
+  transitionTop_ = barBefore && top()->showStatusBar() ? theme::kStatusHeight : 0;
   transitionStart_ = millis();
+}
+
+void AppManager::endTransition() {
+  if (!transitioning_) return;
+  transitioning_ = false;
+  services_->gfx->invalidatePanel();  // it holds a frame of the slide
   requestFrame();
 }
 
@@ -121,7 +136,10 @@ void AppManager::handle(const InputEvent& event) {
     requestFrame();
     return;
   }
-  if (transitioning_ || top() == nullptr) return;
+  if (top() == nullptr) return;
+  // An input during a transition ends it: the interface never makes the user
+  // wait for an animation.
+  endTransition();
 
   App* app = top();
   if (app->handle(event)) {
@@ -154,7 +172,7 @@ void AppManager::tick() {
   const bool continuous = transitioning_ || app->animating() || toastVisible;
   if (app->consumeDirty()) frameRequested_ = true;
 
-  const uint32_t interval = continuous ? theme::kFrameMs : kIdleFrameMs;
+  const uint32_t interval = continuous ? theme::kFrameMs : aiInBackground(*app) ? kSparkFrameMs : kIdleFrameMs;
   if (!frameRequested_ && now - lastFrame_ < interval) return;
   if (frameRequested_ && now - lastFrame_ < theme::kFrameMs) return;  // cap at ~60 fps
   frameRequested_ = false;
@@ -162,23 +180,33 @@ void AppManager::tick() {
   render();
 }
 
+bool AppManager::aiInBackground(App& app) const {
+  return app.showStatusBar() && services_->ai != nullptr && services_->ai->busy();
+}
+
 void AppManager::render() {
   const uint32_t started = micros();
   Gfx& gfx = *services_->gfx;
   App& app = *top();
-  TFT_eSprite& c = gfx.canvas();
-  c.fillSprite(theme::kBackground);
-  app.draw(gfx);
-  if (app.showStatusBar()) drawStatusBar(gfx, app);
-  drawToast(gfx);
+  // The new screen is drawn once per transition; the slide only moves pixels.
+  if (!transitioning_ || !transitionDrawn_) {
+    gfx.canvas().fillSprite(theme::kBackground);
+    app.draw(gfx);
+    if (app.showStatusBar()) drawStatusBar(gfx, app);
+    drawToast(gfx);
+    transitionDrawn_ = true;
+  }
 
   SpiBus& bus = *services_->spi;
   bus.lock();
   if (transitioning_) {
     const float t = ease::progress(transitionStart_, theme::kTransitionMs);
-    const int16_t offset = static_cast<int16_t>(theme::kWidth * ease::outCubic(t));
-    gfx.presentSlide(offset, transitionForward_);
-    if (t >= 1.0f) transitioning_ = false;
+    if (t < 1.0f) {
+      gfx.presentSlide(static_cast<int16_t>(theme::kWidth * ease::outCubic(t)), transitionForward_, transitionTop_);
+    } else {
+      endTransition();
+      gfx.present();
+    }
   } else {
     gfx.present();
   }
@@ -187,60 +215,62 @@ void AppManager::render() {
 }
 
 void AppManager::drawStatusBar(Gfx& gfx, App& app) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, 0, theme::kWidth, theme::kStatusHeight, theme::kBackground);
-  gfx.textFit(app.title(), 8, 3, 150, Font::kSmall, theme::kTextMuted);
 
-  int16_t x = theme::kWidth - 8;
-  // Battery.
+  int16_t x = theme::kWidth - 12;
+  // Battery: level inside the outline, percentage beside it.
   const Battery::Reading& battery = services_->battery->reading();
   if (battery.valid) {
-    const int16_t w = 18, h = 9, y = 5;
+    const int16_t w = 21, h = 11, y = 6;
     x -= w + 2;
-    const uint16_t level = battery.percent <= 15 ? theme::kError
+    const uint16_t level = battery.usbPower          ? theme::kGood
+                           : battery.percent <= 15 ? theme::kError
                            : battery.percent <= 30 ? theme::kWarning
                                                    : theme::kText;
-    c.drawRoundRect(x, y, w, h, 2, theme::kTextMuted);
-    c.fillRect(x + w, y + 3, 2, 3, theme::kTextMuted);
-    const int16_t fill = (w - 4) * battery.percent / 100;
-    if (fill > 0) c.fillRect(x + 2, y + 2, fill, h - 4, battery.usbPower ? theme::kGood : level);
+    c.drawRoundRect(x, y, w, h, 3, theme::kTextFaint);
+    c.fillRect(x + w + 1, y + 4, 1, 3, theme::kTextFaint);
+    const int16_t fill = max<int16_t>(2, (w - 4) * battery.percent / 100);
+    c.fillSmoothRoundRect(x + 2, y + 2, fill, h - 4, 1.5f, level);
     char percent[6];
     snprintf(percent, sizeof(percent), "%u%%", battery.percent);
-    x -= 4;
-    gfx.text(percent, x, 3, Font::kSmall, theme::kTextMuted, TR_DATUM);
-    x -= gfx.textWidth(percent, Font::kSmall) + 8;
+    x -= 5;
+    gfx.text(percent, x, 4, Font::kSmall, theme::kTextMuted, TR_DATUM);
+    x -= gfx.textWidth(percent, Font::kSmall) + 9;
   }
 
-  // Wi-Fi: four bars, dimmed when offline.
+  // Wi-Fi: four bars; a crossed icon when offline, a spark while connecting.
   const WiFiService& wifi = *services_->wifi;
-  const bool online = wifi.connected();
-  int32_t rssi = online ? wifi.rssi() : -100;
-  const uint8_t bars = !online ? 0 : rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -78 ? 2 : 1;
-  x -= 14;
-  for (uint8_t b = 0; b < 4; ++b) {
-    const int16_t bh = 3 + b * 2;
-    c.fillRect(x + b * 3 + b, 14 - bh, 3, bh, b < bars ? theme::kText : theme::kBorder);
+  if (wifi.connected()) {
+    const int32_t rssi = wifi.rssi();
+    const uint8_t bars = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -78 ? 2 : 1;
+    x -= 15;
+    for (uint8_t b = 0; b < 4; ++b) {
+      const int16_t bh = 3 + b * 3 - (b > 1 ? 1 : 0);
+      c.fillRect(x + b * 4, 17 - bh, 3, bh, b < bars ? theme::kText : theme::kBorder);
+    }
+  } else if (wifi.state() == WiFiService::State::kConnecting || wifi.state() == WiFiService::State::kScanning) {
+    x -= 14;
+    gfx.spark(x + 7, 11, 6, theme::kAccent);
+  } else {
+    x -= 14;
+    gfx.icon(Icon::kWifiOff, x + 7, 11, 14, theme::kTextFaint);
   }
-  if (wifi.state() == WiFiService::State::kConnecting ||
-      wifi.state() == WiFiService::State::kScanning) {
-    c.fillCircle(x - 4, 9, 1 + ((millis() / 300) % 2), theme::kAccent);
-  }
-  x -= 8;
+  x -= 9;
 
-  // MicroSD.
-  if (services_->storage->isMounted()) {
-    x -= 8;
-    c.fillRoundRect(x, 4, 7, 10, 1, theme::kTextMuted);
-    c.fillRect(x + 5, 4, 2, 3, theme::kBackground);
-    x -= 6;
-  }
-
-  // Clock.
-  char clock[8];
-  services_->clock->formatTime(clock, sizeof(clock));
   if (services_->clock->valid()) {
-    gfx.text(clock, x, 3, Font::kSmall, theme::kText, TR_DATUM);
+    char clock[8];
+    services_->clock->formatTime(clock, sizeof(clock));
+    gfx.text(clock, x, 4, Font::kSmall, theme::kText, TR_DATUM);
+    x -= gfx.textWidth(clock, Font::kSmall) + 9;
   }
+
+  // An answer on its way while another screen is open.
+  if (aiInBackground(app)) {
+    gfx.spark(x - 6, 11, 6, theme::kAccent);
+    x -= 20;
+  }
+  gfx.textFit(app.title(), theme::kPadding, 1, x - theme::kPadding - 6, Font::kHeading, theme::kText);
 }
 
 void AppManager::drawToast(Gfx& gfx) {
@@ -250,15 +280,23 @@ void AppManager::drawToast(Gfx& gfx) {
     toastDuration_ = 0;
     return;
   }
-  // Slide up for 150 ms, hold, slide down for 200 ms.
+  // Slides up, holds, slides down.
   float visible = 1.0f;
-  if (elapsed < 150) visible = ease::outCubic(elapsed / 150.0f);
+  if (elapsed < 180) visible = ease::outCubic(elapsed / 180.0f);
   if (elapsed > toastDuration_) visible = 1.0f - ease::outCubic((elapsed - toastDuration_) / 200.0f);
-  const int16_t w = min<int16_t>(300, gfx.textWidth(toast_, Font::kSmall) + 28);
-  const int16_t h = 24;
+  const bool plain = toastColor_ == theme::kText;
+  const int16_t inset = plain ? 14 : 32;
+  const int16_t w = min<int16_t>(theme::kWidth - 16, gfx.textWidth(toast_, Font::kSmall) + inset + 14);
+  const int16_t h = 27;
   const int16_t x = (theme::kWidth - w) / 2;
   const int16_t y = theme::kHeight - static_cast<int16_t>((h + 8) * visible);
-  gfx.card(x, y, w, h, theme::kSurfaceHigh, theme::kBorder, 12);
-  gfx.canvas().fillSmoothCircle(x + 12, y + h / 2, 3, toastColor_);
-  gfx.textFit(toast_, x + 20, y + 5, w - 28, Font::kSmall, theme::kText);
+  gfx.card(x, y, w, h, theme::kText, theme::kText, 13);
+  if (!plain) {
+    const Icon icon = toastColor_ == theme::kGood      ? Icon::kCheck
+                      : toastColor_ == theme::kError   ? Icon::kCross
+                      : toastColor_ == theme::kWarning ? Icon::kAlert
+                                                       : Icon::kAi;
+    gfx.icon(icon, x + 18, y + h / 2, 14, Canvas::alphaBlend(150, toastColor_, theme::kBackground));
+  }
+  gfx.textFit(toast_, x + inset, y + 6, w - inset - 12, Font::kSmall, theme::kBackground);
 }

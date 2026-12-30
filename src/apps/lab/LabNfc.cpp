@@ -36,7 +36,7 @@ void LabNfcScreen::tick() {
 }
 
 void LabNfcScreen::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   Pn532& nfc = *services_->nfc;
   char sub[64];
   const pn532::Firmware& fw = nfc.firmware();
@@ -49,19 +49,19 @@ void LabNfcScreen::draw(Gfx& gfx) {
       snprintf(sub, sizeof(sub), "%s", nfc.error());
       break;
     default:
-      snprintf(sub, sizeof(sub), "PN532 firmware %u.%u · I²C 0x24 · %s", fw.version, fw.revision,
+      snprintf(sub, sizeof(sub), "PN532 firmware %u.%u · I²C · %s", fw.version, fw.revision,
                fw.ic == 0x32 ? "chip confirmado" : "chip inesperado");
       break;
   }
   const bool error = nfc.state() == Pn532::State::kError;
-  labui::header(gfx, Icon::kSend, "NFC 13,56 MHz", sub, error ? theme::kError : theme::kAccent);
+  labui::header(gfx, Icon::kNfc, "NFC 13,56 MHz", sub, error ? theme::kError : theme::kAccent);
   const int16_t top = theme::kContentTop + 46;
 
   if (error) {
     gfx.textFit(services_->diagnostics->i2c().pn532 ? "O PN532 apareceu no I²C na inicialização, mas não respondeu agora."
                                                    : "O PN532 não apareceu no I²C na inicialização.",
                 12, top + 8, theme::kWidth - 24, Font::kSmall, theme::kTextMuted);
-    labui::hint(gfx, "apertar: reiniciar o PN532 (pino de reset)");
+    labui::hint(gfx, "clique: reiniciar o PN532");
     return;
   }
 
@@ -69,22 +69,24 @@ void LabNfcScreen::draw(Gfx& gfx) {
   if (!hasCard_) {
     // Waves while scanning.
     const uint32_t t = millis();
-    const int16_t cx = theme::kWidth / 2, cy = top + 34;
+    const int16_t cx = theme::kWidth / 2, cy = top + 26;
+    c.setViewport(0, top - 2, theme::kWidth, 62, false);
     for (int i = 0; i < 3; ++i) {
       const int16_t r = static_cast<int16_t>(8 + ((t / 20 + i * 18) % 54));
       c.drawCircle(cx, cy, r, r < 40 ? theme::kAccentDim : theme::kBorder);
     }
-    c.fillCircle(cx, cy, 6, theme::kAccent);
-    gfx.text("Aproxime um cartão ou etiqueta", cx, top + 72, Font::kBody, theme::kText, TC_DATUM);
-    labui::hint(gfx, "só identifica (UID e tipo); nada é lido da memória nem gravado");
+    c.fillSmoothCircle(cx, cy, 6, theme::kAccent);
+    c.resetViewport();
+    gfx.text("Aproxime um cartão ou etiqueta", cx, top + 60, Font::kBody, theme::kText, TC_DATUM);
+    labui::hint(gfx, "só identifica o cartão; nada é lido nem gravado");
     return;
   }
 
   char uid[40];
   pn532::formatUid(card_, uid, sizeof(uid));
-  gfx.textFit(uid, theme::kWidth / 2, top + 2, theme::kWidth - 20, Font::kTitle, fresh ? theme::kGood : theme::kText,
+  gfx.textFit(uid, theme::kWidth / 2, top - 2, theme::kWidth - 20, Font::kTitle, fresh ? theme::kGood : theme::kText,
               TC_DATUM);
-  int16_t y = top + 34;
+  int16_t y = top + 26;
   labui::row(gfx, y, "Tipo provável", pn532::cardType(card_));
   y += 15;
   char text[48];
@@ -97,5 +99,5 @@ void LabNfcScreen::draw(Gfx& gfx) {
   snprintf(text, sizeof(text), "%lu (há %lu s)", static_cast<unsigned long>(cardsRead_),
            static_cast<unsigned long>((millis() - cardAt_) / 1000));
   labui::row(gfx, y, "Leituras", text);
-  labui::hint(gfx, fresh ? "cartão no campo" : "afaste e aproxime outro cartão · apertar: reiniciar");
+  labui::hint(gfx, fresh ? "cartão no campo" : "aproxime outro cartão · clique: reiniciar");
 }

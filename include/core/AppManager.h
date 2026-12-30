@@ -27,7 +27,10 @@ class AppManager {
   uint32_t lastInputAt() const;
 
  private:
-  void startTransition(bool forward);
+  // `barBefore`: the screen being left shows the status bar.
+  void startTransition(bool forward, bool barBefore);
+  void endTransition();
+  bool aiInBackground(App& app) const;
   void render();
   void drawStatusBar(Gfx& gfx, App& app);
   void drawToast(Gfx& gfx);
@@ -39,6 +42,8 @@ class AppManager {
 
   bool transitioning_{false};
   bool transitionForward_{true};
+  bool transitionDrawn_{false};
+  int16_t transitionTop_{0};
   uint32_t transitionStart_{0};
 
   bool frameRequested_{true};

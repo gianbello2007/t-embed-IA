@@ -28,6 +28,7 @@ class UsbApp : public App {
   void sendFile(const char* path);
 
   const char* name() const override { return "USB"; }
+  const char* summary() const override { return "Teclado e arquivos no computador"; }
   const char* title() const override;
   Icon icon() const override { return Icon::kUsb; }
   void onEnter() override;

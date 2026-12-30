@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.1.0-rc.1 — 2026-12-30
+
+Interface nova em todas as telas, inspirada no Claude, com o mascote laranja em pixels, e um motor de desenho mais fluido. Conferida no simulador; ainda não testada na placa.
+
+### Corrigido
+
+- **O destaque laranja aparecia azul claro.** `include/TftSetup.h` forçava a ordem de cores RGB; a LilyGo e o Bruce usam BGR neste painel. O laranja saía azul e o visual parecia outro. Quem tinha ligado "Trocar vermelho e azul" para compensar não precisa mexer: o ajuste antigo é ignorado.
+- LEDs do terminal com IA: a cor de tela de 16 bits era passada no lugar da cor do LED e saía errada.
+
+### Alterado
+
+- **Identidade visual.** Fundo quase preto quente, texto creme, um só destaque (terracota), títulos em serifa (Source Serif 4), ícones Lucide. O mascote entra andando no boot e mostra o que a placa faz: ouvindo, pensando, contente, com problema. LEDs de boot e avisos na mesma cor.
+- **Início.** Saudação pela hora (com o seu nome, se preencher Configurações → Seu nome), data, estado do Wi-Fi e da IA e uma fileira de apps em que o selecionado abre com o nome e um resumo.
+- **Todas as telas redesenhadas**: chat, teclado, ditado, terminal, arquivos, editor e revisão da IA, scripts, USB, Hardware Lab, Sistema e Configurações. Toda tela com ação diz no rodapé o que o clique, o giro e o botão fazem.
+- **Mais fluido.** O firmware desenha num quadro próprio (`Canvas`) e envia só o que mudou; a transição entre telas desenha a tela nova uma vez e depois só copia pixels; o SPI da tela passa de 40 para 80 MHz na interface, a velocidade do Bruce nesta placa. O boot e o modo de segurança seguem em 40 MHz. No simulador, um passo numa lista envia 6% da tela por quadro e o Início parado não envia quase nada.
+- Teclado: a aba "∑" virou "mat"; com o campo vazio, o botão de usuário sai.
+- "Digitar no computador" e "Enviar ao computador" agora têm o título curto "Digitar no PC" e "Enviar ao PC".
+- Versão 1.1.0-rc.1.
+
+### Adicionado
+
+- Configurações → Tela → "Velocidade da tela" (80 ou 40 MHz), para o caso de riscos ou pontos na imagem.
+- Configurações → "Seu nome", usado só na saudação e guardado na placa.
+- **Simulador da interface** (`tests/sim/`): as telas reais compiladas para o computador, um PNG de cada uma e GIFs das animações. Falha se o painel divergir do quadro, se um passo de lista enviar pixels demais ou se faltar um caractere nas fontes. Roda no CI, que guarda as imagens no artefato `telas`.
+
 ## 1.0.0-rc.6 — 2026-12-15
 
 Wi-Fi: várias tentativas em cada conexão, como o Bruce, e uma tela de diagnóstico que mostra por que não conecta.

@@ -10,10 +10,9 @@
 
 namespace {
 constexpr int16_t kHeaderHeight = 22;
-constexpr int16_t kFooterHeight = 14;
-constexpr int16_t kCardHeight = 46;
+constexpr int16_t kFooterHeight = theme::kHintHeight;
+constexpr int16_t kCardHeight = Gfx::kHeaderCardHeight;
 constexpr size_t kMaxConsoleBytes = 48 * 1024;
-constexpr uint16_t kErrorText = theme::rgb(0xF0, 0x9A, 0x94);
 
 size_t utf8Next(const PString& s, size_t i) {
   ++i;
@@ -121,24 +120,24 @@ ListRow ScriptRunApp::confirmRow(uint16_t index, char* scratch, size_t size) {
       break;
     case kFiles:
       row.title = "Arquivos";
-      row.icon = Icon::kFolder;
+      row.icon = Icon::kFile;
       row.detail = ScriptRunner::filesLabel(p.files);
       row.detailColor = p.files == ScriptSandbox::Files::kReadWrite ? theme::kWarning : 0;
       break;
     case kLeds:
       row.title = "LEDs";
-      row.icon = Icon::kLab;
+      row.icon = Icon::kLight;
       row.detail = p.leds ? "permitir" : "não";
       break;
     case kTimeout:
       row.title = "Tempo máximo";
-      row.icon = Icon::kSettings;
+      row.icon = Icon::kClock;
       ScriptRunner::timeoutLabel(p.timeout, scratch, size);
       row.detail = scratch;
       break;
     case kMemory:
       row.title = "Memória";
-      row.icon = Icon::kSystem;
+      row.icon = Icon::kChip;
       formatKb(static_cast<size_t>(ScriptRunner::kHeapKb[p.heap]) * 1024, scratch, size);
       row.detail = scratch;
       break;
@@ -341,7 +340,7 @@ bool ScriptRunApp::animating() const { return phase_ == Phase::kRunning || sheet
 
 void ScriptRunApp::openActions() {
   sheet_.open(job_.name.c_str());
-  sheet_.add(kRerun, Icon::kPlay, "Executar de novo", nullptr, theme::kAccent);
+  sheet_.add(kRerun, Icon::kRefresh, "Executar de novo", nullptr, theme::kAccent);
   if (job_.fromEditor || canOpenEditor()) {
     char detail[28] = "";
     if (result_.status == SCRIPT_ERROR && result_.error_line > 0) {
@@ -355,7 +354,7 @@ void ScriptRunApp::openActions() {
   }
   if (!lines_.empty()) {
     sheet_.add(kSaveOutput, Icon::kSd, "Salvar saída no MicroSD");
-    sheet_.add(kCopyOutput, Icon::kCode, "Copiar saída");
+    sheet_.add(kCopyOutput, Icon::kCopy, "Copiar saída");
   }
   sheet_.add(kClose, Icon::kCross, "Fechar");
   invalidate();
@@ -567,29 +566,26 @@ void ScriptRunApp::draw(Gfx& gfx) {
 }
 
 void ScriptRunApp::drawConfirm(Gfx& gfx) {
-  const int16_t top = theme::kContentTop + 4;
-  gfx.card(6, top, theme::kWidth - 12, kCardHeight, theme::kSurface, theme::kBorder, 6);
-  gfx.icon(Icon::kPlay, 26, top + kCardHeight / 2, 20, theme::kAccent, theme::kSurface);
-  gfx.textFit(job_.name.c_str(), 46, top + 5, theme::kWidth - 60, Font::kBold, theme::kText);
+  const int16_t top = theme::kContentTop + 2;
   char line[120];
   char size[16];
   formatKb(job_.source.size(), size, sizeof(size));
   if (job_.source.size() < 1024) snprintf(size, sizeof(size), "%u B", static_cast<unsigned>(job_.source.size()));
   if (job_.fromAi) {
     snprintf(line, sizeof(line), "Gerado pela IA: revise antes de executar · %s", ScriptRunner::langName(job_.lang));
-    gfx.textFit(line, 46, top + 26, theme::kWidth - 60, Font::kSmall, theme::kWarning);
   } else {
     snprintf(line, sizeof(line), "%s · %u linha%s · %s", ScriptRunner::engineName(job_.lang),
              static_cast<unsigned>(sourceLines_), sourceLines_ == 1 ? "" : "s", size);
-    gfx.textFit(line, 46, top + 26, theme::kWidth - 60, Font::kSmall, theme::kTextMuted);
   }
+  gfx.headerCard(top, Icon::kPlay, job_.name.c_str(), line, theme::kAccent,
+                 job_.fromAi ? theme::kWarning : theme::kTextMuted);
   const int16_t listTop = top + kCardHeight + 4;
   list_.draw(gfx, listTop, theme::kHeight - listTop,
              [this](uint16_t index, char* scratch, size_t n) { return confirmRow(index, scratch, n); });
 }
 
 void ScriptRunApp::drawConsole(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   // Header: state, time, memory.
   const int16_t hy = theme::kContentTop;
   c.fillRect(0, hy, theme::kWidth, kHeaderHeight, theme::kSurface);
@@ -633,8 +629,12 @@ void ScriptRunApp::drawConsole(Gfx& gfx) {
         break;
     }
   }
-  c.fillCircle(12, hy + kHeaderHeight / 2, 4, color);
-  gfx.textFit(state, 22, hy + 4, theme::kWidth - 110, Font::kSmall, theme::kText);
+  if (phase_ == Phase::kRunning) {
+    gfx.spark(13, hy + kHeaderHeight / 2, 6, color);
+  } else {
+    c.fillSmoothCircle(13, hy + kHeaderHeight / 2, 4, color);
+  }
+  gfx.textFit(state, 26, hy + 3, theme::kWidth - 110, Font::kSmall, theme::kText);
   char right[40];
   if (phase_ == Phase::kFinished && result_.heap_peak > 0) {
     char peak[16];
@@ -643,7 +643,7 @@ void ScriptRunApp::drawConsole(Gfx& gfx) {
   } else {
     snprintf(right, sizeof(right), "%s", ScriptRunner::langName(job_.lang));
   }
-  gfx.text(right, theme::kWidth - 8, hy + 4, Font::kSmall, theme::kTextMuted, TR_DATUM);
+  gfx.text(right, theme::kWidth - 12, hy + 3, Font::kSmall, theme::kTextMuted, TR_DATUM);
 
   // Console.
   const int16_t rowHeight = gfx.height(Font::kMono) + 1;
@@ -672,7 +672,7 @@ void ScriptRunApp::drawConsole(Gfx& gfx) {
     const Line& line = lines_[row.line];
     if (row.end > row.start) {
       gfx.textN(line.text.data() + row.start, row.end - row.start, 8, y, Font::kMono,
-                line.stream == SCRIPT_ERR ? kErrorText : theme::kText);
+                line.stream == SCRIPT_ERR ? theme::kErrorText : theme::kText);
     }
     y += rowHeight;
   }
@@ -685,10 +685,10 @@ void ScriptRunApp::drawConsole(Gfx& gfx) {
   // Error summary and hints.
   if (phase_ == Phase::kFinished && result_.status == SCRIPT_ERROR && result_.error[0] != '\0') {
     const int16_t ey = theme::kHeight - kFooterHeight - 16;
-    c.fillRect(0, ey, theme::kWidth, 16, theme::rgb(0x3A, 0x18, 0x18));
-    gfx.textFit(result_.error, 8, ey + 2, theme::kWidth - 16, Font::kSmall, kErrorText);
+    c.fillRect(0, ey, theme::kWidth, 16, theme::kErrorBackground);
+    gfx.textFit(result_.error, 8, ey + 2, theme::kWidth - 16, Font::kSmall, theme::kErrorText);
   }
-  const char* hint = phase_ == Phase::kRunning ? "clique ou botão: parar · girar: rolar"
+  const char* hint = phase_ == Phase::kRunning ? "clique: parar · girar: rolar"
                                                : "clique: opções · girar: rolar · botão: fechar";
-  gfx.text(hint, theme::kWidth / 2, theme::kHeight - kFooterHeight + 1, Font::kSmall, theme::kTextFaint, TC_DATUM);
+  gfx.hint(hint);
 }

@@ -51,4 +51,6 @@ class Sheet {
 namespace overlay {
 void card(Gfx& gfx, const char* title, const char* line1, const char* line2 = nullptr,
           float progress = -1.0f, uint16_t accent = theme::kAccent);
+// Darkens what is already drawn below the status bar.
+void scrim(Gfx& gfx, float strength = 1.0f);
 }  // namespace overlay

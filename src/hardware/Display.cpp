@@ -2,6 +2,13 @@
 
 #include "BoardPins.h"
 
+// Read by TFT_eSPI at the start of every transaction (TftSetup.h).
+int tftSpiHz = 40000000;
+
+void Display::setFastBus(bool fast) {
+  tftSpiHz = fast ? 80000000 : 40000000;
+}
+
 void Display::begin() {
   pinMode(pins::kBacklight, OUTPUT);
   digitalWrite(pins::kBacklight, LOW);
@@ -71,7 +78,7 @@ void Display::applyPanelOptions(bool invertColors, bool swapRedBlue) {
   // to INVOFF (0x20).  Raw commands avoid TFT_eSPI's per-driver remapping.
   tft_.writecommand(invertColors ? 0x20 : 0x21);
   // Rotation 3 on the ST7789: MADCTL = MV | MY (0xA0) plus the colour-order
-  // bit (0x08 = BGR).  TftSetup.h selects RGB, so "swap" means BGR.
+  // bit (0x08 = BGR, what this panel needs; see TftSetup.h).
   tft_.writecommand(0x36);
-  tft_.writedata(0xA0 | (swapRedBlue ? 0x08 : 0x00));
+  tft_.writedata(0xA0 | (swapRedBlue ? 0x00 : 0x08));
 }

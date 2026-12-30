@@ -3,11 +3,15 @@
 #include <Arduino.h>
 #include <TFT_eSPI.h>
 
+#include "ui/Canvas.h"
 #include "ui/Theme.h"
 
-enum class Font : uint8_t { kSmall, kBody, kTitle, kMono, kBold, kClock };
-constexpr uint8_t kFontCount = 6;
+// kSmall, kBody, kBold: Inter.  kHeading, kTitle, kDisplay, kClock (digits
+// only): Source Serif 4.  kMono: DejaVu Sans Mono.
+enum class Font : uint8_t { kSmall, kBody, kTitle, kMono, kBold, kClock, kHeading, kDisplay };
+constexpr uint8_t kFontCount = 8;
 
+// Same order as ICONS in tools/gen_icons.mjs; add new ones at the end of both.
 enum class Icon : uint8_t {
   kChat,
   kTerminal,
@@ -33,21 +37,54 @@ enum class Icon : uint8_t {
   kTrash,
   kPlay,
   kInfo,
+  kWifiOff,
+  kClock,
+  kDisplay,
+  kLight,
+  kDial,
+  kFile,
+  kImage,
+  kSearch,
+  kKey,
+  kModel,
+  kSpeaker,
+  kNfc,
+  kRadio,
+  kRemote,
+  kChip,
+  kRefresh,
+  kCopy,
+  kAttach,
+  kSliders,
+  kAlert,
+  kPencil,
+  kPower,
+  kStar,
+  kMoon,
+  kGlobe,
+  kUpload,
+  kVoice,
+  kStop,
+  kGauge,
+  kComputer,
+  kScissors,
 };
+constexpr uint8_t kIconCount = static_cast<uint8_t>(Icon::kScissors) + 1;
 
-// Frame compositor.  Every screen is drawn into a 320x170 PSRAM sprite with
-// anti-aliased smooth fonts and pushed to the panel in one transfer, so
-// nothing ever flickers.  A second sprite keeps a snapshot of the previous
-// frame for app transitions.
+// Frame compositor.  Every screen is drawn into a 320x170 canvas in PSRAM; a
+// second buffer mirrors what the panel shows, so present() sends only the
+// rows and columns that changed (a list step or a blinking cursor takes a few
+// milliseconds instead of a whole frame) and transitions can slide the old
+// screen out without redrawing it.
 class Gfx {
  public:
   bool begin(TFT_eSPI& tft);
   bool ready() const;
-  TFT_eSprite& canvas();
+  Canvas& canvas();
 
   // Text (UTF-8).  `y` is the top of the line box.
-  void setFont(Font font);
-  int16_t lineHeight(Font font);
+  int16_t lineHeight(Font font) { return height(font); }
+  int16_t height(Font font);
   int16_t textWidth(const char* text, Font font);
   void text(const char* text, int16_t x, int16_t y, Font font, uint16_t color,
             uint8_t datum = TL_DATUM);
@@ -58,13 +95,13 @@ class Gfx {
   // whose width fits `maxWidth`, breaking at a space when possible.  Returns
   // the number of bytes consumed from `text` (including a trailing space).
   size_t wrapLine(const char* text, Font font, int16_t maxWidth, char* out, size_t outSize);
+  // Draws up to `maxLines` wrapped lines; returns the y below the last one.
+  int16_t textBlock(const char* text, int16_t x, int16_t y, int16_t maxWidth, Font font, uint16_t color,
+                    uint8_t maxLines, uint8_t datum = TL_DATUM);
 
-  // Fast metrics read straight from the font tables: no font switch, safe to
-  // call from layout code on long texts.  Matches what drawString() advances.
   bool hasGlyph(Font font, uint32_t codepoint);
   int16_t advance(Font font, uint32_t codepoint);
   int16_t measure(const char* text, size_t length, Font font);
-  int16_t height(Font font);  // line box height (cached fontHeight())
   // Draws `length` bytes of `text` (top-left at x, y).
   void textN(const char* text, size_t length, int16_t x, int16_t y, Font font, uint16_t color);
 
@@ -72,23 +109,47 @@ class Gfx {
   void card(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t fill, uint16_t border,
             int16_t radius = theme::kRadius);
   void pill(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t fill);
-  void icon(Icon icon, int16_t cx, int16_t cy, int16_t size, uint16_t color, uint16_t bg);
-  void spinner(int16_t cx, int16_t cy, int16_t radius, uint16_t color, uint16_t bg);
+  // Centred on (cx, cy); `size` picks the nearest of the drawn sizes
+  // (12, 14, 16, 20, 24, 32).
+  void icon(Icon icon, int16_t cx, int16_t cy, int16_t size, uint16_t color, uint16_t = 0);
+  void spinner(int16_t cx, int16_t cy, int16_t radius, uint16_t color, uint16_t = 0);
+  // Claude's "thinking" star: rays that breathe while it turns.
+  void spark(float cx, float cy, float radius, uint16_t color, bool moving = true);
   void progress(int16_t x, int16_t y, int16_t w, int16_t h, float value, uint16_t fill,
                 uint16_t track);
   void scrollbar(int16_t x, int16_t y, int16_t h, int32_t contentHeight, int32_t viewHeight,
                  int32_t offset);
 
+  // Shared pieces, so every app looks the same.
+  // Card at the top of a screen: icon, title, one line of detail.
+  static constexpr int16_t kHeaderCardHeight = 38;
+  void headerCard(int16_t y, Icon icon, const char* title, const char* detail, uint16_t accent = theme::kAccent,
+                  uint16_t detailColor = theme::kTextMuted, int16_t reservedRight = 0);
+  // Rounded label; returns its width.  Right-aligned with TR_DATUM.
+  int16_t badge(const char* text, int16_t x, int16_t y, uint16_t fill, uint16_t ink, uint8_t datum = TL_DATUM);
+  // Controls at the bottom of a screen: "clique: abrir · botão: voltar".
+  // The control names are drawn as keys.
+  void hint(const char* text, int16_t y = theme::kHeight - theme::kHintHeight, uint8_t datum = TC_DATUM,
+            int16_t x = theme::kWidth / 2, int16_t maxWidth = theme::kWidth - 16);
+
   // Frame output.
-  void snapshot();                       // keep the current frame for a transition
-  void present();                        // push the whole frame
-  void presentSlide(int16_t offset, bool forward);  // transition frame, 0..width
+  void present();  // push what changed since the last frame
+  void invalidatePanel() { shownValid_ = false; }  // the next present() pushes everything
+  // Transition frame, `offset` 0..width: the deeper screen slides over the
+  // other one, which moves a third as fast.  Rows above `top` do not move.
+  // The first frame of a transition uses the last presented frame as the old
+  // screen; call present() after the last one.
+  void presentSlide(int16_t offset, bool forward, int16_t top);
+  bool canSlide() const { return shown_.width() > 0 && shownValid_; }
 
  private:
+  int16_t hintWidth(const char* text, bool draw, int16_t x, int16_t y);
+  void pushRect(int16_t x, int16_t y, int16_t w, int16_t h);
+
   TFT_eSPI* tft_{nullptr};
-  TFT_eSprite* frame_{nullptr};
-  TFT_eSprite* previous_{nullptr};
-  int8_t loaded_{-1};
+  Canvas frame_;
+  Canvas shown_;  // what the panel shows
+  bool shownValid_{false};
 };
 
 // Small helpers shared by apps.

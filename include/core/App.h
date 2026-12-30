@@ -19,6 +19,8 @@ class App {
   virtual const char* name() const = 0;
   virtual Icon icon() const { return Icon::kInfo; }
   virtual const char* title() const { return name(); }
+  // One line about the app, under the launcher.
+  virtual const char* summary() const { return ""; }
   virtual bool showStatusBar() const { return true; }
 
   virtual void onEnter() {}

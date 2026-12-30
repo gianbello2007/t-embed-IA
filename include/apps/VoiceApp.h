@@ -3,6 +3,7 @@
 #include <functional>
 
 #include "core/App.h"
+#include "ui/Mascot.h"
 #include "core/Psram.h"
 
 class AiService;
@@ -37,4 +38,10 @@ class VoiceApp : public App {
   Done done_{};
   Stage stage_{Stage::kRecording};
   PString message_;
+  // Recent microphone levels, oldest first from waveNext_.
+  static constexpr uint8_t kWaveBars = 48;
+  Mascot mascot_;
+  float wave_[kWaveBars]{};
+  uint8_t waveNext_{0};
+  uint32_t waveAt_{0};
 };

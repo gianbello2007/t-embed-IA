@@ -27,6 +27,7 @@ class ScriptsApp : public App {
   void runJob(ScriptRunner::Job&& job);
 
   const char* name() const override { return "Scripts"; }
+  const char* summary() const override { return "Rode Python e JavaScript aqui"; }
   const char* title() const override;
   Icon icon() const override { return Icon::kPlay; }
   void onEnter() override;

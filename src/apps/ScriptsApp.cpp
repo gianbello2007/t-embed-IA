@@ -10,7 +10,7 @@
 
 namespace {
 
-constexpr int16_t kHeaderHeight = 40;
+constexpr int16_t kHeaderHeight = 44;
 constexpr const char* kScriptsRoot = "/T-EMBED-AI/SCRIPTS";
 
 struct Example {
@@ -157,7 +157,7 @@ const char* const kAboutLines[] = {
     "código gerado pela IA nunca roda sozinho.",
     "",
     "#Limites",
-    "Memória do interpretador na PSRAM (256 KB a 2 MB).",
+    "Memória do interpretador: 256 KB a 2 MB.",
     "Pilha de 32 KB; recursão profunda vira erro.",
     "Tempo máximo de 10 s a 30 min, ou sem limite.",
     "O botão para o script a qualquer momento.",
@@ -181,7 +181,7 @@ const char* const kAboutLines[] = {
     "Só como código-fonte: editar, mandar à IA e",
     "enviar por USB.  Não há compilador no aparelho.",
 };
-constexpr int16_t kAboutLineHeight = 15;
+constexpr int16_t kAboutLineHeight = 16;
 
 bool scriptName(const char* name) {
   ScriptRunner::Lang lang;
@@ -279,7 +279,7 @@ ListRow ScriptsApp::row(uint16_t index, char* scratch, size_t size) {
       break;
     case kExamples:
       r.title = "Instalar exemplos";
-      r.icon = Icon::kFolder;
+      r.icon = Icon::kStar;
       snprintf(scratch, size, "%u arquivos", static_cast<unsigned>(sizeof(kExampleFiles) / sizeof(kExampleFiles[0])));
       r.detail = scratch;
       break;
@@ -291,24 +291,24 @@ ListRow ScriptsApp::row(uint16_t index, char* scratch, size_t size) {
       break;
     case kFiles:
       r.title = "Arquivos (padrão)";
-      r.icon = Icon::kFolder;
+      r.icon = Icon::kFile;
       r.detail = ScriptRunner::filesLabel(p.files);
       r.detailColor = p.files == ScriptSandbox::Files::kReadWrite ? theme::kWarning : 0;
       break;
     case kLeds:
       r.title = "LEDs (padrão)";
-      r.icon = Icon::kLab;
+      r.icon = Icon::kLight;
       r.detail = p.leds ? "permitir" : "não";
       break;
     case kTimeout:
       r.title = "Tempo máximo";
-      r.icon = Icon::kSettings;
+      r.icon = Icon::kClock;
       ScriptRunner::timeoutLabel(p.timeout, scratch, size);
       r.detail = scratch;
       break;
     case kMemory: {
       r.title = "Memória";
-      r.icon = Icon::kSystem;
+      r.icon = Icon::kChip;
       const unsigned kb = ScriptRunner::kHeapKb[p.heap];
       if (kb >= 1024) {
         snprintf(scratch, size, "%u MB", kb / 1024);
@@ -496,13 +496,9 @@ bool ScriptsApp::handle(const InputEvent& event) {
 // ------------------------------------------------------------------ drawing
 
 void ScriptsApp::drawHeader(Gfx& gfx) {
-  const int16_t y = theme::kContentTop + 4;
-  gfx.card(6, y, theme::kWidth - 12, kHeaderHeight - 6, theme::kSurface, theme::kBorder);
-  gfx.icon(Icon::kPlay, 24, y + 17, 18, theme::kAccent, theme::kSurface);
-  gfx.text("Python e JavaScript", 40, y + 3, Font::kBold, theme::kText);
   char line[96];
   snprintf(line, sizeof(line), "%s · %s", script_python_version(), script_js_version());
-  gfx.textFit(line, 40, y + 19, theme::kWidth - 56, Font::kSmall, theme::kTextMuted);
+  gfx.headerCard(theme::kContentTop + 2, Icon::kCode, "Python e JavaScript", line);
 }
 
 void ScriptsApp::drawAbout(Gfx& gfx) {
@@ -513,16 +509,18 @@ void ScriptsApp::drawAbout(Gfx& gfx) {
     char versions[96];
     Font font = Font::kSmall;
     uint16_t color = theme::kTextMuted;
+    int16_t rise = 0;
     if (i == 1) {
       snprintf(versions, sizeof(versions), "%s e %s", script_python_version(), script_js_version());
       text = versions;
       color = theme::kText;
     } else if (text[0] == '#') {  // heading
       ++text;
-      font = Font::kBold;
+      font = Font::kHeading;
       color = theme::kAccent;
+      rise = 3;
     }
-    gfx.textFit(text, 10, y, theme::kWidth - 26, font, color);
+    gfx.textFit(text, 14, y - rise, theme::kWidth - 34, font, color);
     y += kAboutLineHeight;
   }
   const int16_t visible = (theme::kContentHeight - 8) / kAboutLineHeight;
@@ -530,7 +528,7 @@ void ScriptsApp::drawAbout(Gfx& gfx) {
 }
 
 void ScriptsApp::draw(Gfx& gfx) {
-  TFT_eSprite& c = gfx.canvas();
+  Canvas& c = gfx.canvas();
   c.fillRect(0, theme::kContentTop, theme::kWidth, theme::kContentHeight, theme::kBackground);
   if (page_ == Page::kAbout) {
     drawAbout(gfx);

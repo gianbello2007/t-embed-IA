@@ -10,9 +10,9 @@ CRGB leds[pins::kRgbCount];
 CRGB colorFor(LedStatus status) {
   switch (status) {
     case LedStatus::kBooting:
-      return CRGB(10, 20, 55);
+      return CRGB(70, 24, 6);   // terracotta
     case LedStatus::kReady:
-      return CRGB(0, 40, 20);
+      return CRGB(46, 14, 3);
     case LedStatus::kWarning:
       return CRGB(50, 24, 0);
     case LedStatus::kError:
