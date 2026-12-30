@@ -90,6 +90,16 @@ def check_browser(computer):
     server.shutdown()
 
 
+def look_first_result(computer):
+    """Só informa: o atalho do DuckDuckGo para o primeiro resultado depende
+    de um site de fora, então não derruba o teste."""
+    computer.run(actions.build("abrir_primeiro_resultado", text="Netshoes", browser="chrome"))
+    time.sleep(12)
+    print("  janela depois de abrir o primeiro resultado:",
+          ascii(windows.window_title(user32.GetForegroundWindow())))
+    shot("primeiro-resultado")
+
+
 def check_keys(computer):
     for mode, amount in (("definir", 30), ("aumentar", 0), ("mudo", 0), ("mudo", 0)):
         computer.run(actions.build("volume", mode, amount=amount))
@@ -137,7 +147,8 @@ def main():
     computer = windows.Computer()
     failed = []
     for name, check in (("aplicativos", lambda: check_apps(computer)), ("teclado", lambda: check_typing(computer)),
-                        ("navegador", lambda: check_browser(computer)), ("volume e pastas", lambda: check_keys(computer)),
+                        ("navegador", lambda: check_browser(computer)), ("primeiro resultado", lambda: look_first_result(computer)),
+                        ("volume e pastas", lambda: check_keys(computer)),
                         ("fala", check_speech), ("janela", check_window)):
         print(f"== {name}", flush=True)
         try:

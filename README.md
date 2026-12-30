@@ -127,6 +127,7 @@ No Editor, gire para mover a linha atual, clique para editá-la no teclado e seg
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Integração da IA](docs/API_INTEGRATION.md)
 - [USB: teclado e envio de arquivos](docs/USB.md)
+- [Voz no PC: programa do Windows, segurança e protocolo](docs/PC_VOICE.md)
 - [Compilação e gravação](docs/BUILD.md)
 - [Plano de validação](docs/VALIDATION.md)
 - [Fontes e licenças](docs/FONTS.md)
