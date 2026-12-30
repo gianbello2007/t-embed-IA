@@ -67,15 +67,15 @@ inline bool voluntary(uint8_t reason) {
   return reason == kAssocLeave;
 }
 
-// Scans: the Arduino core (2.0.x) gives up on an asynchronous scan after
-// 20 x 300 ms = 6 s and reports -2 (WIFI_SCAN_FAILED) while the radio is
-// still scanning; scans of 6 to 10 s are common on a busy 2.4 GHz band.  We
-// keep waiting for the result up to our own limit.
+// Scans: the firmware starts them itself (esp_wifi_scan_start) and waits
+// for the driver's SCAN_DONE up to its own limit.  The Arduino core (2.0.x)
+// reported -2 (WIFI_SCAN_FAILED) after 20 x 300 ms = 6 s while the radio
+// was still scanning (seen in the board's log, rc.4).
 constexpr uint32_t kScanTimeoutMs = 20000;
 enum class ScanStep : uint8_t { kWait, kDone, kGiveUp };
 
-// found: WiFi.scanComplete() (networks found, -1 running, -2 failed or past
-// the core's limit); startFailed: WiFi.scanNetworks() refused to start.
+// found: networks found once SCAN_DONE arrived, else negative (running);
+// startFailed: esp_wifi_scan_start() refused to start.
 inline ScanStep scanStep(int16_t found, bool startFailed, uint32_t elapsedMs) {
   if (found >= 0) return ScanStep::kDone;
   if (startFailed || elapsedMs >= kScanTimeoutMs) return ScanStep::kGiveUp;
@@ -174,7 +174,17 @@ class Attempt {
     if (trailCount_ < kTrailMax) trail_[trailCount_++] = reason;
   }
 
-  // True when the caller should try again now (WiFi.reconnect()); counts
+  // The driver refused to start the association (esp_wifi_connect() did
+  // not return ESP_OK): no event will come, so try again after the same
+  // quiet time.  The reason and the trail keep the driver's own codes.
+  void refused(uint32_t atMs) {
+    if (before(atMs)) return;
+    joined_ = false;
+    pendingDrop_ = true;
+    dropMs_ = atMs;
+  }
+
+  // True when the caller should try again now (esp_wifi_connect()); counts
   // the try.  The quiet time leaves room for the core's own one-time retry
   // after the first failure since boot.
   bool retryDue(uint32_t nowMs) {

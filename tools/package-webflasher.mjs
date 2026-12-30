@@ -12,7 +12,9 @@ import { fileURLToPath } from "node:url";
 //    flashers (ESP Web Tools, Espressif's online esptool, Bruce's flasher)
 //    take;
 //  * the display test image (env display_test), to tell a flashing problem
-//    from a firmware problem.
+//    from a firmware problem;
+//  * the Wi-Fi test image (env wifi_test): scans, joins and tests the
+//    internet with the saved networks, outside the rest of the firmware.
 // Every file gets a SHA-256 in manifest.json; the page refuses anything else.
 
 function argument(name) {
@@ -55,6 +57,7 @@ if (!version || !/^[0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(vers
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const build = join(root, ".pio", "build", "t_embed_ai");
   const testBuild = join(root, ".pio", "build", "display_test");
+  const wifiBuild = join(root, ".pio", "build", "wifi_test");
   // "+" (build metadata) stays out of URLs and file names.
   const slug = version.replaceAll("+", "-");
   const releaseRelative = `releases/${slug}`;
@@ -74,7 +77,12 @@ if (!version || !/^[0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(vers
     { name: `teste-de-tela-${slug}.bin`, source: join(testBuild, "firmware.bin"), output: `teste-de-tela-${slug}.bin`, address: "0x10000" },
   ];
 
-  const absent = [...firmware, ...displayTest].filter((file) => !existsSync(file.source)).map((file) => file.source);
+  const wifiTest = [
+    ...common,
+    { name: `teste-de-wifi-${slug}.bin`, source: join(wifiBuild, "firmware.bin"), output: `teste-de-wifi-${slug}.bin`, address: "0x10000" },
+  ];
+
+  const absent = [...firmware, ...displayTest, ...wifiTest].filter((file) => !existsSync(file.source)).map((file) => file.source);
   if (absent.length > 0) {
     help(`artefatos ausentes:\n${[...new Set(absent)].map((file) => `- ${file}`).join("\n")}`);
   } else {
@@ -114,6 +122,12 @@ if (!version || !/^[0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(vers
         notes: "Imagem mínima: liga a tela e alterna vermelho, verde, azul e branco (os LEDs acompanham). Serve para saber se o problema é a gravação ou o firmware.",
         files: await pack(displayTest),
         merged: await writeMerged(displayTest, `teste-de-tela-${slug}-completo.bin`),
+      },
+      wifiTest: {
+        name: "Teste de Wi-Fi",
+        notes: "Imagem só com o rádio, a tela e o console: compara a busca do núcleo com a da rc.7, tenta três formas de conexão com a rede salva e testa DNS, HTTP e HTTPS. Mantém as redes salvas.",
+        files: await pack(wifiTest),
+        merged: await writeMerged(wifiTest, `teste-de-wifi-${slug}-completo.bin`),
       },
     };
     await writeFile(join(root, "webflasher", "firmware", "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
