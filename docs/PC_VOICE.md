@@ -39,7 +39,7 @@ Ele não vê a tela: "clique no primeiro resultado" não funciona.
 - Nem a fala nem o Claude rodam comandos: tudo passa por `actions.build()`, que só aceita a lista acima, endereços `http`/`https` e pastas conhecidas. O `tools/check-project.mjs` impede execução de linha de comando no programa.
 - Desligar, reiniciar, suspender, fechar janela e teclar Enter (sozinho ou depois de um texto) pedem **Fazer** na placa. A opção já marcada é **Cancelar**, e sem resposta em 60 s nada acontece. Desligar e reiniciar ainda esperam 30 s: "cancele o desligamento".
 - O botão de usuário cancela em qualquer etapa; uma ação que já começou termina.
-- A gravação é apagada do computador assim que o pedido acaba. Só o texto reconhecido vai para a API do Claude, e só quando a frase foge dos pedidos comuns.
+- A gravação é apagada do computador assim que o pedido acaba. Só o texto reconhecido vai para a API do Claude, e só quando a frase foge dos pedidos comuns. O modelo padrão, Opus 5.6, exige que a Anthropic guarde os pedidos por 30 dias; dá para trocar de modelo na janela.
 - A chave do Claude fica no Gerenciador de Credenciais do Windows.
 - Quem está com a placa na mão e ligada ao computador pode comandá-lo, como com um teclado.
 
@@ -61,5 +61,7 @@ Etapas: 1 reconhecendo, 2 pensando, 3 pergunta, 4 executando, 5 feito, 6 falhou,
 - `tests/pc/test_voice.py` (em `tests/host/run.sh`): o código da placa contra o programa real, com linha ruidosa, confirmação e cancelamento.
 - `tests/pc/test_pc.py`: frases, validação, pedido à API com a rede simulada.
 - `.github/workflows/pc.yml`: num Windows real, instala pelo `Instalar.bat`, abre o Bloco de Notas e digita, abre o Chrome e o Edge num endereço local, reconhece uma fala em português e monta a janela.
+
+No CI de 2026-12-30 a fala de teste levou de 1,5 a 3,5 s para virar texto.
 
 Ainda sem teste: a placa física (modo USB, microfone) e uma chamada de verdade à API do Claude.
