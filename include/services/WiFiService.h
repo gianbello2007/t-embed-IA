@@ -69,6 +69,9 @@ class WiFiService {
     uint8_t codes[wifi::Attempt::kTrailMax]{};
     uint8_t codeCount{0};
     uint32_t retryInMs{0};       // waiting: time to the next round
+    bool scanDriverFailed{false};  // the driver reported the last scan as failed
+    int32_t driverError{0};        // last esp_err_t the driver returned (0: none)
+    const char* driverStep{""};    // for what: "busca" or "conexão"
   };
 
   enum class AddResult : uint8_t { kAdded, kUpdated, kInvalid, kFull, kStorageError };
@@ -139,6 +142,9 @@ class WiFiService {
   void startScan();
   void collectScan(int16_t found);
   bool beginBestCandidate();
+  // esp_wifi_connect() with its error kept; `fresh` false leaves the
+  // current association first (a retry).
+  bool startConnect(bool fresh);
   void enterIdle(uint32_t delayMs);
   void roundFailed();
   void radioOn();
@@ -164,6 +170,7 @@ class WiFiService {
   uint8_t candidateNext_{0};
   uint8_t visibleCandidates_{0};  // the first ones, seen in the scan
   bool scanStartFailed_{false};
+  bool scanDone_{false};  // the driver's SCAN_DONE for the scan in progress
   uint8_t failedRounds_{0};  // in a row; odd rounds do not pin the access point
   char currentSsid_[kSsidMax + 1]{};
   uint8_t currentCandidate_{0};

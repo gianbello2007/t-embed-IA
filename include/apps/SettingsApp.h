@@ -29,8 +29,10 @@ class SettingsApp : public App {
  private:
   enum class Page : uint8_t { kRoot, kWifi, kSaved, kWifiDiag, kDisplay, kInput, kTime, kLeds, kAbout };
   // Rows of the Wi-Fi diagnostic page, in display order.
-  enum class DiagRow : uint8_t { kState, kAdvice0, kAdvice1, kAdvice2, kSaved, kScan, kFailure, kCodes, kMemory, kRetry };
-  static constexpr uint8_t kDiagRowMax = 10;
+  enum class DiagRow : uint8_t {
+    kState, kAdvice0, kAdvice1, kAdvice2, kSaved, kScan, kDriver, kFailure, kCodes, kMemory, kRetry
+  };
+  static constexpr uint8_t kDiagRowMax = 11;
 
   void open(Page page);
   uint16_t rowCount() const;
