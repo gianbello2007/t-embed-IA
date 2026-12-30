@@ -37,6 +37,12 @@ const required = [
   "src/apps/CdcSendApp.cpp",
   "tools/tembed_receiver.py",
   "docs/USB.md",
+  "src/usb/VoiceLink.cpp",
+  "src/apps/PcVoiceApp.cpp",
+  "pc/tembed_pc/actions.py",
+  "pc/Instalar.bat",
+  "tools/package_pc.py",
+  "docs/PC_VOICE.md",
   "include/script/ScriptApi.h",
   "src/script/PythonEngine.c",
   "src/script/JsEngine.c",
@@ -194,6 +200,21 @@ for (const file of ["src/script/PythonEngine.c", "src/script/JsEngine.c"]) {
     const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     for (const secret of ["macAddress", "currentSsid", "knownSsid", "password", "apiKey", "key("]) {
       if (text.includes(secret)) throw new Error(`${file} must not read ${secret} (the report carries no secrets or identifiers)`);
+    }
+  }
+}
+
+// Voice commands on the computer: only the closed list of actions may run,
+// so nothing heard or answered by the AI can become a command line.
+{
+  const code = readdirSync("pc/tembed_pc").filter((name) => name.endsWith(".py"))
+    .map((name) => [name, readFileSync(join("pc/tembed_pc", name), "utf8")]);
+  for (const [name, text] of code) {
+    if (/shell\s*=\s*True|os\.system|\beval\(|\bexec\(/.test(text)) {
+      throw new Error(`pc/tembed_pc/${name} must not run command lines or generated code`);
+    }
+    if (name !== "windows.py" && /subprocess|SendInput/.test(text)) {
+      throw new Error(`pc/tembed_pc/${name}: only windows.py may start programs or press keys`);
     }
   }
 }

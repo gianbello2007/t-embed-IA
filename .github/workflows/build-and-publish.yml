@@ -11,6 +11,7 @@ on:
       - "partitions.csv"
       - "webflasher/**"
       - "tools/**"
+      - "pc/**"
       - "tests/**"
       - "lib/**"
       - ".github/workflows/build-and-publish.yml"
@@ -23,6 +24,7 @@ on:
       - "partitions.csv"
       - "webflasher/**"
       - "tools/**"
+      - "pc/**"
       - "tests/**"
       - "lib/**"
       - ".github/workflows/build-and-publish.yml"
@@ -132,11 +134,15 @@ jobs:
           test -n "$BOOT_APP0"
           node tools/package-webflasher.mjs --version "${{ steps.version.outputs.value }}" --boot-app0 "$BOOT_APP0"
 
+      - name: Package the PC assistant download
+        run: python tools/package_pc.py
+
       - name: Verify Web Flasher assets
         run: |
           node --check webflasher/app.js
           node --check tools/package-webflasher.mjs
           test -f webflasher/firmware/manifest.json
+          test -f webflasher/tools/t-embed-pc.zip
           node -e '
             const m = require("./webflasher/firmware/manifest.json");
             const ok = (f) => Array.isArray(f) && f.length === 4 && f.every((x) => /^[a-f0-9]{64}$/.test(x.sha256));

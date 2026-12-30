@@ -179,6 +179,8 @@ class Transfer:
 class Receiver:
     """Receiver state machine; `transport` has read(timeout) and write(data)."""
 
+    HELLO_NAME = b"TEMBED-RX"  # the PC assistant (pc/tembed_pc) says TEMBED-PC
+
     def __init__(self, transport, folder: str, overwrite: bool = False, log=print, progress=True) -> None:
         self.transport = transport
         self.folder = folder
@@ -205,7 +207,7 @@ class Receiver:
     def step(self, timeout: float = 0.05) -> None:
         now = time.monotonic()
         if self.transfer is None and now - self.last_hello >= HELLO_INTERVAL:
-            self.send(HELLO, 0, b"TEMBED-RX" + bytes([PROTOCOL_VERSION]))
+            self.send(HELLO, 0, self.HELLO_NAME + bytes([PROTOCOL_VERSION]))
             self.last_hello = now
         data = self.transport.read(timeout)
         if data:
@@ -249,9 +251,10 @@ class Receiver:
             self.log(f"Conectado a {device or 'T-Embed'}: blocos de {block} bytes{note}.")
             self.log(f"Aguardando arquivos. Pasta: {os.path.abspath(self.folder)}")
 
-    def on_offer(self, payload: bytes) -> None:
+    def on_offer(self, payload: bytes, folder: str | None = None) -> None:
         if len(payload) < 11:
             return
+        folder = folder or self.folder
         transfer_id, size, _block, name_length = struct.unpack_from("<IIHB", payload, 0)
         name = payload[11:11 + name_length].decode("utf-8", "replace")
         current = self.transfer
@@ -265,15 +268,15 @@ class Receiver:
             current.discard()
             self.transfer = None
         try:
-            free = shutil.disk_usage(self.folder).free
+            free = shutil.disk_usage(folder).free
         except OSError:
             free = None
         if free is not None and size + 1024 * 1024 > free:
             self.send(REJECT, 0, self.id_payload(transfer_id, b"sem espaco no computador"))
             self.log(f"✗ {name}: recusado, faltaria espaço em disco ({human(size)}).")
             return
-        saved = unique_name(self.folder, safe_name(name), self.overwrite)
-        path = os.path.join(self.folder, saved)
+        saved = unique_name(folder, safe_name(name), self.overwrite)
+        path = os.path.join(folder, saved)
         try:
             self.transfer = Transfer(transfer_id, size, name, saved, path)
         except OSError as error:
@@ -337,8 +340,9 @@ class Receiver:
         if status == DONE_OK:
             try:
                 if not self.overwrite and os.path.exists(t.path):
-                    saved = unique_name(self.folder, t.saved)
-                    t.path = os.path.join(self.folder, saved)
+                    folder = os.path.dirname(t.path)
+                    saved = unique_name(folder, t.saved)
+                    t.path = os.path.join(folder, saved)
                 os.replace(t.part, t.path)
             except OSError:
                 status = DONE_WRITE
@@ -353,11 +357,15 @@ class Receiver:
         if status == DONE_OK:
             self.log(f"\r✓ {t.name}: {human(t.size)} em {elapsed:.1f} s ({human(t.size / elapsed)}/s) → {t.path}")
             self.results.append((t.name, t.path, "ok"))
+            self.completed(t)
         else:
             why = {DONE_CRC: "CRC diferente", DONE_SIZE: "tamanho diferente", DONE_WRITE: "erro de gravação"}[status]
             self.log(f"\n✗ {t.name}: {why}; arquivo parcial apagado.")
             self.results.append((t.name, None, why))
         self.transfer = None
+
+    def completed(self, t: Transfer) -> None:
+        """Hook: a file arrived whole and has its final name."""
 
     def on_cancel(self, payload: bytes) -> None:
         t = self.transfer

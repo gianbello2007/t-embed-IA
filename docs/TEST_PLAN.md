@@ -55,6 +55,14 @@ Se as cores vierem trocadas ou invertidas: Configurações → Tela → "Trocar 
 2. Tabela da **Fase 7**: os exemplos do app Scripts, um script com erro, parar no meio, `input()`.
 3. Anote o tempo do `primos.py`.
 
+Voz no PC (T-Embed PC instalado pelo `Instalar.bat` da página do Web Flasher):
+
+1. Na janela do T-Embed PC, escreva "abra a calculadora" e clique em **Testar pedido**: a calculadora abre sem a placa.
+2. Conecte o cabo, abra Início → **Voz no PC** e clique para ligar. A placa mostra "O que eu faço no computador?" e a janela mostra "Placa conectada".
+3. Clique, diga "abra o Chrome e pesquise receita de pão" e clique de novo. Anote o que a placa mostrou como fala entendida.
+4. Diga "desligue o computador": a placa pergunta, com **Cancelar** já marcado. Cancele.
+5. Puxe o cabo durante um pedido e reconecte: a tela volta a pedir o cabo e depois fica pronta.
+
 ## Rodada 5: Hardware Lab (20 min)
 
 1. Tabela da **Fase 8**, seção por seção. Saia de cada seção pelo botão voltar.

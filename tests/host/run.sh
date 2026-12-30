@@ -12,7 +12,7 @@ FLAGS=(-std=gnu++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=al
 # the board must also compile under that standard, not only under the
 # tests' C++17.
 for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagReport.cpp src/lab/*.cpp \
-           src/editor/*.cpp src/terminal/CommandLine.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp \
+           src/editor/*.cpp src/terminal/CommandLine.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp \
            src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
   g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
 done
@@ -47,8 +47,12 @@ g++ "${FLAGS[@]}" tests/host/test_usb.cpp src/usb/KeyLayout.cpp src/usb/Transfer
 
 # End to end: the board's transfer code (simulated over a pipe, with faults)
 # against the real Python receiver.
-g++ "${FLAGS[@]}" tests/host/cdc_sim.cpp src/usb/TransferProtocol.cpp -o "$OUT/cdc_sim"
+g++ "${FLAGS[@]}" tests/host/cdc_sim.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp \
+    -o "$OUT/cdc_sim"
 python3 tests/host/test_transfer.py "$OUT/cdc_sim"
+# The same for voice commands, against the real PC assistant (pc/tembed_pc)
+# with a fake speech recogniser and a fake computer.
+python3 tests/pc/test_voice.py "$OUT/cdc_sim"
 
 # Hardware Lab logic: IR frames, PN532 frames, radio math, charger and gauge
 # decoding, test tones, level meter, MicroSD pattern.

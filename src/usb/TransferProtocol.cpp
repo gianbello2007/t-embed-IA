@@ -153,9 +153,10 @@ void Sender::fail(const char* why) {
   send(Type::kCancel, 0, payload, 4 + reason);
 }
 
-bool Sender::start(const char* name, uint32_t size, uint32_t id) {
+bool Sender::start(const char* name, uint32_t size, uint32_t id, Type offer) {
   if (io_ == nullptr || active()) return false;
   reset();
+  offer_ = offer;
   name_.assign(name);
   if (name_.size() > 200) name_.resize(200);
   size_ = size;
@@ -185,7 +186,7 @@ void Sender::sendOffer() {
   const size_t length = name_.size();
   payload[10] = static_cast<uint8_t>(length);
   memcpy(payload + 11, name_.data(), length);
-  send(Type::kOffer, 0, payload, 11 + length);
+  send(offer_, 0, payload, 11 + length);
   state_ = State::kOffered;
   sentAt_ = io_->now();
 }
@@ -238,6 +239,7 @@ void Sender::handle(Type type, uint32_t seq, const uint8_t* payload, size_t leng
     case Type::kHello: {
       receiverSeen_ = true;
       lastHelloAt_ = io_->now();
+      assistantSeen_ = length >= 9 && memcmp(payload, "TEMBED-PC", 9) == 0;
       uint8_t ack[3 + 48];
       ack[0] = kVersion;
       put16(ack + 1, kBlockSize);
@@ -312,6 +314,7 @@ void Sender::handle(Type type, uint32_t seq, const uint8_t* payload, size_t leng
       state_ = State::kCancelled;
       break;
     default:
+      if (extension_ != nullptr) extension_->onFrame(type, seq, payload, length);
       break;
   }
 }

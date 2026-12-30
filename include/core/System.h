@@ -12,6 +12,7 @@
 #include "apps/FilesApp.h"
 #include "apps/HardwareLabApp.h"
 #include "apps/HomeApp.h"
+#include "apps/PcVoiceApp.h"
 #include "apps/ScriptsApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/SystemApp.h"
@@ -101,4 +102,5 @@ class System {
   PsramBox<AiSettingsApp> aiSettingsApp_;
   PsramBox<SystemApp> systemApp_;
   PsramBox<HardwareLabApp> labApp_;
+  PsramBox<PcVoiceApp> pcVoiceApp_;
 };
