@@ -150,10 +150,11 @@ def _domain(folded: str) -> str:
 
 
 def _browser_tail(text: str) -> tuple[str, str]:
-    """Tira "no Chrome" do fim; "no navegador" cai no navegador padrão."""
+    """Tira "no Chrome" do fim; "no navegador" (que o
+    reconhecimento às vezes ouve como "do navegador") cai no navegador padrão."""
     folded = fold(text)
     names = "|".join(actions.BROWSERS)
-    match = re.search(rf"\s+(?:n|pel)[oa]\s+(?:google\s+)?(?:({names})|navegador|internet)$", folded)
+    match = re.search(rf"\s+(?:(?:n|pel)[oa]\s+(?:google\s+)?(?:({names})|navegador|internet)|do navegador)$", folded)
     if not match:
         return text, ""
     return text[:match.start()].rstrip(" ,"), match.group(1) or ""

@@ -21,6 +21,8 @@ class Phrases(unittest.TestCase):
         for text, expected in {
             "Eu quero que abra o Chrome e pesquise receita de pão no navegador e entre no YouTube.":
                 ["Pesquisar “receita de pão” no Google no Chrome", "Entrar em www.youtube.com no Chrome"],
+            "Abra o Chrome e pesquise receita de pão do navegador.":
+                ["Pesquisar “receita de pão” no Google no Chrome"],
             "abre a calculadora, por favor": ["Abrir Calculadora"],
             "Entra no g1 ponto globo ponto com": ["Entrar em g1.globo.com"],
             "pesquise no YouTube lo-fi para estudar": ["Pesquisar “lo-fi para estudar” no YouTube"],

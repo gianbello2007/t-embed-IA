@@ -62,8 +62,21 @@ def check_typing(computer):
     assert copied.strip() == text, copied
 
 
+def skip_first_run():
+    """Numa máquina nova o Chrome e o Edge abrem a tela de boas-vindas antes
+    da página; o computador de uma pessoa já passou por ela."""
+    import winreg
+
+    chrome = os.path.join(os.environ["LOCALAPPDATA"], "Google", "Chrome", "User Data")
+    os.makedirs(chrome, exist_ok=True)
+    open(os.path.join(chrome, "First Run"), "w").close()
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Policies\Microsoft\Edge") as key:
+        winreg.SetValueEx(key, "HideFirstRunExperience", 0, winreg.REG_DWORD, 1)
+
+
 def check_browser(computer):
     """O navegador escolhido e o padrão pedem mesmo o endereço."""
+    skip_first_run()
     seen = []
 
     class Page(http.server.BaseHTTPRequestHandler):
@@ -86,7 +99,7 @@ def check_browser(computer):
             time.sleep(0.2)
         print(f"  navegador {browser or 'padrão'}: {'ok' if path in seen else 'NÃO ABRIU'}")
         if browser:  # o runner pode não ter navegador padrão definido
-            assert path in seen, browser
+            assert path in seen, f"{browser}: {windows.window_title(user32.GetForegroundWindow())!r}"
     server.shutdown()
 
 
