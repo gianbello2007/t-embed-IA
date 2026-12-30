@@ -76,7 +76,7 @@ class Window:
         self.board = tk.Label(status, bg=PAPER, fg=MUTED, text=BOARD["none"][0])
         self.board.pack(side="left", padx=(4, 0))
         self.voice = tk.Label(body, bg=PAPER, fg=MUTED, text="", anchor="w", justify="left")
-        self.voice.pack(fill="x")
+
 
         # As configurações ficam embaixo e o histórico ocupa o que sobrar.
         options = tk.Frame(body, bg=PAPER)
@@ -85,16 +85,20 @@ class Window:
         typed.pack(side="bottom", fill="x", pady=(self.px(10), self.px(16)))
         card = tk.Frame(body, bg=CARD, highlightbackground=LINE, highlightthickness=1)
         card.pack(fill="both", expand=True, pady=(self.px(12), 0))
+        self.card = card
         self.history = tk.Text(card, bg=CARD, fg=INK, bd=0, wrap="word", font=("Segoe UI", 10), state="disabled",
                                padx=self.px(14), pady=self.px(12), spacing3=3, height=8, cursor="arrow")
-        bar = ttk.Scrollbar(card, command=self.history.yview)
-        self.history.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        self.history.pack(side="left", fill="both", expand=True)
+        self.history.pack(fill="both", expand=True)  # rola com a roda do mouse
         for tag, color in (("time", MUTED), ("ok", GOOD), ("bad", BAD)):
             self.history.tag_configure(tag, foreground=color)
         self.history.tag_configure("heard", font=("Segoe UI Semibold", 10))
-        self._write([("Os seus pedidos aparecem aqui.\n", "time")])
+        for tag in ("ok", "bad"):
+            self.history.tag_configure(tag, lmargin1=self.px(44), lmargin2=self.px(44), spacing3=self.px(8))
+        self._write([("Os seus pedidos aparecem aqui.", "time")])
+        self.empty = True
+
+        tk.Label(typed, text="Escreva um pedido para testar sem a placa", bg=PAPER, fg=INK,
+                 font=("Segoe UI Semibold", 10)).pack(anchor="w", pady=(0, 4))
 
         self.entry = ttk.Entry(typed)
         self.entry.pack(side="left", fill="x", expand=True)
@@ -188,12 +192,16 @@ class Window:
 
     def _on_status(self, text: str, bad: bool = False) -> None:
         self.voice.configure(text=text, fg=BAD if bad else MUTED)
+        if text:
+            self.voice.pack(fill="x", before=self.card)
+        else:
+            self.voice.pack_forget()
 
     def _on_heard(self, text: str) -> None:
         self._write([(time.strftime("%H:%M  "), "time"), (f"“{text}”\n", "heard")])
 
     def _on_result(self, heard: str, detail: str, ok: bool) -> None:
-        self._write([("            " + detail + "\n", "ok" if ok else "bad")])
+        self._write([(detail + "\n", "ok" if ok else "bad")])
 
     def _on_file(self, path: str) -> None:
         self._write([(time.strftime("%H:%M  "), "time"), (f"Arquivo recebido: {os.path.basename(path)}\n", "ok")])
@@ -202,8 +210,13 @@ class Window:
         answer.append(messagebox.askyesno(APP, f"Posso fazer isto?\n\n{question}", default="no"))
         done.set()
 
+    empty = False
+
     def _write(self, parts) -> None:
         self.history.configure(state="normal")
+        if self.empty:
+            self.history.delete("1.0", "end")
+            self.empty = False
         for text, tag in parts:
             self.history.insert("end", text, tag)
         self.history.configure(state="disabled")
