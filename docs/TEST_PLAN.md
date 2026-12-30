@@ -41,9 +41,10 @@ Se aparecerem pontos, riscos ou linhas deslocadas na tela: Configurações → T
 
 1. Tabela da **Fase 2** (Início, transições, teclado virtual, Configurações).
 2. Web Flasher → Configurar Wi-Fi, ou Configurações → Wi-Fi na própria placa. Se não conectar ou cair, abra Configurações → Wi-Fi → **Diagnóstico**: a tela mostra se a rede salva apareceu na busca (sinal, canal e segurança), a tentativa em andamento, o motivo da última falha com os códigos do driver e uma dica do que fazer. No console do Web Flasher, `wifi diag` mostra o mesmo texto. `LOGS/system.log` registra cada falha e queda com o motivo, a intensidade do sinal e o canal (sem o nome da rede).
-3. Web Flasher → Configurar IA com a sua chave (ou Configurações → IA).
-4. Tabela da **Fase 3**: Chat com Claude e com Gemini, streaming, histórico depois de reiniciar, anexo de imagem e de código, ditado.
-5. Anote o tempo até a primeira palavra da resposta.
+3. Se não conectar de jeito nenhum: Web Flasher → **Gravar teste de Wi-Fi** (não apaga a flash), espere a tela mostrar o resumo (30 s a 2 min), clique em Desconectar e em **Ver resultado do teste de Wi-Fi**. Anote as linhas do resumo: as duas buscas (redes e tempo), a rede salva (sinal, canal, segurança), as três formas de conexão (OK ou os motivos) e a internet (DNS, HTTP, HTTPS com resposta 401). Depois grave a imagem oficial com "Instalação limpa" desmarcada.
+4. Web Flasher → Configurar IA com a sua chave (ou Configurações → IA).
+5. Tabela da **Fase 3**: Chat com Claude e com Gemini, streaming, histórico depois de reiniciar, anexo de imagem e de código, ditado.
+6. Anote o tempo até a primeira palavra da resposta.
 
 ## Rodada 3: arquivos, editor e terminal (15 min)
 

@@ -16,6 +16,7 @@ const elements = {
   releaseFiles: document.querySelector("#releaseFiles"),
   flashRelease: document.querySelector("#flashReleaseButton"),
   flashDiagnostic: document.querySelector("#flashDiagnosticButton"),
+  flashWifiTest: document.querySelector("#flashWifiTestButton"),
   releaseErase: document.querySelector("#releaseErase"),
   downloads: document.querySelector("#releaseDownloads"),
   flashManual: document.querySelector("#flashManualButton"),
@@ -65,6 +66,7 @@ function setBusy(busy, label = "") {
   elements.disconnect.disabled = busy || !state.connected;
   elements.flashRelease.disabled = busy || !state.connected || !state.release?.available;
   elements.flashDiagnostic.disabled = busy || !state.connected || !state.release?.diagnosticAvailable;
+  elements.flashWifiTest.disabled = busy || !state.connected || !state.release?.wifiTestAvailable;
   elements.flashManual.disabled = busy || !state.connected || getManualFiles().length === 0;
   if (label) elements.progressText.textContent = label;
 }
@@ -116,6 +118,7 @@ function updateActions() {
   })();
   elements.flashRelease.disabled = state.busy || !state.connected || !state.release?.available;
   elements.flashDiagnostic.disabled = state.busy || !state.connected || !state.release?.diagnosticAvailable;
+  elements.flashWifiTest.disabled = state.busy || !state.connected || !state.release?.wifiTestAvailable;
   elements.flashManual.disabled = state.busy || !state.connected || !hasManualFiles;
 }
 
@@ -135,7 +138,8 @@ function renderRelease(manifest) {
   elements.downloads.textContent = "";
   const available = manifest?.available === true && hasHashes(manifest.files);
   const diagnosticAvailable = available && hasHashes(manifest.diagnostic?.files);
-  state.release = { ...manifest, available, diagnosticAvailable };
+  const wifiTestAvailable = available && hasHashes(manifest.wifiTest?.files);
+  state.release = { ...manifest, available, diagnosticAvailable, wifiTestAvailable };
   elements.releaseVersion.textContent = available ? `v${manifest.version}` : "Sem release";
   elements.releaseVersion.classList.toggle("ready", available);
   elements.releaseSummary.textContent = available
@@ -161,6 +165,11 @@ function renderRelease(manifest) {
   if (diagnosticAvailable && manifest.diagnostic.merged?.sha256) {
     const item = document.createElement("li");
     item.append(downloadLink(manifest.diagnostic.merged, "Imagem única do teste de tela"), " (gravar em 0x0)");
+    elements.downloads.append(item);
+  }
+  if (wifiTestAvailable && manifest.wifiTest.merged?.sha256) {
+    const item = document.createElement("li");
+    item.append(downloadLink(manifest.wifiTest.merged, "Imagem única do teste de Wi-Fi"), " (gravar em 0x0, sem apagar a flash)");
     elements.downloads.append(item);
   }
   elements.downloads.hidden = elements.downloads.childElementCount === 0;
@@ -337,6 +346,20 @@ elements.flashDiagnostic.addEventListener("click", async () => {
     log(`Teste de tela não gravado: ${error.message || error}`);
   }
 });
+// The Wi-Fi test reads the networks the T-Embed AI image saved in NVS, so
+// it is never flashed with the flash erased, whatever the checkbox says.
+elements.flashWifiTest.addEventListener("click", async () => {
+  try {
+    const release = await currentRelease();
+    if (!release.wifiTestAvailable) throw new Error("esta release não tem o teste de Wi-Fi");
+    log(`Gravando o teste de Wi-Fi da v${release.version} (a flash não é apagada: as redes salvas ficam).`);
+    const images = await Promise.all(release.wifiTest.files.map(firmwareFileFromUrl));
+    await flash(images, false);
+    log("Teste de Wi-Fi gravado: ele começa sozinho e leva de 30 s a 2 min. Clique em Desconectar e depois em \"Ver resultado do teste de Wi-Fi\".");
+  } catch (error) {
+    log(`Teste de Wi-Fi não gravado: ${error.message || error}`);
+  }
+});
 elements.flashManual.addEventListener("click", async () => {
   try {
     const files = await Promise.all(getManualFiles().map(async (item) => ({
@@ -482,6 +505,19 @@ async function showWifiDiagnostic(send, collect) {
 
 elements.wifiForm.querySelector("#wifiDiagButton").addEventListener("click", () =>
   withFirmwareConsole(async ({ send, collect }) => showWifiDiagnostic(send, collect)));
+
+// Runs the Wi-Fi test image again and shows every line up to its summary.
+elements.wifiForm.querySelector("#wifiTestResultButton").addEventListener("click", () =>
+  withFirmwareConsole(async ({ send, collect }) => {
+    log("Rodando o teste de Wi-Fi na placa (de 30 s a 2 min)…");
+    await send("teste");
+    const finished = await collect((line) => /TESTE DE WI-FI: FIM/.test(line), 180000);
+    if (!finished) {
+      log("O teste não respondeu. Confirme que o teste de Wi-Fi está gravado e rodando (a tela mostra \"Teste de Wi-Fi\").");
+      return;
+    }
+    await collect((line) => /^Copie estas linhas/.test(line), 3000);
+  }));
 
 elements.wifiForm.querySelector("#wifiScanButton").addEventListener("click", () =>
   withFirmwareConsole(async ({ send, collect }) => {

@@ -28,7 +28,7 @@ void passwordKey(char* key, uint8_t index) {
 // Station events, written by the Wi-Fi event task and read in order by
 // tick() in the main loop.  A small ring, so that "joined" followed at once
 // by "disconnected" is not lost.
-enum : uint8_t { kEventDrop, kEventJoined };
+enum : uint8_t { kEventDrop, kEventJoined, kEventScanDone };
 struct DriverEventSlot {
   uint8_t type;
   uint8_t reason;
@@ -59,6 +59,12 @@ void onStaConnected(arduino_event_t*) {
   pushEvent(kEventJoined, 0);
 }
 
+// After the core stored the results (its own handler runs first).
+void onScanDone(arduino_event_t* event) {
+  if (event == nullptr) return;
+  pushEvent(kEventScanDone, event->event_info.wifi_scan_done.status == 0 ? 0 : 1);
+}
+
 void formatCodes(const uint8_t* codes, uint8_t count, char* out, size_t capacity) {
   size_t used = 0;
   out[0] = '\0';
@@ -84,6 +90,7 @@ void WiFiService::begin(bool autoConnect) {
   if (!eventRegistered) {
     WiFi.onEvent(onStaDisconnected, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
     WiFi.onEvent(onStaConnected, ARDUINO_EVENT_WIFI_STA_CONNECTED);
+    WiFi.onEvent(onScanDone, ARDUINO_EVENT_WIFI_SCAN_DONE);
     eventRegistered = true;
   }
   load();
@@ -287,12 +294,38 @@ void WiFiService::disconnect() {
 void WiFiService::startScan() {
   userScanPending_ = false;
   radioOn();
+  // Frees the previous results and clears the core's "scan done" flag.
   WiFi.scanDelete();
-  // Asynchronous, includes hidden networks = false, passive = false.
-  scanStartFailed_ = WiFi.scanNetworks(true, false) == WIFI_SCAN_FAILED;
-  if (scanStartFailed_) Serial.println("Wi-Fi: a busca não começou");
-  state_ = State::kScanning;
+  // Our own request, every field set.  The core's scanNetworks() (2.0.17)
+  // fills a wifi_scan_config_t on the stack without clearing it, so
+  // scan_time.passive and home_chan_dwell_time hold whatever was on the
+  // stack.  The driver listens that long on every channel it scans
+  // passively (12 and 13 by default), up to 1.5 s each per the IDF
+  // documentation; likely why every scan in the board's log ran past the
+  // core's 6 s limit.  Espressif fixed the same bug in core 3.x
+  // (arduino-esp32 PR 10282), the core Bruce is built on.
+  wifi_scan_config_t config;
+  memset(&config, 0, sizeof(config));
+  config.show_hidden = false;
+  config.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+  config.scan_time.active.min = 100;
+  config.scan_time.active.max = 300;
+  config.scan_time.passive = 360;  // the driver's own default
+  scanDone_ = false;
   stateSince_ = millis();
+  esp_err_t err = esp_wifi_scan_start(&config, false);
+  if (err == ESP_ERR_WIFI_STATE && state_ != State::kConnected) {
+    // The driver is still trying to join a network: leave it, then scan.
+    esp_wifi_disconnect();
+    err = esp_wifi_scan_start(&config, false);
+  }
+  scanStartFailed_ = err != ESP_OK;
+  if (scanStartFailed_) {
+    diag_.driverError = err;
+    diag_.driverStep = "busca";
+    Serial.printf("Wi-Fi: a busca não começou (%s)\n", esp_err_to_name(err));
+  }
+  state_ = State::kScanning;
 }
 
 // Address and channel of scan entry `item`; channel 0 when unknown (then the
@@ -438,13 +471,41 @@ bool WiFiService::beginBestCandidate() {
                   candidate.bssid[5], static_cast<long>(candidate.channel));
     // The driver checks only that channel for that access point.
     WiFi.setScanMethod(WIFI_FAST_SCAN);
-    WiFi.begin(entry.ssid, password, candidate.channel, candidate.bssid);
+    WiFi.begin(entry.ssid, password, candidate.channel, candidate.bssid, false);
   } else {
     // Every channel, then the strongest access point with that name.
     WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
-    WiFi.begin(entry.ssid, password);
+    WiFi.begin(entry.ssid, password, 0, nullptr, false);
   }
   state_ = State::kConnecting;
+  startConnect(true);
+  return true;
+}
+
+bool WiFiService::startConnect(bool fresh) {
+  // WPA3 routers (also in WPA2/WPA3 mode) may require the "hash-to-element"
+  // SAE method; the driver's default only offers the older one.
+  wifi_config_t conf;
+  if (esp_wifi_get_config(WIFI_IF_STA, &conf) == ESP_OK && conf.sta.sae_pwe_h2e != WPA3_SAE_PWE_BOTH) {
+    conf.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    esp_wifi_set_config(WIFI_IF_STA, &conf);
+  }
+  if (!fresh) esp_wifi_disconnect();
+  esp_err_t err = esp_wifi_connect();
+  if (err == ESP_ERR_WIFI_STATE) {
+    // A scan is still running (one we gave up on): stop it and try again.
+    esp_wifi_scan_stop();
+    err = esp_wifi_connect();
+  }
+  if (err != ESP_OK) {
+    diag_.driverError = err;
+    diag_.driverStep = "conexão";
+    Serial.printf("Wi-Fi: o driver recusou a conexão (%s)\n", esp_err_to_name(err));
+    logLine("o driver recusou a conexão: %s", esp_err_to_name(err));
+    // No event follows a refusal: the attempt retries after its quiet time.
+    if (state_ == State::kConnecting) attempt_.refused(millis());
+    return false;
+  }
   return true;
 }
 
@@ -468,6 +529,14 @@ void WiFiService::readEvents() {
     ++eventsRead_;
     portEXIT_CRITICAL(&eventMux);
 
+    if (event.type == kEventScanDone) {
+      // A scan we stopped earlier may report in after a new one started.
+      if (state_ == State::kScanning && static_cast<int32_t>(event.ms - stateSince_) >= 0) {
+        scanDone_ = true;
+        diag_.scanDriverFailed = event.reason != 0;
+      }
+      continue;
+    }
     if (event.type == kEventJoined) {
       Serial.println("Wi-Fi: associado ao roteador; aguardando a senha e o IP");
       if (state_ == State::kConnecting) attempt_.joined(event.ms);
@@ -567,9 +636,9 @@ void WiFiService::tick() {
       break;
 
     case State::kScanning: {
-      const int16_t found = WiFi.scanComplete();
-      // -2 before our limit may be only the core's own 6 s limit
-      // (wifi::scanStep).
+      // Results are ours once the driver said the scan is over; the core
+      // has stored them by then (wifi::scanStep waits up to our limit).
+      const int16_t found = scanDone_ ? WiFi.scanComplete() : static_cast<int16_t>(WIFI_SCAN_RUNNING);
       if (wifi::scanStep(found, scanStartFailed_, now - stateSince_) == wifi::ScanStep::kWait) {
         break;
       }
@@ -613,6 +682,7 @@ void WiFiService::tick() {
         backoffMs_ = 0;
         failedRounds_ = 0;
         diag_.failing = false;
+        diag_.driverError = 0;
         state_ = State::kConnected;
         stateSince_ = now;
         Serial.printf("Wi-Fi: conectado a \"%s\" na tentativa %u, IP %s, %ld dBm, canal %ld\n", currentSsid_,
@@ -625,7 +695,7 @@ void WiFiService::tick() {
       if (attempt_.retryDue(now)) {
         // Same router, same settings: many turn the first association down.
         Serial.printf("Wi-Fi: tentativa %u de %u\n", attempt_.tries(), wifi::kMaxTries);
-        WiFi.reconnect();
+        startConnect(false);
       } else if (attempt_.failed(now)) {
         attemptFailed();
       }
@@ -646,7 +716,7 @@ void WiFiService::tick() {
         stateSince_ = now;
         attempt_.start(now);
         state_ = State::kConnecting;
-        WiFi.reconnect();
+        startConnect(false);
       } else if (userScanPending_) {
         startScan();  // stays associated; returns to kConnected when done
       }
@@ -773,6 +843,12 @@ size_t WiFiService::formatDiag(char* out, size_t capacity, bool withName) const 
     append(line);
   } else {
     snprintf(line, sizeof(line), "Busca: não terminou em %lu s\n", static_cast<unsigned long>(d.scanMs / 1000));
+    append(line);
+  }
+  if (d.scanDriverFailed) append("Busca: o driver informou falha\n");
+  if (d.driverError != 0) {
+    snprintf(line, sizeof(line), "Driver recusou %s: %s\n", d.driverStep,
+             esp_err_to_name(static_cast<esp_err_t>(d.driverError)));
     append(line);
   }
 

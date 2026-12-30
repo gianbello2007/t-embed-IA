@@ -98,6 +98,8 @@ Para conectar ao Wi-Fi na própria placa: Configurações → Wi-Fi → Buscar r
 
 Se não conectar, Configurações → Wi-Fi → Diagnóstico mostra se a rede salva apareceu na busca (sinal, canal, segurança), o motivo da última falha e uma dica do que fazer. O T-Embed só enxerga redes de 2,4 GHz: num roteador dual band ou no roteador do celular, deixe a banda de 2,4 GHz ligada (no iPhone, "Maximizar compatibilidade"). O mesmo diagnóstico sai no Web Flasher (botão "Diagnóstico do Wi-Fi") e no terminal (`wifi diag`).
 
+Se ainda assim não conectar, grave o **teste de Wi-Fi** do Web Flasher (a gravação dele nunca apaga a flash, então a rede salva continua lá). É uma imagem só com o rádio, a tela e o console: ela compara a busca do núcleo com a busca corrigida, tenta conectar de três formas (como a maioria dos firmwares, com os ajustes da rc.7 e com a potência de transmissão reduzida) e, conectada, testa DNS, HTTP e HTTPS até `api.anthropic.com`. O resumo aparece na tela e no botão "Ver resultado do teste de Wi-Fi". Depois grave a imagem oficial com "Instalação limpa" desmarcada.
+
 No Chat, clique em uma conversa para abri-la (segure para apagar). Dentro dela: gire para rolar, clique para escrever e segure para abrir o menu (ditar, anexar, trocar provedor ou modelo, renomear, nova conversa). O botão de usuário cancela uma resposta em andamento.
 
 Em Arquivos, clique em uma pasta para entrar e em `..` (ou no botão de usuário) para subir. Clique em um arquivo, ou segure sobre qualquer item, para abrir a folha de ações: abrir no editor, enviar ao chat, renomear, copiar, recortar, duplicar, apagar e propriedades, seguidas das ações da pasta atual (colar, nova pasta, novo arquivo, buscar, ir para, ordenar, espaço do cartão). As pastas do sistema ficam protegidas.

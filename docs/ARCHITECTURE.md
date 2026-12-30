@@ -57,7 +57,7 @@ boot
   -> HealthMonitor::finishBoot (limpa a etapa) e startWatchdog: o laço principal entra no watchdog de tarefas (30 s)
 ```
 
-A imagem de diagnóstico `env:display_test` (`src/diag/DisplayTest.cpp`, fora do build principal) faz só a sequência do firmware de fábrica da LilyGo: domínio GPIO15, CS altos, TFT_eSPI em HSPI, backlight, e alterna quatro cores na tela e nos LEDs. O Web Flasher a oferece como "Gravar teste de tela".
+A imagem de diagnóstico `env:display_test` (`src/diag/display/`, fora do build principal) faz só a sequência do firmware de fábrica da LilyGo: domínio GPIO15, CS altos, TFT_eSPI em HSPI, backlight, e alterna quatro cores na tela e nos LEDs. O Web Flasher a oferece como "Gravar teste de tela". A imagem `env:wifi_test` (`src/diag/wifi/`) lê as redes salvas na NVS (só leitura), compara a busca do núcleo 2.0.17 com a busca de campos preenchidos, tenta três formas de conexão e testa DNS, HTTP e HTTPS com o pacote de certificados do firmware; o Web Flasher a grava sem apagar a flash ("Gravar teste de Wi-Fi") e lê o resumo pelo console.
 
 ## Laço principal
 

@@ -160,6 +160,34 @@ static void testClockWrap() {
   CHECK(attempt.reason() == wifi::kHandshakeTimeout);
 }
 
+static void testDriverRefusalIsRetried() {
+  // esp_wifi_connect() refused (rc.7 checks it; rc.6 ignored the answer and
+  // waited 25 s for an event that never came): try again after the quiet
+  // time, without inventing a driver reason.
+  wifi::Attempt attempt;
+  attempt.start(5000);
+  attempt.refused(5000);
+  CHECK(!attempt.retryDue(5000 + 500));
+  CHECK(attempt.retryDue(5000 + wifi::kRetryDelayMs));
+  CHECK(attempt.tries() == 2);
+  CHECK(attempt.reason() == 0);
+  CHECK(attempt.trailCount() == 0);
+  // Refused every time: gives up after the last try, not at the deadline.
+  attempt.refused(7000);
+  CHECK(attempt.retryDue(7000 + wifi::kRetryDelayMs));
+  attempt.refused(9000);
+  CHECK(attempt.retryDue(9000 + wifi::kRetryDelayMs));
+  CHECK(attempt.tries() == wifi::kMaxTries);
+  attempt.refused(11000);
+  CHECK(!attempt.retryDue(11000 + wifi::kRetryDelayMs));
+  CHECK(attempt.failed(11000 + wifi::kRetryDelayMs));
+  // A refusal stamped before the attempt began belongs to the last one.
+  wifi::Attempt next;
+  next.start(20000);
+  next.refused(19990);
+  CHECK(!next.retryDue(20000 + 3000));
+}
+
 static void testScanWaitsPastTheCoreLimit() {
   // The board's report: "a busca falhou (-2)" 6 s after every scan.  The
   // core's async limit is 6 s; the scan may still deliver later.
@@ -277,6 +305,7 @@ int main() {
   testDeadlineStopsRetries();
   testTrailIsBounded();
   testClockWrap();
+  testDriverRefusalIsRetried();
   testScanWaitsPastTheCoreLimit();
   testAdvice();
   testLabels();

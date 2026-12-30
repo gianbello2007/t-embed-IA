@@ -1,5 +1,6 @@
 #include "apps/SettingsApp.h"
 
+#include <esp_err.h>
 #include <esp_heap_caps.h>
 
 #include "core/AppManager.h"
@@ -127,6 +128,8 @@ uint8_t SettingsApp::diagRows(DiagRow* out) const {
   if (advice.lines[2][0] != '\0') out[count++] = DiagRow::kAdvice2;
   out[count++] = DiagRow::kSaved;
   out[count++] = DiagRow::kScan;
+  const WiFiService::Diag d = services_->wifi->diag();
+  if (d.driverError != 0 || d.scanDriverFailed) out[count++] = DiagRow::kDriver;
   out[count++] = DiagRow::kFailure;
   out[count++] = DiagRow::kCodes;
   out[count++] = DiagRow::kMemory;
@@ -193,6 +196,15 @@ ListRow SettingsApp::diagRow(uint16_t index, char* s, size_t n) {
         r.detailColor = theme::kError;
       }
       break;
+    case DiagRow::kDriver: {
+      // esp_err_t names without the common prefix, to fit the row.
+      const char* name = d.driverError != 0 ? esp_err_to_name(static_cast<esp_err_t>(d.driverError)) : "falha";
+      if (strncmp(name, "ESP_ERR_", 8) == 0) name += 8;
+      r.title = "Driver recusou";
+      snprintf(s, n, "%s · %s", d.driverError != 0 ? d.driverStep : "busca", name);
+      r.detailColor = theme::kError;
+      break;
+    }
     case DiagRow::kFailure:
       r.title = "Última falha";
       if (d.failedAttempts == 0) {
