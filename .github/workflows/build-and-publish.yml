@@ -14,7 +14,9 @@ on:
       - "pc/**"
       - "tests/**"
       - "lib/**"
+      - "android/**"
       - ".github/workflows/build-and-publish.yml"
+      - ".github/workflows/android.yml"
   pull_request:
     paths:
       - "src/**"
@@ -41,6 +43,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Pull requests build the app in android.yml.
+  android:
+    name: Android app
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
   build:
     name: Build ESP32-S3 firmware
     runs-on: ubuntu-latest
@@ -180,15 +191,37 @@ jobs:
           path: webflasher/firmware/releases/
           if-no-files-found: error
 
-      - name: Upload GitHub Pages artifact
+      - name: Upload the site, still without the Android app
         if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: webflasher
+          retention-days: 1
+
+  site:
+    name: Site with the Android app
+    needs: [build, android]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+      - uses: actions/download-artifact@v4
+        with:
+          name: t-embed-apk
+          path: site/app
+      - run: test -s site/app/t-embed.apk && test -f site/index.html
+      - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: webflasher
+          path: site
 
   deploy:
     name: Deploy Web Flasher
-    needs: build
+    needs: site
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:

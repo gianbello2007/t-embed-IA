@@ -21,6 +21,7 @@ Os ícones (`include/ui/Icons.h`) são gerados por `tools/gen_icons.mjs` a parti
 
 - **Inter**, de Rasmus Andersson: SIL Open Font License 1.1. A OFL permite embutir a fonte em software, inclusive comercial, desde que a fonte não seja vendida isoladamente e o aviso de licença acompanhe a distribuição.
 - **Source Serif 4**, da Adobe: SIL Open Font License 1.1.
+- O aplicativo Android usa a Source Serif 4 Medium (`android/app/src/main/res/font/source_serif.ttf`, subconjunto latino do pacote `@fontsource/source-serif-4`) e ícones do Lucide.
 - **DejaVu Sans / DejaVu Sans Mono**: licença Bitstream Vera com extensões em domínio público (DejaVu changes). Permite uso, modificação e redistribuição.
 - **Lucide**: licença ISC (parte dos ícones vem do Feather, MIT).
 

@@ -72,6 +72,16 @@ Voz no PC (T-Embed PC instalado pelo `Instalar.bat` da página do Web Flasher):
 
 Agente no computador: tabela "No computador" em [VALIDATION.md](VALIDATION.md). Comece no Chat por "que janelas estão abertas no meu computador?" e depois "que erro é este na minha tela?".
 
+Celular (instale o APK da página do Web Flasher; Android 10 ou mais novo):
+
+1. Na placa, Início → **Celular** e clique para ligar o Bluetooth. Em Sistema, anote a memória interna livre antes e depois.
+2. No aplicativo, **Conectar**, e digite o código que aparece na placa. Anote quanto demorou.
+3. Abra o **Controle remoto**: gire, clique, segure e volte. Anote a resposta em ms mostrada na tela Aparelho e se a imagem acompanha.
+4. Abra uma conversa no Chat pela placa e escreva com o teclado do celular.
+5. Em **Arquivos**, envie uma foto com a placa no Wi-Fi e outra sem Wi-Fi. Anote as duas velocidades.
+6. Afaste-se até cair no meio de um envio e volte: ele continua sozinho.
+7. Com o Bluetooth ligado, faça uma pergunta no Chat (a IA usa a mesma memória). Se falhar, mande o `LOGS/system.log`.
+
 ## Rodada 5: Hardware Lab (20 min)
 
 1. Tabela da **Fase 8**, seção por seção. Saia de cada seção pelo botão voltar.

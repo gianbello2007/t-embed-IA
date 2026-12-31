@@ -14,6 +14,7 @@
 | Scripts (lógica e motores) | `tests/host/test_script_sandbox.cpp` (regras de caminho) e `tests/host/test_scripts.cpp`: MicroPython e QuickJS reais no computador, com saída, linha do erro, entrada, parada e tempo máximo não capturáveis, falta de memória, recursão, permissões de arquivos e LEDs, saída da pasta, imports, timers e Promises; executados no CI. Não substituem o teste na placa (Xtensa, pilha de 32 KB, PSRAM) |
 | Hardware Lab (lógica) | `tests/host/test_lab.cpp`: codificação e decodificação de IR (NEC, NEC estendido, Samsung32, Sony 12/15/20 bits) com distorção típica de receptor e quadros corrompidos, quadros do PN532 (checksums, ACK, versão, cartões com UID de 4 e 7 bytes, tipo provável), palavra de frequência e RSSI do CC1101, veredito da sonda nRF24, decodificação do BQ25896/BQ27220, gerador de tons (frequência, volume, fades, varredura, escala), medidor de nível e padrão do teste do MicroSD; executados no CI. Não substituem o teste na placa |
 | Estabilidade e energia (lógica) | `tests/host/test_health.cpp`: registro de boot (lixo da RTC após ligar, checksum, ligar do zero), três falhas seguidas levando ao modo de segurança, reinício normal saindo dele, sessão estável zerando a contagem, níveis de memória, rotação do log, estágios da tela (escurecer, desligar, desligados, desligar antes de escurecer), CPU por estágio e o relatório de diagnóstico (conteúdo, variações, corte seguro em todos os tamanhos de buffer sem quebrar UTF-8); executados no CI. Não substituem o teste na placa |
+| Aplicativo do celular (lógica) | `tests/host/test_phone.cpp`: tela compactada (quadros reais e aleatórios, dados estragados) e uma sessão com arquivos, continuação e pedidos inválidos. `android/protocol`: o cliente do aplicativo contra o firmware no simulador, por TCP no lugar do Bluetooth, com o Wi-Fi cifrado real e quedas no meio dos arquivos. `android/tools/walk.py`: o aplicativo usado num Android emulado, com os mesmos controles e arquivos. Não substitui o Bluetooth de verdade |
 | Envio USB ponta a ponta (lógica) | `tests/host/test_transfer.py`: o código de envio do firmware contra o receptor Python real por um pipe, com quadros perdidos e corrompidos, nomes perigosos e cancelamento; executado no CI. Não substitui o teste com o cabo |
 | Teste físico | Pendente: não há placa conectada a esta sessão |
 
@@ -275,6 +276,23 @@ Precisa do Windows com o T-Embed PC da mesma versão aberto e do cabo USB.
 | Cancelar | "Que cartão é este?" e aperte o botão sem aproximar nada | só a ação para; ele responde e volta a ouvir |
 | Computador | Com o T-Embed PC aberto, "abra o YouTube no computador" e "que erro é este na minha tela?" | a página abre; ele descreve o que está na tela |
 | Sem plano pago | Conta gratuita do Gemini, com "Pesquisar na web" ligado | a conversa funciona mesmo assim |
+
+## Celular
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Memória | Ligue o Bluetooth com o Wi-Fi conectado e use o Chat | a IA responde; `LOGS/system.log` mostra a memória interna antes e depois |
+| Parear | Conectar no aplicativo com o app Celular aberto | o código aparece grande na placa; conecta depois de digitado |
+| Código errado | Digite outro número | não conecta, e a placa diz que o código não conferiu |
+| Fora do app | Tente parear um segundo celular com a placa no Início | a placa recusa e manda abrir o app Celular |
+| Voltar sozinho | Desligue e ligue a placa | o aplicativo conecta sem tocar em nada |
+| Controle | Gire rápido 20 passos no aplicativo | a seleção anda 20 passos |
+| Tela | Abra o Chat e role uma resposta longa | a imagem acompanha sem acumular atraso |
+| Texto | "Ação, coração e 😀" no teclado do celular | os acentos chegam certos |
+| Arquivo sem Wi-Fi | Envie 1 MB com o Wi-Fi da placa desligado | chega igual; anote a velocidade |
+| Arquivo com Wi-Fi | Envie 20 MB na mesma rede | aparece "Wi-Fi" no andamento; chega igual |
+| Queda | Afaste-se no meio de um envio e volte | "Reconectando…" e continua de onde parou |
+| Desligar | Desligue o Bluetooth no app Celular | a memória volta; o aplicativo mostra "Esperando o T-Embed" |
 
 ## Protocolo de teste físico da Fase 9
 

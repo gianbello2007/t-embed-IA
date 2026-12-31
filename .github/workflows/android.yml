@@ -102,13 +102,22 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get update && sudo apt-get install -y libmbedtls-dev
       - name: Start Android
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
         run: |
-          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$SDK/sdkmanager" --install emulator platform-tools "system-images;android-35;google_apis;x86_64" > /dev/null
-          echo no | "$SDK/avdmanager" create avd -n t -k "system-images;android-35;google_apis;x86_64" -d pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device
-          timeout 300 bash -c 'until [ "$('"$ANDROID_HOME"'/platform-tools/adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          IMAGE="system-images;android-35;google_apis;x86_64"
+          (yes || true) | sdkmanager --install emulator platform-tools "$IMAGE" > sdk.log || { tail -20 sdk.log; exit 1; }
+          echo no | avdmanager create avd -n t -k "$IMAGE" -d pixel_6
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          for i in $(seq 1 90); do
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then echo "Pronto em $((i * 3)) s"; exit 0; fi
+            if ! pgrep -f "avd t" > /dev/null; then break; fi
+            sleep 3
+          done
+          tail -40 emulator.log
+          exit 1
       - name: Use the app
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"

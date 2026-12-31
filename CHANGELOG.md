@@ -1,13 +1,25 @@
 # Changelog
 
-## Não lançado
+## 1.1.0-rc.10 — 2026-12-31
 
-Só o instalador do T-Embed PC mudou; não precisa gravar a placa de novo.
+A placa ganha um aplicativo para Android. Testado no simulador e em um Android emulado; o Bluetooth ainda não foi testado na placa.
+
+### Adicionado
+
+- **App Celular e aplicativo T-Embed para Android.** Por Bluetooth, com código na tela para parear uma vez. O celular mostra a tela da placa ao vivo, gira o encoder e aperta os botões, digita nos campos de texto e cuida dos arquivos do MicroSD: enviar, baixar, criar pasta, mudar o nome e apagar.
+- Arquivos maiores vão pelo Wi-Fi local, cifrados, quando os dois estão na mesma rede. Se a conexão cair, continuam de onde pararam.
+- "Compartilhar" de qualquer app do celular guarda o arquivo no MicroSD.
+- A IA abre o app Celular quando pedem.
+- O APK fica na página do Web Flasher.
 
 ### Corrigido
 
 - **O `Instalar.bat` parava em "Copiando o programa"** quando aberto no .zip do repositório (pasta `pc`), que não tem a pasta `app`. Agora instala dali também e, se faltarem arquivos, diz o que baixar. A cópia já instalada só sai depois que a nova está completa.
 - Acentos do instalador no .zip do repositório. O CI instala também com o Python 3.14.
+
+### Alterado
+
+- Versão 1.1.0-rc.10. O Bluetooth vem desligado, porque ocupa memória interna.
 
 ## 1.1.0-rc.9 — 2026-12-31
 

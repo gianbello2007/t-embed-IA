@@ -31,6 +31,7 @@ Imagens geradas pelo simulador (`bash tests/sim/run.sh`), que roda o mesmo códi
 | Terminal (Fase 5) | 54 comandos (sistema, rede, arquivos, apps, IA, código, scripts, USB, `diag`), modo IA, blocos de código para ver, salvar, editar, executar, copiar, alterar e digitar no computador |
 | USB (Fase 6) | Teclado HID com 3 layouts, prévia, contagem, pausa, velocidade e atalhos; envio de arquivos por CDC com protocolo próprio e receptor Python (`tools/tembed_receiver.py`) |
 | Voz no PC | Falar no microfone da placa para o computador (Windows) abrir programas e sites, pesquisar, digitar, controlar volume e música; pelo cabo USB, com o programa T-Embed PC (`pc/`). Detalhes em [docs/PC_VOICE.md](docs/PC_VOICE.md) |
+| Celular | Aplicativo para Android (`android/`) por Bluetooth: tela da placa ao vivo, encoder e botões no celular, teclado do celular nos campos de texto e arquivos do MicroSD nos dois sentidos, com atalho cifrado pelo Wi-Fi local. Pareamento por código na tela. Detalhes em [docs/PHONE_APP.md](docs/PHONE_APP.md) |
 | Scripts (Fase 7) | Python (MicroPython 1.29) e JavaScript (QuickJS-ng 0.18) no aparelho: app Scripts, Executar em Arquivos, Editor, Terminal e blocos de código; confirmação, sandbox por pasta, LEDs com permissão, limites de tempo e memória, parada não capturável. C++ só como código-fonte. Detalhes em [docs/SCRIPTS.md](docs/SCRIPTS.md) |
 | Hardware Lab (Fase 8) | Testes de display (cores, pixels, orientação, brilho, FPS), encoder e botões, LEDs, microfone (níveis, ruído, WAV), alto-falante (tons, varredura, gravação), NFC (UID e tipo de cartão), CC1101 (identificação e nível de RF, só recepção), nRF24 opcional (sonda com CE desligado), IR (decodifica NEC/Samsung/Sony e reenvia um código seu com confirmação), bateria (BQ27220 e BQ25896, só leitura) e MicroSD (velocidade com verificação). Detalhes em [docs/HARDWARE_LAB.md](docs/HARDWARE_LAB.md) |
 | Estabilidade e energia (Fase 9) | Registro do motivo de cada reinício, modo de segurança após 3 falhas seguidas, watchdog de 30 s no laço principal, avisos de memória baixa, `LOGS/system.log`, relatório de diagnóstico (Sistema, `diag` no terminal e no console), tela escurecida/desligada com tempos configuráveis, CPU a 80 MHz com a tela desligada, CC1101 em repouso desde o boot |
@@ -128,6 +129,8 @@ Para receber arquivos no computador, rode o receptor (`pip install pyserial`, de
 
 No **Voz no PC**, instale o T-Embed PC no computador (página do Web Flasher), conecte o cabo e clique para ligar ao computador. Clique para falar ("abra o Chrome e pesquise receita de pão") e clique de novo para enviar. A tela mostra o que foi entendido e o que está sendo feito; desligar, fechar janelas e enviar textos pedem confirmação na placa.
 
+No **Celular**, clique para ligar o Bluetooth. No aplicativo (página do Web Flasher), toque em Conectar e digite o código que aparece na placa. Depois ele conecta sozinho quando está por perto.
+
 No Editor, gire para mover a linha atual, clique para editá-la no teclado e segure para abrir o menu (linhas, desfazer, buscar, substituir, salvar, pedir alteração à IA, analisar no chat). A proposta da IA aparece como diferenças: gire para rolar e clique para escolher entre aplicar, salvar como novo arquivo, pedir outra alteração ou descartar.
 
 ## Documentação
@@ -137,6 +140,7 @@ No Editor, gire para mover a linha atual, clique para editá-la no teclado e seg
 - [Integração da IA](docs/API_INTEGRATION.md)
 - [USB: teclado e envio de arquivos](docs/USB.md)
 - [Voz no PC: programa do Windows, segurança e protocolo](docs/PC_VOICE.md)
+- [Celular: aplicativo Android, conexão e protocolo](docs/PHONE_APP.md)
 - [Compilação e gravação](docs/BUILD.md)
 - [Plano de validação](docs/VALIDATION.md)
 - [Fontes, ícones e licenças](docs/FONTS.md)
