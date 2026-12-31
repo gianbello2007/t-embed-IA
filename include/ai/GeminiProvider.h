@@ -7,6 +7,11 @@
 // it accepts audio inline.
 class GeminiProvider : public AiProvider {
  public:
+  // Tried in order: each has its own daily quota, small on the free plan.
+  static const char* const kSpeechModels[];
+  static const uint8_t kSpeechModelCount;
+  static const char* const kLiveModels[];
+  static const uint8_t kLiveModelCount;
   static constexpr const char* kTranscriptionModel = "gemini-3.5-flash-lite";
 
   AiProviderId id() const override { return AiProviderId::kGemini; }
@@ -33,6 +38,12 @@ class GeminiProvider : public AiProvider {
   void writeTranscription(BodySink& sink, const uint8_t* wav, size_t length) const;
   // Reads the response body; fills `text` or `error`.
   void parseTranscription(Stream& body, PString& text, PString& error) const;
+
+  // Speech: the text read aloud, streamed as base64 PCM (24 kHz, 16-bit).
+  String speechPath(const char* model) const;
+  void writeSpeech(BodySink& sink, const PString& text, const char* voice) const;
+  // WebSocket of the Live API (voice/LiveSession.h).
+  String livePath() const;
 
  private:
   PString finishReason_;

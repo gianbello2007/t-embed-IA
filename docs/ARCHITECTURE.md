@@ -16,6 +16,7 @@ src/
   lab/        lógica do Hardware Lab sem hardware: IrCodec, Pn532Protocol, RadioMath, PowerStatus, AudioTools (tons e medidor de nível), SdPattern
   services/   Wi-Fi, console USB, configurações (NVS), relógio (NTP), FileOps (operações no MicroSD, diário, jobs em fatias)
   net/        HttpsClient (TLS com pacote de CAs embutido, corpo em streaming, SSE/chunked)
+  voice/      conversa falada: fila de som (PcmRing), base64, JSON em fluxo e WebSocket (Codec), sessão com a Live API (LiveSession); lógica pura, testada no computador
   ai/         AiConfig (preferências e chaves na NVS), AiService (tarefa de rede), ClaudeProvider, GeminiProvider, histórico JSONL, CodeBlocks (blocos de código das respostas)
   terminal/   CommandLine (separação de argumentos, resolução de caminhos)
   usb/        KeyLayout (texto → teclas HID por layout), TransferProtocol (quadros, CRC, envio stop-and-wait), UsbService (troca de PHY, tarefas de digitação e de envio)
@@ -82,7 +83,7 @@ System::tick (sem bloqueio):
 
 ### IA
 
-- `AiService` é a única tarefa extra (núcleo 0, 16 KB de pilha, prioridade 2). Recebe um pedido por vez (chat, transcrição ou lista de modelos), publica o estado em uma variável atômica e acumula o texto recebido sob mutex. A UI nunca espera a rede: ela lê o texto parcial a cada quadro.
+- `AiService` é a única tarefa extra (núcleo 0, 16 KB de pilha, prioridade 2). Recebe um pedido por vez (chat, transcrição, lista de modelos, bate-papo falado ou leitura em voz alta), publica o estado em uma variável atômica e acumula o texto recebido sob mutex. A UI nunca espera a rede: ela lê o texto parcial a cada quadro.
 - `HttpsClient` escreve o corpo em duas passagens (contagem e envio) e lê anexos do MicroSD em blocos, sempre com o `SpiBus` travado, porque o MicroSD divide o barramento com o display.
 - Detalhes de endpoints, modelos e chaves em [API_INTEGRATION.md](API_INTEGRATION.md).
 
@@ -200,4 +201,4 @@ Tema escuro quente (`include/ui/Theme.h`): fundo quase preto, texto creme, um s�
 
 ## Próximo marco
 
-As fases 0 a 9 estão completas no código (1.1.0-rc.3). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.
+As fases 0 a 9 estão completas no código (1.1.0-rc.5). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.

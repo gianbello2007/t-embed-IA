@@ -38,6 +38,8 @@ class AiSettingsApp : public App {
     kMaxTokensRow,
     kStyleRow,
     kFallbackRow,
+    kVoiceRow,
+    kSpeakRow,
     kTestRow,
     kPrivacyRow,
     kRootRows,

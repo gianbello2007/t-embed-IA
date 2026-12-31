@@ -8,6 +8,7 @@
 #include "core/AppManager.h"
 #include "hardware/Microphone.h"
 #include "hardware/Rgb.h"
+#include "hardware/Speaker.h"
 #include "hardware/Storage.h"
 #include "services/WiFiService.h"
 
@@ -26,6 +27,8 @@ constexpr int16_t kScrollStep = 36;
 constexpr size_t kMaxAttachments = 4;
 constexpr uint32_t kMaxBinaryAttachment = 4UL * 1024UL * 1024UL;
 constexpr uint32_t kMaxTextAttachment = 64UL * 1024UL;
+constexpr size_t kMaxSpokenBytes = 1800;  // about two minutes of speech
+constexpr size_t kSpeechPrebuffer = voice::kSpeechRate * 2 * 3 / 10;  // 300 ms
 
 uint32_t nowSeconds() {
   const time_t now = time(nullptr);
@@ -106,7 +109,7 @@ const char* ChatApp::title() const {
 bool ChatApp::animating() const {
   if (page_ == Page::kList) return list_.animating();
   if (conversation_.messages.empty() && !streaming_ && mascot_.animating()) return true;
-  return streaming_ || menu_.animating() || blockSheet_.animating() || fabsf(scroll_ - scrollTarget_) > 0.5f ||
+  return streaming_ || reading_ || menu_.animating() || blockSheet_.animating() || fabsf(scroll_ - scrollTarget_) > 0.5f ||
          (menuOpen_ && millis() - menuOpenedAt_ < theme::kSheetMs + 40);
 }
 
@@ -144,6 +147,11 @@ void ChatApp::startWithAttachment(const PString& path, uint32_t size, const char
 void ChatApp::onResume() {
   if (page_ == Page::kList) refreshList();
   invalidate();
+}
+
+void ChatApp::onExit() {
+  readNext_ = false;
+  if (reading_) stopReading();
 }
 
 // ------------------------------------------------------------------ list
@@ -322,19 +330,21 @@ void ChatApp::save() {
   }
 }
 
-void ChatApp::compose(const PString& initial) {
+void ChatApp::compose(const PString& initial, bool dictated) {
   if (streaming_) return;
+  if (reading_) stopReading();
   Keyboard::Options options;
   options.prompt = pending_.empty() ? "Mensagem" : "Mensagem com anexo";
   options.initial = String(initial.c_str());
   options.multiline = true;
   options.maxBytes = 4000;
   options.okLabel = "Enviar";
-  keyboard_.open(options, [this](bool accepted, const String& text) {
+  keyboard_.open(options, [this, dictated](bool accepted, const String& text) {
     if (!accepted) return;
     PString message(text.c_str());
     while (!message.empty() && (message.back() == ' ' || message.back() == '\n')) message.pop_back();
     if (message.empty() && pending_.empty()) return;
+    readNext_ = dictated && config_->prefs().speakDictated && config_->hasKey(AiProviderId::kGemini);
     send(message);
   });
   services_->apps->push(&keyboard_);
@@ -430,11 +440,95 @@ void ChatApp::finishReply() {
   save();
   if (follow_) scrollToEnd(true);
   services_->rgb->setActivity(false, 0);
-  if (services_->apps->top() != this) services_->apps->toast("Resposta do chat pronta", theme::kGood);
+  if (services_->apps->top() != this) {
+    services_->apps->toast("Resposta do chat pronta", theme::kGood);
+  } else if (readNext_ && !conversation_.messages.back().excluded) {
+    startReading();
+  }
+  readNext_ = false;
   invalidate();
 }
 
+// ------------------------------------------------------------ reading aloud
+
+int ChatApp::lastReply() const {
+  for (size_t i = conversation_.messages.size(); i > 0; --i) {
+    const ChatMessage& m = conversation_.messages[i - 1];
+    if (m.role == ChatRole::kAssistant && !m.excluded && !m.text.empty()) return static_cast<int>(i - 1);
+  }
+  return -1;
+}
+
+void ChatApp::startReading() {
+  const int index = lastReply();
+  if (index < 0) return;
+  if (ai_->busy()) {
+    services_->apps->toast("A IA ainda está ocupada", theme::kWarning);
+    return;
+  }
+  const PString& text = conversation_.messages[index].text;
+  if (!ai_->startSpeech(voice::speakable(text.data(), text.size(), kMaxSpokenBytes))) {
+    services_->apps->toast(ai_->reply().error.c_str(), theme::kError, 3500);
+    ai_->acknowledge();
+    return;
+  }
+  reading_ = fetching_ = true;
+  services_->rgb->setActivity(true, theme::kLedInfo);
+  invalidate();
+}
+
+void ChatApp::stopReading() {
+  services_->speaker->stop();
+  services_->rgb->setActivity(false, 0);
+  if (fetching_) ai_->cancel();
+  reading_ = false;
+  if (!fetching_) ai_->releaseAudio();
+  invalidate();
+}
+
+void ChatApp::serviceReading() {
+  if (!reading_ && !fetching_) return;
+  if (fetching_ && ai_->finished()) {
+    fetching_ = false;
+    const PString error = ai_->reply().error;
+    ai_->acknowledge();
+    if (!reading_) {  // stopped by the user: the sound can go now
+      ai_->releaseAudio();
+      return;
+    }
+    if (!error.empty()) {
+      stopReading();
+      services_->apps->toast(error.c_str(), theme::kError, 3500);
+      return;
+    }
+  }
+  if (!reading_) return;
+  Speaker& speaker = *services_->speaker;
+  const size_t queued = ai_->speech().available();
+  if (!speaker.playing()) {
+    if (queued >= kSpeechPrebuffer || (!fetching_ && queued > 0)) {
+      speaker.setVolume(config_->prefs().volume);
+      if (!speaker.playStream(ai_->speech(), voice::kSpeechRate)) {
+        stopReading();
+        services_->apps->toast(speaker.error(), theme::kError);
+      } else {
+        services_->rgb->setActivity(true, theme::kLedAccent);
+      }
+    } else if (!fetching_) {
+      stopReading();  // all of it has been heard
+    }
+    return;
+  }
+  if (!fetching_ && queued == 0) speaker.finishStream();
+  speaker.tick();
+}
+
 bool ChatApp::handleChat(const InputEvent& event) {
+  if (reading_ && !menuOpen_ && !blockSheet_.isOpen() &&
+      (event.type == InputEventType::kPrimaryClick || event.type == InputEventType::kBackClick)) {
+    stopReading();
+    return true;
+  }
   const int chosen = blockSheet_.handle(event);
   if (chosen != Sheet::kIgnored) {
     if (chosen >= 0 && static_cast<size_t>(chosen) < blocks_.size()) {
@@ -632,6 +726,14 @@ void ChatApp::drawFooter(Gfx& gfx) {
     gfx.hint("botão: cancelar", kAreaBottom + 8, TR_DATUM, theme::kWidth - kSideMargin);
     return;
   }
+  if (reading_) {
+    const bool sounding = services_->speaker->playing();
+    gfx.icon(Icon::kSpeaker, kSideMargin + 7, kAreaBottom + 16, 14, sounding ? theme::kAccent : theme::kTextFaint);
+    gfx.text(sounding ? "Lendo em voz alta" : "Preparando a voz…", kSideMargin + 20, kAreaBottom + 9, Font::kSmall,
+             theme::kTextMuted);
+    gfx.hint("clique: parar", kAreaBottom + 8, TR_DATUM, theme::kWidth - kSideMargin);
+    return;
+  }
   // The message field: press to write.
   const int16_t y = kAreaBottom + 2;
   constexpr int16_t h = 23;
@@ -730,17 +832,19 @@ uint8_t ChatApp::menuCount() const {
   uint8_t count = 6;  // write, dictate, attach, provider, model, new chat
   if (!pending_.empty()) ++count;
   if (!blocks_.empty()) ++count;
+  if (lastReply() >= 0) ++count;
   if (!conversation_.messages.empty()) count += 2;  // rename, delete
   return count;
 }
 
 ChatApp::MenuItem ChatApp::menuItem(uint8_t row) const {
-  static const MenuItem kOrder[] = {kWrite, kCodeBlocks, kDictate, kAttach, kClearAttachments,
+  static const MenuItem kOrder[] = {kWrite, kCodeBlocks, kDictate, kReadAloud, kAttach, kClearAttachments,
                                     kProvider, kModel, kNewChat, kRename, kDeleteChat};
   uint8_t visible = 0;
   for (MenuItem item : kOrder) {
     if (item == kClearAttachments && pending_.empty()) continue;
     if (item == kCodeBlocks && blocks_.empty()) continue;
+    if (item == kReadAloud && lastReply() < 0) continue;
     if ((item == kDeleteChat || item == kRename) && conversation_.messages.empty()) continue;
     if (visible == row) return item;
     ++visible;
@@ -807,7 +911,7 @@ void ChatApp::dictate() {
     services_->apps->toast("Aguarde a resposta terminar", theme::kWarning);
     return;
   }
-  voice_.open([this](const PString& text) { compose(text); });
+  voice_.open([this](const PString& text) { compose(text, true); });
   services_->apps->push(&voice_);
 }
 
@@ -825,6 +929,14 @@ void ChatApp::activateMenu(MenuItem item) {
     case kDictate:
       menuOpen_ = false;
       dictate();
+      break;
+    case kReadAloud:
+      menuOpen_ = false;
+      if (reading_) {
+        stopReading();
+      } else {
+        startReading();
+      }
       break;
     case kAttach:
       menuOpen_ = false;
@@ -908,6 +1020,12 @@ void ChatApp::drawMenu(Gfx& gfx) {
         snprintf(s, n, "Gemini");
         r.detail = s;
         break;
+      case kReadAloud:
+        r.title = reading_ ? "Parar a leitura" : "Ouvir a resposta";
+        r.icon = Icon::kSpeaker;
+        snprintf(s, n, "%s", config_->voice().id);
+        r.detail = s;
+        break;
       case kAttach:
         r.title = "Anexar arquivo";
         r.icon = Icon::kFolder;
@@ -965,6 +1083,7 @@ bool ChatApp::handle(const InputEvent& event) {
 void ChatApp::tick() {}
 
 void ChatApp::service() {
+  serviceReading();
   if (!streaming_) return;
   const bool grew = ai_->takeText(streamText_) > 0;
   if (grew && millis() - lastStreamLayout_ > 90) {

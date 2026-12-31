@@ -68,6 +68,12 @@ const char* finishMessage(const PString& reason) {
 }
 }  // namespace
 
+const char* const GeminiProvider::kSpeechModels[] = {"gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
+                                                     "gemini-3.1-flash-tts-preview"};
+const uint8_t GeminiProvider::kSpeechModelCount = sizeof(kSpeechModels) / sizeof(kSpeechModels[0]);
+const char* const GeminiProvider::kLiveModels[] = {"gemini-3.8-live", "gemini-3.1-flash-live-preview"};
+const uint8_t GeminiProvider::kLiveModelCount = sizeof(kLiveModels) / sizeof(kLiveModels[0]);
+
 String GeminiProvider::chatPath(const AiRequestSettings& settings) const {
   String path = "/v1beta/models/";
   path += settings.model.c_str();
@@ -313,4 +319,24 @@ void GeminiProvider::parseTranscription(Stream& body, PString& text, PString& er
   if (text.empty() && !doc["promptFeedback"]["blockReason"].isNull()) {
     error.assign("O Google bloqueou o áudio.");
   }
+}
+
+String GeminiProvider::speechPath(const char* model) const {
+  String path = "/v1beta/models/";
+  path += model;
+  path += ":streamGenerateContent?alt=sse";
+  return path;
+}
+
+void GeminiProvider::writeSpeech(BodySink& sink, const PString& text, const char* voice) const {
+  sink.write("{\"contents\":[{\"role\":\"user\",\"parts\":[");
+  textPart(sink, text.data(), text.size());
+  sink.write("]}],\"generationConfig\":{\"responseModalities\":[\"AUDIO\"],\"speechConfig\":{\"voiceConfig\":"
+             "{\"prebuiltVoiceConfig\":{\"voiceName\":");
+  sink.jsonString(voice);
+  sink.write("}}}}}");
+}
+
+String GeminiProvider::livePath() const {
+  return "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 }

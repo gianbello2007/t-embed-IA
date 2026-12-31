@@ -32,6 +32,17 @@ const AiModelPreset AiConfig::kGeminiPresets[] = {
 };
 const uint8_t AiConfig::kGeminiPresetCount = sizeof(kGeminiPresets) / sizeof(kGeminiPresets[0]);
 
+// A few of the 30 voices, as different from each other as possible.
+const AiVoice AiConfig::kVoices[] = {
+    {"Puck", "animada"},     {"Kore", "firme"},        {"Sulafat", "calorosa"}, {"Charon", "informativa"},
+    {"Aoede", "leve"},       {"Achird", "amigável"},   {"Leda", "jovem"},       {"Fenrir", "empolgada"},
+};
+const uint8_t AiConfig::kVoiceCount = sizeof(kVoices) / sizeof(kVoices[0]);
+
+void AiConfig::nextVoice(int step) {
+  prefs_.voice = static_cast<uint8_t>((prefs_.voice + kVoiceCount + step % kVoiceCount) % kVoiceCount);
+}
+
 const uint16_t AiConfig::kMaxTokenOptions[] = {2048, 4096, 8192, 16384};
 const uint8_t AiConfig::kMaxTokenOptionCount = sizeof(kMaxTokenOptions) / sizeof(kMaxTokenOptions[0]);
 
@@ -52,6 +63,10 @@ void AiConfig::begin() {
     if (prefs_.maxTokens < 1024) prefs_.maxTokens = 8192;
     prefs_.style = min<uint8_t>(1, prefs.getUChar("style", prefs_.style));
     prefs_.fallback = prefs.getBool("fallback", prefs_.fallback);
+    prefs_.voice = prefs.getUChar("voice", prefs_.voice);
+    if (prefs_.voice >= kVoiceCount) prefs_.voice = 0;
+    prefs_.volume = min<uint8_t>(100, prefs.getUChar("volume", prefs_.volume));
+    prefs_.speakDictated = prefs.getBool("speak", prefs_.speakDictated);
     prefs.end();
   }
 
@@ -73,6 +88,9 @@ bool AiConfig::save() {
   prefs.putUShort("maxtok", prefs_.maxTokens);
   prefs.putUChar("style", prefs_.style);
   prefs.putBool("fallback", prefs_.fallback);
+  prefs.putUChar("voice", prefs_.voice);
+  prefs.putUChar("volume", prefs_.volume);
+  prefs.putBool("speak", prefs_.speakDictated);
   prefs.end();
   return true;
 }

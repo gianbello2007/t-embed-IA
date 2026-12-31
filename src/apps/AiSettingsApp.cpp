@@ -207,6 +207,18 @@ ListRow AiSettingsApp::row(uint16_t index, char* s, size_t n) {
         r.icon = Icon::kRefresh;
         snprintf(s, n, "%s", prefs.fallback ? "sim" : "não");
         break;
+      case kVoiceRow:
+        r.title = "Voz da IA";
+        r.hasIcon = true;
+        r.icon = Icon::kVoice;
+        snprintf(s, n, "%s · %s", config_->voice().id, config_->voice().label);
+        break;
+      case kSpeakRow:
+        r.title = "Ler resposta do ditado";
+        r.hasIcon = true;
+        r.icon = Icon::kSpeaker;
+        snprintf(s, n, "%s", prefs.speakDictated ? "em voz alta" : "não");
+        break;
       case kTestRow:
         r.title = "Testar chave";
         r.hasIcon = true;
@@ -324,6 +336,12 @@ void AiSettingsApp::activate(uint16_t index) {
       break;
     case kFallbackRow:
       prefs.fallback = !prefs.fallback;
+      break;
+    case kVoiceRow:
+      config_->nextVoice(1);
+      break;
+    case kSpeakRow:
+      prefs.speakDictated = !prefs.speakDictated;
       break;
     case kTestRow:
       fetchModels(prefs.provider, true);

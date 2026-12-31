@@ -109,6 +109,12 @@ void Microphone::poll() {
 }
 void Microphone::stop() { recording_ = false; }
 void Microphone::release() { samples_ = 0; }
+bool Microphone::startStream() { return streaming_ = true; }
+size_t Microphone::readStream(int16_t*, size_t) {
+  level_ += (sim::micLevel - level_) * 0.4f;
+  return 0;
+}
+void Microphone::stopStream() { streaming_ = false; }
 uint8_t* Microphone::detach(size_t& bytes) {
   bytes = 0;
   return nullptr;
@@ -122,8 +128,34 @@ bool Speaker::playProgram(audio::Program, uint32_t, uint32_t ms) {
   return true;
 }
 bool Speaker::playPcm(const int16_t*, size_t) { return playProgram(audio::Program(), 0, 1000); }
-void Speaker::stop() { state_ = State::kIdle; }
+bool Speaker::playStream(voice::PcmRing& ring, uint32_t rate) {
+  state_ = State::kPlaying;
+  stream_ = &ring;
+  streamEnds_ = false;
+  rate_ = rate;
+  drainUntil_ = millis();  // sound taken from the queue up to here
+  return true;
+}
+void Speaker::stop() {
+  state_ = State::kIdle;
+  stream_ = nullptr;
+}
 void Speaker::tick() {
+  if (stream_ != nullptr) {
+    int16_t block[256];
+    while (drainUntil_ < millis()) {
+      const size_t n = stream_->read(block, rate_ / 1000 * 8 * 2) / 2;
+      drainUntil_ += 8;
+      if (n == 0 && streamEnds_) {
+        stop();
+        return;
+      }
+      int peak = 0;
+      for (size_t i = 0; i < n; ++i) peak = max<int>(peak, abs(block[i]));
+      level_ = level_ * 0.7f + 0.3f * peak / 16000.0f;
+    }
+    return;
+  }
   if (millis() >= drainUntil_) state_ = State::kIdle;
 }
 float Speaker::progress() const { return 0.4f; }
@@ -268,6 +300,35 @@ bool AiService::startTranscription(const uint8_t*, size_t) {
   state_ = State::kWaiting;
   job_ = Job::kTranscribe;
   startedAt_ = millis();
+  return true;
+}
+bool AiService::reserveAudio(bool) {
+  static uint8_t memory[1 << 20];
+  speech_.attach(memory, sizeof(memory));
+  return true;
+}
+void AiService::releaseAudio() {
+  if (!busy()) speech_.attach(nullptr, 0);
+}
+bool AiService::startTalk(const PString&, bool resume) {
+  static uint8_t memory[1 << 16];
+  if (!config_->hasKey(AiProviderId::kGemini)) {
+    reply_.error = "Configure a chave do Google em Configurações → IA.";
+    return false;
+  }
+  reply_.clear();
+  reserveAudio(true);
+  live_.begin(memory, sizeof(memory), resume);
+  state_ = State::kStreaming;
+  job_ = Job::kTalk;
+  settings_.model = "gemini-3.8-live";
+  return true;
+}
+bool AiService::startSpeech(const PString&) {
+  reply_.clear();
+  reserveAudio(false);
+  state_ = State::kStreaming;
+  job_ = Job::kSpeak;
   return true;
 }
 bool AiService::startModelList(AiProviderId) {

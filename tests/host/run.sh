@@ -13,7 +13,7 @@ FLAGS=(-std=gnu++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=al
 # tests' C++17.
 for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagReport.cpp src/lab/*.cpp \
            src/editor/*.cpp src/terminal/CommandLine.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp \
-           src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
+           src/voice/*.cpp src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
   g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
 done
 for header in hardware/EncoderLogic.h services/WiFiLogic.h net/TlsError.h; do
@@ -57,6 +57,22 @@ python3 tests/host/test_transfer.py "$OUT/cdc_sim"
 # The same for voice commands, against the real PC assistant (pc/tembed_pc)
 # with a fake speech recogniser and a fake computer.
 python3 tests/pc/test_voice.py "$OUT/cdc_sim"
+
+# Spoken conversation: queues, base64, streaming JSON, WebSocket frames and a
+# whole session; then the same code over a socket against a real WebSocket
+# library (with ThreadSanitizer: network and interface are two tasks).
+g++ "${FLAGS[@]}" tests/host/test_voice_live.cpp src/voice/*.cpp -o "$OUT/test_voice_live"
+"$OUT/test_voice_live"
+if python3 -c "import websockets" 2>/dev/null; then
+  g++ -std=gnu++17 -g -O1 -fsanitize=thread -Wall -Wextra -Itests/host/stubs -Iinclude tests/host/live_client.cpp \
+      src/voice/*.cpp -lpthread -o "$OUT/live_client"
+  python3 tests/host/test_live.py "$OUT/live_client"
+elif [ "${REQUIRE_RUNTIMES:-0}" = "1" ]; then
+  echo "python package websockets missing" >&2
+  exit 1
+else
+  echo "live conversation over a socket skipped (pip install websockets)"
+fi
 
 # Hardware Lab logic: IR frames, PN532 frames, radio math, charger and gauge
 # decoding, test tones, level meter, MicroSD pattern.

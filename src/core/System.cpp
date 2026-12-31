@@ -136,7 +136,9 @@ void System::begin() {
   scriptsApp_->begin(scripts_);
   scriptsApp_->attach(&services_);  // same: files, editor, terminal and chat run scripts through it
   pcVoiceApp_->begin(mic_, usb_);
+  talkApp_->begin(aiConfig_, ai_, chats_, mic_, speaker_);
   home_.add(chatApp_.get());
+  home_.add(talkApp_.get());
   home_.add(pcVoiceApp_.get());
   home_.add(terminalApp_.get());
   home_.add(filesApp_.get());
@@ -176,12 +178,12 @@ void System::step(const char* name) {
 bool System::createApps() {
   const bool ok = chatApp_.create() && filesApp_.create() && editorApp_.create() && terminalApp_.create() &&
                   usbApp_.create() && scriptsApp_.create() && settingsApp_.create() && aiSettingsApp_.create() &&
-                  systemApp_.create() && labApp_.create() && pcVoiceApp_.create();
+                  systemApp_.create() && labApp_.create() && pcVoiceApp_.create() && talkApp_.create();
   const unsigned inPsram = chatApp_.inPsram() + filesApp_.inPsram() + editorApp_.inPsram() + terminalApp_.inPsram() +
                            usbApp_.inPsram() + scriptsApp_.inPsram() + settingsApp_.inPsram() +
                            aiSettingsApp_.inPsram() + systemApp_.inPsram() + labApp_.inPsram() +
-                           pcVoiceApp_.inPsram();
-  Serial.printf("Apps: %s, %u de 11 na PSRAM\n", ok ? "criados" : "SEM MEMÓRIA", inPsram);
+                           pcVoiceApp_.inPsram() + talkApp_.inPsram();
+  Serial.printf("Apps: %s, %u de 12 na PSRAM\n", ok ? "criados" : "SEM MEMÓRIA", inPsram);
   return ok;
 }
 
@@ -203,6 +205,7 @@ void System::tick() {
   if (gfx_.ready()) {
     chatApp_->service();
     terminalApp_->service();
+    talkApp_->service();
     apps_.tick();
   }
   health_.tick();
