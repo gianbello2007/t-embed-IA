@@ -22,6 +22,7 @@ bool cardReady = true;
 bool usbActive = false;
 std::vector<Conversation> chats;
 std::vector<std::string> scriptOutput;
+std::string pcRequest;
 }  // namespace sim
 
 uint32_t millis() { return sim::now; }
@@ -310,7 +311,7 @@ bool AiService::reserveAudio(bool) {
 void AiService::releaseAudio() {
   if (!busy()) speech_.attach(nullptr, 0);
 }
-bool AiService::startTalk(const PString&, bool resume) {
+bool AiService::startTalk(const PString& system, bool resume, bool tools) {
   static uint8_t memory[1 << 16];
   if (!config_->hasKey(AiProviderId::kGemini)) {
     reply_.error = "Configure a chave do Google em Configurações → IA.";
@@ -322,6 +323,8 @@ bool AiService::startTalk(const PString&, bool resume) {
   state_ = State::kStreaming;
   job_ = Job::kTalk;
   settings_.model = "gemini-3.8-live";
+  settings_.system = system;
+  settings_.tools = tools;
   return true;
 }
 bool AiService::startSpeech(const PString&) {
@@ -329,6 +332,13 @@ bool AiService::startSpeech(const PString&) {
   reserveAudio(false);
   state_ = State::kStreaming;
   job_ = Job::kSpeak;
+  return true;
+}
+bool AiService::startSearch(const PString&) {
+  reply_.clear();
+  state_ = State::kWaiting;
+  job_ = Job::kSearch;
+  startedAt_ = millis();
   return true;
 }
 bool AiService::startModelList(AiProviderId) {
@@ -352,7 +362,7 @@ const char* AiService::stateLabel(State) { return "pensando…"; }
   size_t Class::chatHeaders(HttpHeader*, const char*, const AiRequestSettings&) const { return 0; }           \
   void Class::writeChat(BodySink&, const Conversation&, const AiRequestSettings&) const {}                    \
   void Class::beginStream(const AiRequestSettings&) {}                                                        \
-  bool Class::onEvent(const String&, const String&, AiReply&, const DeltaFn&) { return true; }                \
+  bool Class::onEvent(const PString&, const PString&, AiReply&, const DeltaFn&) { return true; }              \
   void Class::endStream(AiReply&) {}                                                                          \
   bool Class::describeError(int, const String&, const AiRequestSettings&, AiReply&) const { return false; }   \
   String Class::modelsPath(const String&) const { return String(); }                                          \
@@ -429,7 +439,33 @@ bool UsbService::startVoice(uint8_t*, size_t, const char*&) {
   status_.state = xfer::Sender::State::kSending;
   return true;
 }
-void UsbService::cancelVoice() {}
+void UsbService::cancelVoice() {
+  if (voiceStatus_.stage != voice::Stage::kNone) voiceStatus_.stage = voice::Stage::kCancelled;
+}
+bool UsbService::startTask(const PString& json, const char*& error) {
+  if (!assistantTasks_) {
+    error = "atualize o T-Embed PC no computador";
+    return false;
+  }
+  sim::pcRequest.assign(json.data(), json.size());
+  status_ = SendStatus();
+  status_.state = xfer::Sender::State::kDone;
+  voiceStatus_ = voice::Status();
+  voiceStatus_.stage = voice::Stage::kThinking;
+  voiceReply_ = 0;
+  return true;
+}
+bool UsbService::sending() const { return status_.state == xfer::Sender::State::kSending; }
+bool UsbService::commandActive() const {
+  return voiceStatus_.stage != voice::Stage::kNone && !voice::finished(voiceStatus_.stage);
+}
+bool UsbService::takeData(voice::DataKind& kind, PString& out) {
+  if (voiceData_.empty()) return false;
+  kind = voiceDataKind_;
+  out.swap(voiceData_);
+  voiceData_.clear();
+  return true;
+}
 voice::Status UsbService::voiceStatus() const { return voiceStatus_; }
 UsbService::SendStatus UsbService::sendStatus() const { return status_; }
 

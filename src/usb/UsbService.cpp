@@ -150,7 +150,7 @@ bool UsbService::activate(const char*& error) {
   cdc_ = new USBCDC();
   keyboard_->onEvent(onKeyboardEvent);
   keyboard_->begin();
-  cdc_->setRxBufferSize(1024);
+  cdc_->setRxBufferSize(2048);  // a whole block of voice::Link data
   cdc_->enableReboot(false);  // DTR/RTS from the receiver never resets the board
   cdc_->begin();
   USB.onEvent(onUsbEvent);
@@ -338,6 +338,41 @@ bool UsbService::startSend(const char* path, const char*& error) {
 }
 
 bool UsbService::startVoice(uint8_t* wav, size_t bytes, const char*& error) {
+  return startCommand(wav, bytes, xfer::Type::kVoiceOffer, error);
+}
+
+bool UsbService::startTask(const PString& json, const char*& error) {
+  if (assistantConnected() && !assistantTasks_) {
+    error = "atualize o T-Embed PC no computador";
+    return false;
+  }
+  uint8_t* copy = static_cast<uint8_t*>(heap_caps_malloc(json.size(), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (copy == nullptr) {
+    error = "sem memória para o pedido";
+    return false;
+  }
+  memcpy(copy, json.data(), json.size());
+  return startCommand(copy, json.size(), xfer::Type::kTaskOffer, error);
+}
+
+bool UsbService::commandActive() const {
+  if (sending()) return true;
+  const voice::Stage stage = voiceStatus().stage;
+  return stage != voice::Stage::kNone && !voice::finished(stage);
+}
+
+bool UsbService::takeData(voice::DataKind& kind, PString& out) {
+  PString data;
+  portENTER_CRITICAL(&mux_);
+  data.swap(voiceData_);
+  kind = voiceDataKind_;
+  portEXIT_CRITICAL(&mux_);
+  if (data.empty()) return false;
+  out.swap(data);
+  return true;
+}
+
+bool UsbService::startCommand(uint8_t* wav, size_t bytes, xfer::Type offer, const char*& error) {
   error = nullptr;
   if (!active_) {
     error = "ative o modo USB primeiro";
@@ -351,9 +386,12 @@ bool UsbService::startVoice(uint8_t* wav, size_t bytes, const char*& error) {
     if (error == nullptr) error = "não há gravação";
     return false;
   }
+  PString old;  // freed outside the critical section
   portENTER_CRITICAL(&mux_);
   voiceWav_ = wav;
   voiceBytes_ = bytes;
+  voiceOffer_ = offer;
+  voiceData_.swap(old);
   status_ = SendStatus();
   status_.state = xfer::Sender::State::kWaitingReceiver;
   voiceStatus_ = voice::Status();
@@ -381,8 +419,17 @@ voice::Status UsbService::voiceStatus() const {
 void UsbService::publishVoice() {
   if (voice_->version() == voiceVersion_) return;
   voiceVersion_ = voice_->version();
+  PString data;
+  voice::DataKind kind = voice::DataKind::kText;
+  const bool any = voice_->takeData(kind, data);
   portENTER_CRITICAL(&mux_);
-  if (voiceWav_ == nullptr) voiceStatus_ = voice_->status();  // not while a new command waits
+  if (voiceWav_ == nullptr) {  // not while a new command waits
+    voiceStatus_ = voice_->status();
+    if (any) {
+      voiceData_.swap(data);
+      voiceDataKind_ = kind;
+    }
+  }
   portEXIT_CRITICAL(&mux_);
 }
 
@@ -423,6 +470,7 @@ void UsbService::transferLoop() {
       memcpy(path, request_, sizeof(path));
       uint8_t* wav = voiceWav_;
       const size_t wavBytes = voiceBytes_;
+      const xfer::Type offer = voiceOffer_;
       voiceWav_ = nullptr;
       portEXIT_CRITICAL(&mux_);
       io_->close();
@@ -437,7 +485,7 @@ void UsbService::transferLoop() {
         status_.size = wavBytes;
         requestPending_ = false;
         portEXIT_CRITICAL(&mux_);
-        sender_->start("comando.wav", wavBytes, id, xfer::Type::kVoiceOffer);
+        sender_->start(offer == xfer::Type::kTaskOffer ? "pedido.json" : "comando.wav", wavBytes, id, offer);
         continue;
       }
       voice_->close();
@@ -486,8 +534,9 @@ void UsbService::transferLoop() {
     helloSeen_ = sender_->receiverSeen();
     lastHelloAt_ = sender_->lastHelloAt();
     assistantSeen_ = sender_->assistantSeen();
+    assistantTasks_ = sender_->assistantTasks();
     if (!requestPending_ && !holdStatus) publish();
-    vTaskDelay(state == xfer::Sender::State::kSending || state == xfer::Sender::State::kEnding ? 1
+    vTaskDelay(state == xfer::Sender::State::kSending || state == xfer::Sender::State::kEnding || voice_->receiving() ? 1
                                                                                                   : pdMS_TO_TICKS(10));
   }
 }

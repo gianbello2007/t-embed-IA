@@ -2,6 +2,7 @@
 
 #include <time.h>
 
+#include "agent/Toolbox.h"
 #include "ai/AiConfig.h"
 #include "ai/AiProvider.h"
 #include "ai/AiService.h"
@@ -24,6 +25,9 @@ constexpr int16_t kBubblePad = 11;
 constexpr int16_t kHeaderHeight = 19;
 constexpr int16_t kNoticeLine = 15;
 constexpr int16_t kScrollStep = 36;
+constexpr int16_t kCallHeight = 18;
+constexpr uint8_t kMaxSteps = 15;            // requests of one answer
+constexpr uint32_t kContextEveryS = 5 * 60;  // tell the time again after this
 constexpr size_t kMaxAttachments = 4;
 constexpr uint32_t kMaxBinaryAttachment = 4UL * 1024UL * 1024UL;
 constexpr uint32_t kMaxTextAttachment = 64UL * 1024UL;
@@ -283,8 +287,11 @@ void ChatApp::layoutView(size_t index) {
   } else {
     v.text.layout(gfx, m.text.data(), m.text.size(), kAssistantWidth, true);
     v.noticeLines = countNoticeLines(gfx, m.notice);
-    v.height = kHeaderHeight + v.text.height() + (m.text.empty() ? 0 : 4) +
-               v.noticeLines * kNoticeLine + 10;
+    v.follows = follows(index);
+    v.height = (v.follows ? 0 : kHeaderHeight) + v.text.height() + (m.text.empty() ? 0 : 4) +
+               m.calls.size() * kCallHeight + v.noticeLines * kNoticeLine;
+    // The space after an answer belongs to its last message.
+    v.height += m.calls.empty() ? (v.follows && v.height == 0 ? 0 : 10) : 4;
   }
 }
 
@@ -306,7 +313,15 @@ void ChatApp::layoutAll() {
   }
 }
 
+bool ChatApp::follows(size_t index) const {
+  const PVector<ChatMessage>& messages = conversation_.messages;
+  return index > 0 && index <= messages.size() && messages[index - 1].role == ChatRole::kAssistant &&
+         !messages[index - 1].excluded;
+}
+
 int16_t ChatApp::streamingHeight() const {
+  if (acting_) return 0;  // the lines of the last message tell what is going on
+  if (follows(conversation_.messages.size())) return (streamText_.empty() ? 20 : streamView_.height()) + 14;
   return kHeaderHeight + streamView_.height() + 14;
 }
 
@@ -361,6 +376,11 @@ void ChatApp::send(const PString& text) {
   message.text = text;
   message.attachments = pending_;
   message.time = nowSeconds();
+  if (config_->prefs().actions && services_->toolbox != nullptr && needsContext()) {
+    bool first = true;
+    for (const ChatMessage& m : conversation_.messages) first = first && m.context.empty();
+    message.context = services_->toolbox->context(first);
+  }
   if (conversation_.messages.empty()) {
     conversation_.created = message.time;
     PString title = text.empty() && !pending_.empty() ? PString(pending_[0].name) : text;
@@ -382,31 +402,56 @@ void ChatApp::send(const PString& text) {
   relayoutPositions();
   save();
 
-  if (!ai_->startChat(conversation_)) {
-    ChatMessage failed;
-    failed.role = ChatRole::kAssistant;
-    failed.excluded = true;
-    failed.notice = ai_->reply().error;
-    failed.provider.assign(AiConfig::providerSlug(config_->prefs().provider));
-    failed.model.assign(config_->model(config_->prefs().provider));
-    failed.time = nowSeconds();
-    ai_->acknowledge();
-    conversation_.messages.push_back(std::move(failed));
-    views_.emplace_back();
-    layoutView(views_.size() - 1);
-    relayoutPositions();
-    save();
-    scrollToEnd(true);
-    invalidate();
-    return;
+  steps_ = 0;
+  acting_ = waiting_ = false;
+  turnStartedAt_ = millis();
+  streaming_ = request();
+  if (streaming_) services_->rgb->setActivity(true, theme::kLedAccent);
+  scrollToEnd(true);
+  invalidate();
+}
+
+// The date and hour change: the first message of a conversation takes them
+// (with what the device remembers), and later ones when some time passed.
+bool ChatApp::needsContext() const {
+  for (size_t i = conversation_.messages.size(); i > 0; --i) {
+    const ChatMessage& m = conversation_.messages[i - 1];
+    if (m.context.empty()) continue;
+    const uint32_t now = nowSeconds();
+    return now != 0 && (m.time == 0 || now - m.time >= kContextEveryS);
   }
-  streaming_ = true;
+  return true;
+}
+
+void ChatApp::addReply(ChatMessage&& message) {
+  conversation_.messages.push_back(std::move(message));
+  views_.emplace_back();
+  layoutView(views_.size() - 1);
+  relayoutPositions();
+  save();
+}
+
+void ChatApp::addFailure(const PString& error) {
+  ChatMessage failed;
+  failed.role = ChatRole::kAssistant;
+  failed.excluded = true;
+  failed.notice = error;
+  failed.provider.assign(AiConfig::providerSlug(config_->prefs().provider));
+  failed.model.assign(config_->model(config_->prefs().provider));
+  failed.time = nowSeconds();
+  addReply(std::move(failed));
+}
+
+bool ChatApp::request() {
   streamText_.clear();
   streamView_.clear();
   lastStreamLayout_ = 0;
-  scrollToEnd(true);
-  services_->rgb->setActivity(true, theme::kLedAccent);
-  invalidate();
+  ++steps_;
+  if (ai_->startChat(conversation_)) return true;
+  const PString error = ai_->reply().error;
+  ai_->acknowledge();
+  addFailure(error);
+  return false;
 }
 
 void ChatApp::finishReply() {
@@ -428,17 +473,87 @@ void ChatApp::finishReply() {
   } else {
     message.blocks = reply.blocks;
     message.notice = reply.notice;
-    if (message.text.empty()) message.excluded = true;
+    message.calls = reply.calls;
+    for (ToolCall& call : message.calls) call.label = agent::Toolbox::describe(call.name, call.input);
+    if (message.text.empty() && message.calls.empty() && !reply.paused) message.excluded = true;
   }
+  const bool act = reply.runCalls && !message.excluded;
+  const bool paused = reply.paused && !message.excluded;
   ai_->acknowledge();
-  streaming_ = false;
   streamText_.clear();
   streamView_.clear();
-  conversation_.messages.push_back(std::move(message));
-  views_.emplace_back();
-  layoutView(views_.size() - 1);
-  relayoutPositions();
+  addReply(std::move(message));
+  if (follow_) scrollToEnd(true);
+  invalidate();
+  if (act) {
+    startActions();
+  } else {
+    stopActions("Não executada: a resposta foi interrompida antes.");
+    if (paused) {
+      nextStep();
+    } else {
+      endTurn();
+    }
+  }
+}
+
+// ----------------------------------------------------------------- actions
+
+void ChatApp::startActions() {
+  acting_ = true;
+  call_ = 0;
+  const ChatMessage& message = conversation_.messages.back();
+  services_->toolbox->start(message.calls[0].name, message.calls[0].input);
+}
+
+// Gives every call of the last message that did not run its reason.
+void ChatApp::stopActions(const char* why) {
+  acting_ = false;
+  bool changed = false;
+  for (ToolCall& call : conversation_.messages.back().calls) {
+    if (call.done) continue;
+    call.done = call.failed = changed = true;
+    call.result.assign(why);
+  }
+  if (changed) save();
+}
+
+void ChatApp::serviceActions() {
+  agent::Toolbox& toolbox = *services_->toolbox;
+  if (!toolbox.done()) return;
+  PVector<ToolCall>& calls = conversation_.messages.back().calls;
+  calls[call_].result = toolbox.result();
+  calls[call_].failed = toolbox.failed();
+  calls[call_].image = toolbox.image();
+  if (!toolbox.label().empty()) calls[call_].label = toolbox.label();
+  calls[call_].done = true;
+  invalidate();
+  if (++call_ < calls.size()) {
+    toolbox.start(calls[call_].name, calls[call_].input);
+    return;
+  }
+  acting_ = false;
   save();
+  nextStep();
+}
+
+void ChatApp::nextStep() {
+  if (steps_ >= kMaxSteps) {
+    conversation_.messages.back().notice.assign("Parei depois de muitos passos. Escreva “continue” para seguir.");
+    layoutView(views_.size() - 1);
+    save();
+    endTurn();
+    return;
+  }
+  waiting_ = ai_->state() != AiService::State::kIdle;  // service() tries again
+  if (waiting_) return;
+  if (!request()) endTurn();
+  if (follow_) scrollToEnd(true);
+}
+
+void ChatApp::endTurn() {
+  streaming_ = acting_ = waiting_ = false;
+  relayoutPositions();
   if (follow_) scrollToEnd(true);
   services_->rgb->setActivity(false, 0);
   if (services_->apps->top() != this) {
@@ -447,6 +562,7 @@ void ChatApp::finishReply() {
     startReading();
   }
   readNext_ = false;
+  if (services_->toolbox != nullptr) services_->toolbox->turnEnded();
   invalidate();
 }
 
@@ -467,7 +583,9 @@ void ChatApp::startReading() {
     services_->apps->toast("A IA ainda está ocupada", theme::kWarning);
     return;
   }
-  const PString& text = conversation_.messages[index].text;
+  PString text = conversation_.messages[index].text;
+  const size_t sources = text.rfind("\n\n*Fontes: ");
+  if (sources != PString::npos) text.resize(sources);
   if (!ai_->startSpeech(voice::speakable(text.data(), text.size(), kMaxSpokenBytes))) {
     services_->apps->toast(ai_->reply().error.c_str(), theme::kError, 3500);
     ai_->acknowledge();
@@ -588,7 +706,11 @@ bool ChatApp::handleChat(const InputEvent& event) {
       openMenu();
       return true;
     case InputEventType::kBackClick:
-      if (streaming_) {
+      if (acting_ || waiting_) {
+        services_->toolbox->cancel();
+        stopActions("Cancelado pela pessoa.");
+        endTurn();
+      } else if (streaming_) {
         ai_->cancel();
         services_->apps->toast("Cancelando…");
       } else {
@@ -626,24 +748,36 @@ void ChatApp::drawMessage(Gfx& gfx, size_t index, int16_t y, int16_t clipTop, in
   }
 
   // Assistant: provider header, Markdown body, notice.
-  const bool gemini = m.provider == "gemini";
-  drawAuthor(gfx, gemini, y, false);
-  char header[80];
-  snprintf(header, sizeof(header), "%s · %s", gemini ? "Gemini" : "Claude",
-           AiConfig::modelLabel(m.model.c_str()));
-  gfx.textFit(header, kSideMargin + 18, y, 190, Font::kSmall, theme::kTextMuted);
-  if (m.outputTokens > 0) {
-    char in[12];
-    char out[12];
-    shortCount(m.inputTokens, in, sizeof(in));
-    shortCount(m.outputTokens, out, sizeof(out));
-    char tokens[32];
-    snprintf(tokens, sizeof(tokens), "↑%s ↓%s", in, out);
-    gfx.text(tokens, theme::kWidth - kSideMargin, y, Font::kSmall, theme::kTextFaint, TR_DATUM);
+  int16_t top = y;
+  if (!v.follows) {
+    const bool gemini = m.provider == "gemini";
+    drawAuthor(gfx, gemini, y, false);
+    char header[80];
+    snprintf(header, sizeof(header), "%s · %s", gemini ? "Gemini" : "Claude",
+             AiConfig::modelLabel(m.model.c_str()));
+    gfx.textFit(header, kSideMargin + 18, y, 190, Font::kSmall, theme::kTextMuted);
+    // Of the whole answer, with the steps in between.
+    uint32_t sent = 0;
+    uint32_t written = 0;
+    for (size_t i = index; i < views_.size() && (i == index || views_[i].follows); ++i) {
+      sent += conversation_.messages[i].inputTokens;
+      written += conversation_.messages[i].outputTokens;
+    }
+    if (written > 0) {
+      char in[12];
+      char out[12];
+      shortCount(sent, in, sizeof(in));
+      shortCount(written, out, sizeof(out));
+      char tokens[32];
+      snprintf(tokens, sizeof(tokens), "↑%s ↓%s", in, out);
+      gfx.text(tokens, theme::kWidth - kSideMargin, y, Font::kSmall, theme::kTextFaint, TR_DATUM);
+    }
+    top += kHeaderHeight;
   }
-  int16_t top = y + kHeaderHeight;
   v.text.draw(gfx, kSideMargin, top, clipTop, clipBottom, m.excluded ? theme::kTextMuted : theme::kText);
   top += v.text.height() + (m.text.empty() ? 0 : 4);
+  drawCalls(gfx, m, top, clipTop, clipBottom);
+  top += m.calls.size() * kCallHeight;
   if (v.noticeLines > 0) {
     char line[120];
     size_t used = 0;
@@ -658,6 +792,26 @@ void ChatApp::drawMessage(Gfx& gfx, size_t index, int16_t y, int16_t clipTop, in
   }
 }
 
+// "✓ Lembrete: tirar o bolo", one line for each thing done.
+void ChatApp::drawCalls(Gfx& gfx, const ChatMessage& message, int16_t y, int16_t clipTop, int16_t clipBottom) {
+  const bool running = acting_ && &message == &conversation_.messages.back();
+  for (size_t i = 0; i < message.calls.size(); ++i, y += kCallHeight) {
+    if (y + kCallHeight < clipTop || y > clipBottom) continue;
+    const ToolCall& call = message.calls[i];
+    const int16_t cx = kSideMargin + 6;
+    const int16_t cy = y + 8;
+    if (call.done) {
+      gfx.icon(call.failed ? Icon::kCross : Icon::kCheck, cx, cy, 12, call.failed ? theme::kError : theme::kGood);
+    } else if (running && i == call_) {
+      gfx.spinner(cx, cy, 5, theme::kAccent);
+    } else {
+      gfx.canvas().fillSmoothCircle(cx, cy, 2, theme::kTextFaint);
+    }
+    gfx.textFit(call.label.empty() ? call.name.c_str() : call.label.c_str(), kSideMargin + 18, y,
+                kAssistantWidth - 18, Font::kSmall, call.done && !call.failed ? theme::kTextMuted : theme::kText);
+  }
+}
+
 void ChatApp::drawAuthor(Gfx& gfx, bool gemini, int16_t y, bool working) {
   if (gemini) {
     gfx.icon(Icon::kAi, kSideMargin + 6, y + 8, 12, theme::kInfo);
@@ -667,7 +821,12 @@ void ChatApp::drawAuthor(Gfx& gfx, bool gemini, int16_t y, bool working) {
 }
 
 void ChatApp::drawStreaming(Gfx& gfx, int16_t y, int16_t clipTop, int16_t clipBottom) {
+  if (acting_) return;
   const bool gemini = ai_->jobProvider() == AiProviderId::kGemini;
+  if (follows(conversation_.messages.size()) && !streamText_.empty()) {
+    streamView_.draw(gfx, kSideMargin, y, clipTop, clipBottom, theme::kText);
+    return;
+  }
   drawAuthor(gfx, gemini, y, true);
   if (streamText_.empty()) {
     // "Matutando…" with a highlight running through the word.
@@ -720,10 +879,17 @@ void ChatApp::drawFooter(Gfx& gfx) {
   Canvas& c = gfx.canvas();
   c.fillRect(0, kAreaBottom, theme::kWidth, kFooterHeight, theme::kBackground);
   if (streaming_) {
-    char status[48];
-    snprintf(status, sizeof(status), "%s · %lu s", AiService::stateLabel(ai_->state()),
-             static_cast<unsigned long>((millis() - ai_->startedAt()) / 1000));
-    gfx.text(status, kSideMargin, kAreaBottom + 9, Font::kSmall, theme::kTextMuted);
+    char status[64];
+    const char* hint = acting_ ? services_->toolbox->hint() : "";
+    if (hint[0] != '\0') {
+      snprintf(status, sizeof(status), "%s", hint);
+    } else {
+      snprintf(status, sizeof(status), "%s · %lu s", acting_ ? "agindo…" : AiService::stateLabel(ai_->state()),
+               static_cast<unsigned long>((millis() - turnStartedAt_) / 1000));
+    }
+    constexpr int16_t kCancelWidth = 100;  // "botão: cancelar" and a gap
+    gfx.textFit(status, kSideMargin, kAreaBottom + 9, theme::kWidth - 2 * kSideMargin - kCancelWidth, Font::kSmall,
+                hint[0] != '\0' ? theme::kText : theme::kTextMuted);
     gfx.hint("botão: cancelar", kAreaBottom + 8, TR_DATUM, theme::kWidth - kSideMargin);
     return;
   }
@@ -1087,6 +1253,14 @@ void ChatApp::tick() {}
 void ChatApp::service() {
   serviceReading();
   if (!streaming_) return;
+  if (acting_) {
+    serviceActions();
+    return;
+  }
+  if (waiting_) {
+    if (ai_->state() == AiService::State::kIdle) nextStep();
+    return;
+  }
   const bool grew = ai_->takeText(streamText_) > 0;
   if (grew && millis() - lastStreamLayout_ > 90) {
     streamView_.layout(*services_->gfx, streamText_.data(), streamText_.size(), kAssistantWidth, true);

@@ -1,5 +1,10 @@
 #pragma once
 
+namespace agent {
+class Signals;
+class Toolbox;
+}  // namespace agent
+
 class AiConfig;
 class App;
 class AiService;
@@ -24,6 +29,7 @@ class Gfx;
 class HealthMonitor;
 class PowerManager;
 class Input;
+class ReminderService;
 class Rgb;
 class ScriptRunner;
 class ScriptsApp;
@@ -61,7 +67,11 @@ struct Services {
   ScriptRunner* scripts{nullptr};
   HealthMonitor* health{nullptr};
   PowerManager* power{nullptr};
-  // Hardware Lab drivers (used only by the Lab screens).
+  // The AI as an agent (docs/AGENT.md).
+  ReminderService* reminders{nullptr};
+  agent::Signals* signals{nullptr};
+  agent::Toolbox* toolbox{nullptr};
+  // Hardware Lab drivers (used by the Lab screens and the agent).
   Speaker* speaker{nullptr};
   IrTransceiver* ir{nullptr};
   Pn532* nfc{nullptr};
@@ -78,4 +88,7 @@ struct Services {
   ScriptsApp* scriptsApp{nullptr};
   App* systemApp{nullptr};
   App* labApp{nullptr};
+  App* talkApp{nullptr};
+  App* pcVoiceApp{nullptr};
+  App* remindersApp{nullptr};
 };

@@ -362,6 +362,93 @@ int testSession() {
   return 0;
 }
 
+int testCalls() {
+  std::vector<uint8_t> speechMemory(1 << 14), micMemory(1 << 14);
+  PcmRing speech;
+  speech.attach(speechMemory.data(), speechMemory.size());
+  LiveSession live(speech);
+  live.begin(micMemory.data(), micMemory.size(), false);
+  LiveConfig config;
+  config.model = "m";
+  config.voice = "v";
+  config.tools = "[{\"googleSearch\":{}}]";
+  std::atomic<bool> cancel{false};
+
+  // Two calls in one message, one argument full of traps; then goAway, which
+  // waits for the results; then a call that is taken back.
+  const std::string args = "{\"a\":\"} \\\" ] {\",\"b\":[1,{\"c\":\"\\u00e9\\\\\"}], \"d\" : {}}";
+  FakeServer server;
+  server.steps = {
+      {100, say("{\"setupComplete\":{}}")},
+      {200, say("{\"toolCall\":{\"functionCalls\":[{\"name\":\"leds\",\"args\":" + args +
+                ",\"id\":\"id-1\"},{\"id\":\"id-2\",\"args\":{},\"name\":\"listar_lembretes\"},{\"id\":\"id-3\","
+                "\"name\":\"sem_argumentos\"}]}}")},
+      {300, say("{\"toolCall\":{\"functionCalls\":[{\"id\":\"id-4\",\"name\":\"x\",\"args\":{}}]}}")},
+      {1000, say("{\"toolCallCancellation\":{\"ids\":[\"id-4\"]}}")},
+      {1100, say("{\"toolCall\":{\"functionCalls\":[{\"id\":\"id-5\",\"name\":\"y\",\"args\":{\"z\":1}}]}}")},
+      {1200, say("{\"goAway\":{}}")},
+  };
+  int step = 0;
+  uint32_t ticket = 0;
+  PVector<LiveCall> calls;
+  server.tick = [&]() {
+    if (step == 0 && server.clock > 210 && live.takeCalls(calls, ticket)) {
+      if (calls.size() != 3 || calls[0].input != args.c_str() || calls[0].id != "id-1" || calls[0].name != "leds" ||
+          calls[1].input != "{}" || calls[1].name != "listar_lembretes" || calls[2].id != "id-3") {
+        abort();
+      }
+      PVector<LiveResult> results(2);
+      results[0].id = "id-1", results[0].name = "leds", results[0].text = "Feito \"já\"\n";
+      results[1].id = "id-2", results[1].name = "listar_lembretes", results[1].text = "não", results[1].failed = true;
+      PVector<PString> before;
+      before.push_back("{\"foto\":1}");
+      live.answerCalls(ticket, results, std::move(before));
+      step = 1;
+    } else if (step == 1 && server.clock > 400 && live.takeCalls(calls, ticket)) {
+      if (live.callsVoid(ticket)) abort();
+      step = 2;
+    } else if (step == 2 && server.clock > 1050) {
+      if (!live.callsVoid(ticket)) abort();
+      live.answerCalls(ticket, PVector<LiveResult>(1), PVector<PString>());  // too late: not sent
+      step = 3;
+    } else if (step == 3 && server.clock > 2000 && live.takeCalls(calls, ticket)) {
+      PVector<LiveResult> results(1);
+      results[0].id = "id-5", results[0].name = "y", results[0].text = "ok";
+      live.answerCalls(ticket, results, PVector<PString>());
+      step = 4;
+    }
+  };
+  CHECK(live.run(server, config, cancel) == LiveSession::End::kReconnect && step == 4);
+  CHECK(server.clock > 2000 && !live.callsWaiting() && live.callsVoid(ticket));
+  CHECK(server.received[0].find("\"tools\":[{\"googleSearch\":{}}],\"realtimeInputConfig\"") != std::string::npos);
+  CHECK(server.received.size() == 5);  // setup, picture, results, results, close
+  CHECK(server.received[1] == "1{\"foto\":1}");
+  CHECK(server.received[2] == "1{\"toolResponse\":{\"functionResponses\":[{\"id\":\"id-1\",\"name\":\"leds\",\"response\":{"
+                              "\"result\":\"Feito \\\"já\\\"\\n\"}},{\"id\":\"id-2\",\"name\":\"listar_lembretes\",\"response\":{"
+                              "\"error\":\"não\"}}]}}");
+  CHECK(server.received[3].find("\"id\":\"id-5\"") != std::string::npos);
+
+  // Byte by byte, and an object longer than the limit comes out cut.
+  struct Catcher : JsonStream::Handler {
+    JsonStream* json{nullptr};
+    PString raw;
+    int after{0};
+    void onString(const char* path, const char*, size_t, bool last) override {
+      if (last && strcmp(path, "fim") == 0) ++after;
+    }
+    void onLiteral(const char*, const char*) override {}
+    void onObject(const char* path) override {
+      if (strcmp(path, "o") == 0) json->capture(raw, 10);
+    }
+  } catcher;
+  JsonStream json(catcher);
+  catcher.json = &json;
+  const std::string text = "{\"o\":{\"abc\":\"defghi}\"},\"fim\":\"x\"}";
+  for (char c : text) json.feed(&c, 1);
+  CHECK(catcher.raw == "{\"abc\":\"de" && catcher.after == 1);
+  return 0;
+}
+
 int testWav() {
   std::vector<uint8_t> memory(1 << 12);
   PcmRing ring;
@@ -380,7 +467,7 @@ int testWav() {
 
 int main() {
   if (testRing() || testBase64() || testJson() || testFrames() || testGain() || testSpeakable() || testWav() ||
-      testSession()) {
+      testSession() || testCalls()) {
     return 1;
   }
   printf("voice live: ok\n");

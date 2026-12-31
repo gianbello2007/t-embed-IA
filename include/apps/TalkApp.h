@@ -4,6 +4,7 @@
 #include "core/App.h"
 #include "core/Psram.h"
 #include "ui/Mascot.h"
+#include "voice/LiveSession.h"
 
 class AiConfig;
 class AiService;
@@ -13,11 +14,14 @@ class Speaker;
 
 // "Bate-papo": a spoken conversation with Gemini.  It listens, answers out
 // loud and listens again, hands free; the transcript is saved with the chats.
+// With "Agir no aparelho" on, Gemini also uses the functions of
+// agent/Toolbox.h, and says nothing while one runs.
 //
 // The board has no echo cancellation, so it never listens while it speaks: a
 // press interrupts the answer instead.
 //   press: start / done talking / interrupt · turn: volume (voice before the
-//   conversation) · user button: end, then leave
+//   conversation) · user button: end (or
+//   cancel what is being done), then leave
 class TalkApp : public App {
  public:
   void begin(AiConfig& config, AiService& ai, ConversationStore& store, Microphone& mic, Speaker& speaker);
@@ -43,6 +47,7 @@ class TalkApp : public App {
     kListening,
     kWaiting,   // the person pressed "done"; the answer is on its way
     kSpeaking,
+    kActing,    // carrying out what Gemini asked for
   };
 
   void start();
@@ -51,7 +56,12 @@ class TalkApp : public App {
   void listen();
   void speak();
   void interrupt();
-  void commit();
+  // Stores what was just said by both sides, and what Gemini asked for.
+  void commit(const PVector<voice::LiveCall>* calls = nullptr);
+  void save();
+  void act();
+  void serviceActing();
+  void answerCalls();
   bool answerReady() const;
   void feedMicrophone();
   void changeVolume(int step);
@@ -78,6 +88,10 @@ class TalkApp : public App {
   bool restart_{false};       // start again as soon as it has
   uint32_t interruptions_{0};
   uint32_t turns_{0};
+  uint32_t waitMs_{0};        // how long an answer may take
+  uint32_t ticket_{0};        // of the calls being carried out
+  size_t call_{0};            // which of them, in the last message
+  bool acted_{false};         // the last message holds calls: the answer is still to come
 
   Conversation conversation_;
   bool saved_{false};

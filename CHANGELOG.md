@@ -1,5 +1,66 @@
 # Changelog
 
+## 1.1.0-rc.8 — 2026-12-31
+
+O agente ganha voz: no Bate-papo, é só pedir e o Gemini faz, na placa e no computador. Testado no simulador e contra um servidor WebSocket de teste; ainda não na placa nem com uma chave real.
+
+### Adicionado
+
+- **Bate-papo com ações.** As mesmas funções do Chat, com as mesmas confirmações na tela: LEDs, sons, lembretes, arquivos, programas, NFC, memória e o computador, inclusive ver a tela dele. O botão cancela só a ação, e a conversa continua.
+- O Bate-papo conhece a memória do aparelho e pesquisa na web, quando a conta do Gemini permite.
+- As ações feitas por voz ficam na conversa guardada no Chat.
+- Testes: chamadas, cancelamento, imagem e troca de conexão em `test_voice_live.cpp` e `test_live.py`; conversa com ações no simulador.
+
+### Alterado
+
+- Se o Gemini recusar a sessão, a placa tenta de novo sem a pesquisa e depois sem as funções, em vez de encerrar.
+- Com "Agir no aparelho" ligado, o Bate-papo envia ao Google o mesmo contexto e os mesmos resultados que o Chat.
+- Versão 1.1.0-rc.8.
+
+## 1.1.0-rc.7 — 2026-12-31
+
+O agente chega ao computador: pelo cabo USB, a IA do Chat vê a tela, usa programas e entrega textos no Windows. Testado no simulador e, no CI, num Windows real; ainda não na placa nem com chaves reais. **Exige atualizar o T-Embed PC** (baixe o `t-embed-pc.zip` de novo e abra o `Instalar.bat`).
+
+### Adicionado
+
+- **Agir no computador.** No Chat, o Claude e o Gemini abrem programas, sites e pastas, pesquisam, digitam, usam atalhos e controlam música, volume e energia, até 8 ações por pedido.
+- **Ver a tela.** "Que erro é este?": a IA recebe uma imagem da tela do computador, depois de um "Fazer" na placa.
+- **Ler e escrever.** Ela lê o último texto copiado (com confirmação), deixa um texto pronto para colar, cola na janela da frente (com o texto inteiro para ler antes) ou salva um arquivo de texto novo em `Documentos\T-Embed AI`. Também consulta janelas abertas, programas e estado do sistema.
+- A IA abre imagens do MicroSD com `ler_arquivo`.
+- Se o modo USB estiver desligado, a placa pergunta e liga; se o programa estiver fechado, ela espera.
+- Testes: `tests/pc/test_task.py` (placa e programa de ponta a ponta, com linha ruidosa), pedidos com imagem aos dois provedores, os pedidos da IA num Windows real e as telas novas no simulador.
+
+### Segurança
+
+- O T-Embed PC confere cada pedido contra uma lista fechada e decide o que precisa de confirmação: ver a tela, ler o texto copiado, colar, Enter, fechar janela, desligar e abrir endereços com parâmetros ou longos. A IA não roda comandos nem lê, altera ou apaga arquivos do computador.
+- Textos que o gerenciador de senhas marcou como secretos não são lidos.
+
+### Alterado
+
+- O texto do rodapé do Chat não passa mais por baixo de "botão cancelar".
+- T-Embed PC 1.1.0, que agora instala o Pillow (imagem da tela).
+- Versão 1.1.0-rc.7.
+
+## 1.1.0-rc.6 — 2026-12-31
+
+O T-Embed vira um agente: no Chat, o Claude e o Gemini deixam de só responder e passam a agir na placa. Testado no simulador e nos testes; ainda não na placa nem com chaves reais.
+
+### Adicionado
+
+- **Funções do aparelho no Chat.** A IA acende os LEDs com efeitos, toca sinais e melodias, muda brilho e volume, abre apps, cria timers e lembretes, lista, lê, grava e apaga arquivos do MicroSD, escreve e roda programas em Python e JavaScript, identifica cartões NFC, mede o nível de rádio (só recepção), procura redes Wi-Fi e consulta bateria, espaço e hora. Ela encadeia até 15 rodadas de ações em um pedido, e cada ação aparece na conversa. Lista completa em `docs/AGENT.md`.
+- **Confirmação na placa** para rodar código (com o código para ler antes), mudar um arquivo que já existe e apagar. Sem resposta em 2 minutos, nada é feito.
+- **Lembretes.** App novo no Início e alarme que abre sozinho na hora, com som, LEDs e "Mais 5 min", mesmo com a tela desligada. Ficam guardados ao desligar a placa.
+- **Memória.** "Lembre que…" guarda um fato no MicroSD (`CONFIG/memoria.txt`), que passa a valer nas próximas conversas; "esqueça…" apaga.
+- **Pesquisa na web** com fontes, no Claude e no Gemini. É cobrada pelo provedor: US$ 10 por 1.000 pesquisas no Claude; no Gemini, exige o plano pago da API.
+- Configurações → IA: "Agir no aparelho" e "Pesquisar na web", ligados de fábrica.
+- Testes: `tests/host/test_agent.cpp` e `test_agent.py` (argumentos, funções, melodias, lembretes, memória, pastas permitidas), `tests/host/providers.sh` (pedidos e respostas em fluxo dos dois provedores, no CI) e as telas novas no simulador.
+
+### Alterado
+
+- Com "Agir no aparelho" ligado, o Chat envia ao provedor o nome configurado, a hora, o estado do aparelho, a memória e o resultado de cada função usada.
+- Uma linha da resposta em fluxo pode ter até 1 MB, por causa dos resultados de pesquisa.
+- Versão 1.1.0-rc.6.
+
 ## 1.1.0-rc.5 — 2026-12-31
 
 Conversar por voz: o aplicativo "Bate-papo" ouve, responde em voz alta e volta a ouvir, e o Chat lê em voz alta a resposta do que foi ditado. Testado no simulador e contra um servidor WebSocket de teste; ainda não na placa nem com uma chave real.

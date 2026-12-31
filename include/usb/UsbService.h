@@ -91,6 +91,14 @@ class UsbService {
   // Sends a recording to the assistant and takes ownership of `wav` (freed
   // with heap_caps_free when no longer needed, also when this returns false).
   bool startVoice(uint8_t* wav, size_t bytes, const char*& error);
+  // Sends a request of the AI ({"tool": …, "input": …}); it then goes like a
+  // voice command: voiceStatus(), replyVoice(), cancelVoice().
+  bool startTask(const PString& json, const char*& error);
+  bool assistantTasks() const { return assistantConnected() && assistantTasks_; }
+  // A voice command or a request that has not ended.
+  bool commandActive() const;
+  // Text or picture that came with the current state; hands it over.
+  bool takeData(voice::DataKind& kind, PString& out);
   void replyVoice(bool accept) { voiceReply_ = accept ? 1 : 2; }
   // Drops the command: stops the audio, or tells the assistant to stop.
   void cancelVoice();
@@ -108,6 +116,7 @@ class UsbService {
   bool pressRelease(uint8_t modifiers, uint8_t key, uint32_t holdMs);
   void publish();
   void publishVoice();
+  bool startCommand(uint8_t* data, size_t bytes, xfer::Type offer, const char*& error);
 
   SpiBus* bus_{nullptr};
   Prefs prefs_{};
@@ -144,8 +153,12 @@ class UsbService {
   voice::Link* voice_{nullptr};
   uint8_t* voiceWav_{nullptr};  // handed over by startVoice()
   size_t voiceBytes_{0};
+  xfer::Type voiceOffer_{xfer::Type::kVoiceOffer};
   volatile uint8_t voiceReply_{0};  // 1 = do it, 2 = cancel
   volatile bool assistantSeen_{false};
+  volatile bool assistantTasks_{false};
   uint32_t voiceVersion_{0};
   voice::Status voiceStatus_{};
+  PString voiceData_;
+  voice::DataKind voiceDataKind_{voice::DataKind::kText};
 };

@@ -36,6 +36,21 @@ struct LiveConfig {
   const char* model{""};
   const char* voice{""};
   PString system;
+  PString tools;  // JSON array of the functions, or empty
+};
+
+// A function that Gemini asked for.  It says nothing else until answered.
+struct LiveCall {
+  PString id;
+  PString name;
+  PString input;  // JSON object
+};
+
+struct LiveResult {
+  PString id;
+  PString name;
+  PString text;
+  bool failed{false};
 };
 
 // The network under a conversation.
@@ -74,6 +89,14 @@ class LiveSession : private JsonStream::Handler, private ws::Reader::Handler {
   size_t pushMic(const int16_t* samples, size_t count) { return mic_.write(samples, count * 2) / 2; }
   void endUtterance() { flushMic_ = true; }  // the person is done talking
   void skipAnswer();                         // silence the current answer
+  // Functions to carry out; false when there are none.  Forgets the ones of a
+  // connection that ended.  `ticket` goes back with the answer.
+  bool takeCalls(PVector<LiveCall>& calls, uint32_t& ticket);
+  bool callsWaiting() const { return callsWaiting_.load(); }
+  // Gemini gave up on them, or the connection they came from is gone.
+  bool callsVoid(uint32_t ticket) const { return ticket != ticket_.load(); }
+  // Sends the results; `before` are whole messages to send first (pictures).
+  void answerCalls(uint32_t ticket, const PVector<LiveResult>& results, PVector<PString>&& before);
   // Transcripts since the last call.
   bool take(PString& heard, PString& said);
 
@@ -86,20 +109,27 @@ class LiveSession : private JsonStream::Handler, private ws::Reader::Handler {
   bool modelMissing() const;
   // Why the server closed, in Portuguese.
   void describe(PString& out) const;
+  // The server ended the connection, and not because of the key.
+  bool refused() const;
   static void buildSetup(PString& out, const LiveConfig& config, const PString& handle);
+  static void buildToolResponse(PString& out, const PVector<LiveResult>& results);
 
  private:
   static constexpr size_t kMicChunk = 3200;  // 100 ms
+  static constexpr size_t kMaxInput = 96 * 1024;
+  static constexpr size_t kMaxCalls = 8;
 
   void onString(const char* path, const char* text, size_t length, bool last) override;
   void onLiteral(const char* path, const char* text) override;
   void onObject(const char* path) override;
   void onData(const char* data, size_t length) override { json_.feed(data, length); }
-  void onMessageEnd() override { json_.reset(); }
+  void onMessageEnd() override;
   void onControl(uint8_t opcode, const uint8_t* payload, size_t length) override;
 
   bool send(uint8_t opcode, PString& payload);
   bool sendMic();
+  bool sendAnswers();
+  void voidCalls();
   void goodbye();
   bool skipping() const { return skipId_.load() == turnId_.load(); }
   void closeTurn();
@@ -112,6 +142,12 @@ class LiveSession : private JsonStream::Handler, private ws::Reader::Handler {
   std::mutex lock_;
   PString heard_;
   PString said_;
+  PVector<LiveCall> calls_;     // under lock_, like the two above
+  PVector<PString> outbox_;
+  std::atomic<bool> callsWaiting_{false};
+  std::atomic<bool> outboxFull_{false};
+  std::atomic<bool> owing_{false};  // Gemini waits for results
+  std::atomic<uint32_t> ticket_{0};
   std::atomic<bool> ready_{false};
   std::atomic<bool> turnOpen_{false};
   std::atomic<bool> flushMic_{false};
@@ -126,6 +162,7 @@ class LiveSession : private JsonStream::Handler, private ws::Reader::Handler {
   PString handle_;
   PString nextHandle_;
   PString message_;
+  PVector<LiveCall> incoming_;  // of the message being read
   bool everReady_{false};
   bool goAway_{false};
   bool closed_{false};

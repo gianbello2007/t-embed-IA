@@ -100,6 +100,19 @@ int main(int argc, char** argv) {
   int16_t expected = 0;
   while (!over.load()) {
     live.take(heard, said);
+    PVector<voice::LiveCall> calls;
+    uint32_t ticket = 0;
+    if (live.takeCalls(calls, ticket)) {  // a picture larger than the socket's buffer goes first
+      PVector<voice::LiveResult> results(1);
+      results[0].id = calls[0].id;
+      results[0].name = calls[0].name;
+      results[0].text = calls[0].input;
+      PVector<PString> pictures(1);
+      pictures[0] = "{\"realtimeInput\":{\"video\":{\"mimeType\":\"image/jpeg\",\"data\":\"";
+      pictures[0].append(400000, 'A');
+      pictures[0] += "\"}}}";
+      live.answerCalls(ticket, results, std::move(pictures));
+    }
     if (live.ready() && asked == live.turns() && asked < 2) {
       std::vector<int16_t> mic(12000);
       for (int16_t& s : mic) s = next++;

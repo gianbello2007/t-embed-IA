@@ -232,11 +232,55 @@ Abra Início → Hardware Lab (ou `lab` no terminal).
 | MicroSD: pastas | Apagar uma pasta vazia do sistema no PC, voltar e "Criar pastas que faltam" | 16 de 16 |
 | Sair de cada seção | Sair de cada tela com o botão voltar | microfone, alto-falante, campo NFC, receptor CC1101 e IR desligados (PSRAM volta ao nível de antes em Sistema) |
 
+## Agente no Chat
+
+Repita com o Claude e com o Gemini. Precisa de Wi-Fi, chave e MicroSD.
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| LEDs e som | "Pisque os LEDs de verde por 10 segundos e toque uma melodia de vitória" | os dois acontecem, a lista de ações aparece na conversa, os LEDs voltam ao normal sozinhos |
+| Ajustes | "Baixe o brilho para 30% e o volume para 40%" | os valores mudam e continuam assim em Configurações |
+| Timer | "Me avise em 1 minuto para olhar o forno"; saia do Chat e deixe a tela desligar | no horário, a tela acende, toca, os LEDs piscam e o texto aparece; "Mais 5 min" adia |
+| Lembrete depois de desligar | Crie um lembrete para dali a 5 min, desligue a placa e ligue antes da hora | o lembrete continua no app Lembretes e toca (depois de a placa acertar a hora pelo Wi-Fi) |
+| Confirmação | "Calcule em Python os 20 primeiros números primos" | a placa mostra o pedido e o código; "Fazer" roda e a resposta traz o resultado certo |
+| Recusa | Peça para apagar um arquivo e escolha "Cancelar" | o arquivo continua lá e a IA diz que não apagou |
+| Arquivos | "Escreva um resumo disso em um arquivo e depois leia de volta" | o arquivo aparece em Arquivos com o texto |
+| Memória | "Lembre que prefiro respostas curtas"; abra uma conversa nova e pergunte o que ela sabe | a memória aparece na conversa nova; "esqueça isso" apaga |
+| NFC | "Que cartão é este?" e aproxime um cartão | identificador e tipo iguais aos do Hardware Lab |
+| Web | "Qual foi a notícia de hoje sobre o ESP32?" | resposta com fontes; no Gemini sem plano pago, um aviso claro de que a pesquisa não está disponível |
+| Interromper | Aperte o botão de usuário no meio de uma ação longa (cartão NFC, por exemplo) | a ação para e a conversa continua utilizável |
+| Desligar | Configurações → IA → "Agir no aparelho" desligado, e repita o primeiro teste | a IA só responde em texto e nada muda na placa |
+
+### No computador
+
+Precisa do Windows com o T-Embed PC da mesma versão aberto e do cabo USB.
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Ligar | Com o modo USB desligado, "abra o Chrome e pesquise receita de pão" | a placa pergunta se liga ao computador; "Fazer" liga e a busca abre no Chrome |
+| Sem o programa | Feche o T-Embed PC e repita | a placa pede para abri-lo; ao abrir, o pedido continua sozinho |
+| Ver a tela | Deixe uma mensagem de erro na tela e pergunte "que erro é este?" | a placa pede confirmação; a resposta fala do que está na tela. Anote o tempo |
+| Recusar | Repita e escolha "Cancelar" | nada é enviado e a IA diz que não viu a tela |
+| Texto copiado | Copie um parágrafo e peça "resuma o que eu copiei" | confirmação e resumo certo |
+| Colar | Com o Bloco de Notas na frente, "escreva aqui um e-mail pedindo mais prazo" | a placa mostra o texto inteiro; "Fazer" cola com acentos e quebras de linha |
+| Salvar | "Faça uma planilha com estes gastos e salve no computador" | arquivo novo em `Documentos\T-Embed AI`; repetir cria outro, sem trocar o primeiro |
+| Tirar o cabo | Puxe o cabo durante um pedido | a ação falha com o motivo e a conversa continua utilizável |
+
+### No Bate-papo
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Ação simples | "Acenda os LEDs de azul por dez segundos" | os LEDs acendem e o Gemini conta que fez, em voz alta |
+| Confirmação | "Apague o arquivo tal" e escolha "Cancelar" | a pergunta aparece na tela; o arquivo fica e ele diz que não apagou |
+| Cancelar | "Que cartão é este?" e aperte o botão sem aproximar nada | só a ação para; ele responde e volta a ouvir |
+| Computador | Com o T-Embed PC aberto, "abra o YouTube no computador" e "que erro é este na minha tela?" | a página abre; ele descreve o que está na tela |
+| Sem plano pago | Conta gratuita do Gemini, com "Pesquisar na web" ligado | a conversa funciona mesmo assim |
+
 ## Protocolo de teste físico da Fase 9
 
 | Teste | Procedimento | Critério de aprovação |
 | --- | --- | --- |
-| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.1.0-rc.5" |
+| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.1.0-rc.8" |
 | Reinício pelo sistema | Sistema → Reiniciar (apertar duas vezes) | volta ao Início; Último reinício "reinício pelo sistema" |
 | Relatório | Sistema → Salvar relatório de diagnóstico; `diag` no terminal; `diag` no console serial | arquivo em `LOGS/diagnostico-….txt` com as seções Inicialização, Memória, Tela, MicroSD, Energia, Rede e IA, Barramentos; sem senha, chave, nome de rede ou MAC |
 | Pilhas | No relatório, após usar Chat, um script e o USB | nenhuma tarefa com menos de 1024 B de pilha livre (anotar os valores) |

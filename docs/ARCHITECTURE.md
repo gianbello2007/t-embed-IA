@@ -14,10 +14,11 @@ src/
   core/       System (boot e laço principal), AppManager (pilha de apps, transições, barra de status, toasts), HealthMonitor (reinícios, modo de segurança, watchdog, memória, log do sistema, relatório), PowerManager (tela escurecida/desligada, CPU), HealthPolicy, PowerPolicy e DiagReport (lógica pura, testada no computador)
   hardware/   placa, SPI, display, entrada (encoder por interrupção, tarefa própria), LEDs, MicroSD, bateria, sondagem I2C, microfone PDM, alto-falante I2S, IR, PN532, CC1101 (só recepção), nRF24 (sonda), teste do MicroSD
   lab/        lógica do Hardware Lab sem hardware: IrCodec, Pn532Protocol, RadioMath, PowerStatus, AudioTools (tons e medidor de nível), SdPattern
-  services/   Wi-Fi, console USB, configurações (NVS), relógio (NTP), FileOps (operações no MicroSD, diário, jobs em fatias)
+  services/   Wi-Fi, console USB, configurações (NVS), relógio (NTP), lembretes (NVS), FileOps (operações no MicroSD, diário, jobs em fatias)
   net/        HttpsClient (TLS com pacote de CAs embutido, corpo em streaming, SSE/chunked)
   voice/      conversa falada: fila de som (PcmRing), base64, JSON em fluxo e WebSocket (Codec), sessão com a Live API (LiveSession); lógica pura, testada no computador
   ai/         AiConfig (preferências e chaves na NVS), AiService (tarefa de rede), ClaudeProvider, GeminiProvider, histórico JSONL, CodeBlocks (blocos de código das respostas)
+  agent/      o que a IA pode fazer na placa: declaração das funções (ToolSpecs), leitura dos argumentos (JsonArgs), melodias, efeitos dos LEDs, lembretes, memória e permissão de pastas (lógica pura, testada no computador); Toolbox (executa uma função por vez) e Signals (LEDs e sons)
   terminal/   CommandLine (separação de argumentos, resolução de caminhos)
   usb/        KeyLayout (texto → teclas HID por layout), TransferProtocol (quadros, CRC, envio stop-and-wait), UsbService (troca de PHY, tarefas de digitação e de envio)
   script/     ScriptApi (interface C dos motores), PythonEngine (MicroPython), JsEngine (QuickJS-ng), ScriptSandbox (caminhos permitidos), ScriptRunner (tarefa do script e host)
@@ -87,6 +88,15 @@ System::tick (sem bloqueio):
 - `AiService` é a única tarefa extra (núcleo 0, 16 KB de pilha, prioridade 2). Recebe um pedido por vez (chat, transcrição, lista de modelos, bate-papo falado ou leitura em voz alta), publica o estado em uma variável atômica e acumula o texto recebido sob mutex. A UI nunca espera a rede: ela lê o texto parcial a cada quadro.
 - `HttpsClient` escreve o corpo em duas passagens (contagem e envio) e lê anexos do MicroSD em blocos, sempre com o `SpiBus` travado, porque o MicroSD divide o barramento com o display.
 - Detalhes de endpoints, modelos e chaves em [API_INTEGRATION.md](API_INTEGRATION.md).
+
+### Agente
+
+- O `ChatApp` conduz a volta: manda o pedido com as funções, recebe as chamadas, entrega uma por vez à `Toolbox`, devolve os resultados e pede a continuação, até a IA terminar ou chegar a 15 rodadas.
+- A `Toolbox` roda no laço principal, sem bloquear: cada função termina na hora ou avança a cada `tick` (script, NFC, rádio, busca de redes, pesquisa). Só ela decide o que precisa de confirmação; a resposta da IA nunca pula essa etapa.
+- As funções do computador vão pelo cabo: a `Toolbox` manda o pedido com `UsbService::startTask`, o `VoiceLink` acompanha o andamento, junta os dados que voltam (texto ou JPEG) e mostra a pergunta do T-Embed PC, que é quem executa e decide o que confirmar.
+- No Bate-papo, quem conduz é a `TalkApp`: a `LiveSession` copia os argumentos como vieram, entrega as chamadas ao laço principal e manda os resultados na tarefa de rede. Um número por conexão impede que um resultado antigo vá para uma sessão nova.
+- `ReminderService` guarda os lembretes na NVS e o `AlertApp` abre sozinho na hora marcada, mesmo com a tela desligada.
+- Funções, limites e segurança em [AGENT.md](AGENT.md).
 
 ### Arquivos e escrita segura
 
@@ -207,4 +217,4 @@ Tema escuro quente (`include/ui/Theme.h`): fundo quase preto, texto creme, um s�
 
 ## Próximo marco
 
-As fases 0 a 9 estão completas no código (1.1.0-rc.5). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.
+As fases 0 a 9 estão completas no código (1.1.0-rc.8). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.

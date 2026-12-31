@@ -13,7 +13,8 @@ FLAGS=(-std=gnu++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=al
 # tests' C++17.
 for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagReport.cpp src/lab/*.cpp \
            src/editor/*.cpp src/text/*.cpp src/terminal/CommandLine.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp \
-           src/voice/*.cpp src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
+           src/voice/*.cpp src/agent/JsonArgs.cpp src/agent/LedShow.cpp src/agent/Melody.cpp src/agent/Notebook.cpp src/agent/ReminderBook.cpp \
+           src/agent/ToolSpecs.cpp src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
   g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
 done
 for header in hardware/EncoderLogic.h services/WiFiLogic.h net/TlsError.h; do
@@ -62,6 +63,8 @@ python3 tests/host/test_transfer.py "$OUT/cdc_sim"
 # The same for voice commands, against the real PC assistant (pc/tembed_pc)
 # with a fake speech recogniser and a fake computer.
 python3 tests/pc/test_voice.py "$OUT/cdc_sim"
+# And for what the AI of the board asks of the computer.
+python3 tests/pc/test_task.py "$OUT/cdc_sim"
 
 # Spoken conversation: queues, base64, streaming JSON, WebSocket frames and a
 # whole session; then the same code over a socket against a real WebSocket
@@ -78,6 +81,12 @@ elif [ "${REQUIRE_RUNTIMES:-0}" = "1" ]; then
 else
   echo "live conversation over a socket skipped (pip install websockets)"
 fi
+
+# AI agent: tool arguments and declarations, melodies, lights, reminders.
+g++ "${FLAGS[@]}" tests/host/test_agent.cpp src/agent/JsonArgs.cpp src/agent/LedShow.cpp src/agent/Melody.cpp src/agent/Notebook.cpp \
+    src/agent/ReminderBook.cpp src/agent/ToolSpecs.cpp src/voice/Codec.cpp src/lab/AudioTools.cpp -o "$OUT/test_agent"
+"$OUT/test_agent"
+python3 tests/host/test_agent.py "$OUT/test_agent"
 
 # Hardware Lab logic: IR frames, PN532 frames, radio math, charger and gauge
 # decoding, test tones, level meter, MicroSD pattern.

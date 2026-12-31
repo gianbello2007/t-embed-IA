@@ -17,7 +17,7 @@ class ClaudeProvider : public AiProvider {
   void writeChat(BodySink& sink, const Conversation& conversation,
                  const AiRequestSettings& settings) const override;
   void beginStream(const AiRequestSettings& settings) override;
-  bool onEvent(const String& event, const String& data, AiReply& reply,
+  bool onEvent(const PString& event, const PString& data, AiReply& reply,
                const DeltaFn& delta) override;
   void endStream(AiReply& reply) override;
   bool describeError(int status, const String& body, const AiRequestSettings& settings,
@@ -31,14 +31,20 @@ class ClaudeProvider : public AiProvider {
   static bool supportsFallback(const char* model);
 
  private:
-  enum class Kind : uint8_t { kText, kThinking, kRaw };
+  enum class Kind : uint8_t { kText, kThinking, kCall, kServerCall, kRaw };
   struct Block {
     Kind kind{Kind::kText};
     bool fallback{false};
     PString text;       // text, or the (possibly empty) thinking summary
     PString signature;  // thinking
-    PString raw;        // redacted_thinking, fallback and unknown blocks, verbatim
+    PString raw;        // redacted_thinking, fallback and unknown blocks, verbatim;
+                        // of a call, everything but its input
+    PString input;      // of a call: JSON, arriving in pieces
+    PString citations;  // of a text: JSON objects separated by commas
+    PString id;         // of a kCall
+    PString name;
   };
   PVector<Block> blocks_;
   PString requested_;
+  PVector<PString> sources_;  // sites cited
 };

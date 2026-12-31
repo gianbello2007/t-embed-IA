@@ -7,6 +7,7 @@ Uso: python tests/pc/windows_check.py <pasta para as imagens>
 
 import ctypes
 import http.server
+import io
 import os
 import re
 import sys
@@ -122,6 +123,74 @@ def check_keys(computer):
     shot("pasta")
 
 
+def check_agent(computer):
+    """Os pedidos da IA da placa, sem a placa."""
+    import json
+    import tempfile
+
+    from tembed_pc import tasks
+
+    def ask(tool, **data):
+        task = tasks.read(json.dumps({"tool": tool, "input": data}).encode())
+        answer = task.run(computer, lambda *step: None)
+        print(f"  {task.label}: {ascii(answer.detail)}")
+        return answer
+
+    # Um texto com acento, emoji e várias linhas passa inteiro pela área de transferência.
+    text = "Olá, ação! 😀\nsegunda linha\n\tterceira"
+    ask("escrever_no_computador", texto=text, modo="copiar")
+    assert computer.copied() == text, ascii(computer.copied())
+    assert text in ask("consultar_computador", o_que="texto_copiado").text
+
+    # O que um gerenciador de senhas copia fica de fora.
+    with windows._Clipboard():
+        secret = windows.user32.RegisterClipboardFormatW(windows.SECRET_FORMAT)
+        handle = windows.kernel32.GlobalAlloc(0x0002, 4)
+        assert windows.user32.SetClipboardData(secret, handle)
+    try:
+        computer.copied()
+    except actions.ActionError as error:
+        print("  secreto:", ascii(str(error)))
+    else:
+        raise AssertionError("leu um texto marcado como secreto")
+
+    # Colar vai para a janela da frente.
+    ask("agir_no_computador", acoes=[{"tipo": "abrir_app", "alvo": "bloco de notas"}])
+    ask("escrever_no_computador", texto="colado pela IA", modo="colar")
+    time.sleep(1)
+    computer.run(actions.build("atalho", "selecionar tudo"))
+    computer.run(actions.build("atalho", "copiar"))
+    time.sleep(0.5)
+    assert "colado pela IA" in computer.copied(), ascii(computer.copied())
+    shot("agente")
+
+    seen = ask("consultar_computador", o_que="janelas")
+    print("   ", ascii(seen.text[:400]))
+    assert "- " in seen.text
+    assert "bloco de notas" in seen.text.lower() or "notepad" in seen.text.lower()
+    assert len(ask("consultar_computador", o_que="programas").text) > 100
+    state = ask("consultar_computador", o_que="sistema").text
+    print("   ", ascii(state))
+    assert "Memória" in state and "Disco" in state and "Ligado há" in state
+
+    from PIL import Image
+
+    screen = ask("ver_tela_do_computador")
+    picture = Image.open(io.BytesIO(screen.image))
+    print(f"    tela {picture.size}, {len(screen.image) // 1024} KB")
+    assert picture.format == "JPEG" and max(picture.size) <= windows.SCREEN_SIDE
+    assert len(picture.convert("L").getcolors(256) or []) > 4, "a imagem saiu vazia"
+
+    with tempfile.TemporaryDirectory() as folder:
+        computer.folder = os.path.join(folder, "T-Embed AI")
+        for _ in range(2):
+            ask("escrever_no_computador", texto="a;ção", modo="arquivo", nome="notas.csv")
+        names = sorted(os.listdir(computer.folder))
+        assert len(names) == 2 and "notas.csv" in names, names
+        with open(os.path.join(computer.folder, "notas.csv"), "rb") as saved:
+            assert saved.read() == b"\xef\xbb\xbf" + "a;ção".encode()
+
+
 def check_speech():
     recognizer = Recognizer()
     started = time.monotonic()
@@ -162,6 +231,7 @@ def main():
     for name, check in (("aplicativos", lambda: check_apps(computer)), ("teclado", lambda: check_typing(computer)),
                         ("navegador", lambda: check_browser(computer)), ("primeiro resultado", lambda: look_first_result(computer)),
                         ("volume e pastas", lambda: check_keys(computer)),
+                        ("pedidos da IA", lambda: check_agent(computer)),
                         ("fala", check_speech), ("janela", check_window)):
         print(f"== {name}", flush=True)
         try:

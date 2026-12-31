@@ -54,6 +54,7 @@ void LiveSession::begin(uint8_t* micMemory, size_t micCapacity, bool resume) {
   turns_ = 0;
   interruptions_ = 0;
   skipId_ = 0;
+  voidCalls();
   if (!resume) handle_.clear();
 }
 
@@ -74,6 +75,36 @@ bool LiveSession::take(PString& heard, PString& said) {
   return true;
 }
 
+bool LiveSession::takeCalls(PVector<LiveCall>& calls, uint32_t& ticket) {
+  if (!callsWaiting_.load()) return false;
+  std::lock_guard<std::mutex> guard(lock_);
+  calls.clear();
+  calls.swap(calls_);
+  ticket = ticket_.load();
+  callsWaiting_ = false;
+  return !calls.empty();
+}
+
+void LiveSession::answerCalls(uint32_t ticket, const PVector<LiveResult>& results, PVector<PString>&& before) {
+  PString answer;
+  buildToolResponse(answer, results);
+  std::lock_guard<std::mutex> guard(lock_);
+  if (ticket != ticket_.load()) return;
+  for (PString& message : before) outbox_.push_back(std::move(message));
+  outbox_.push_back(std::move(answer));
+  outboxFull_ = true;
+}
+
+void LiveSession::voidCalls() {
+  std::lock_guard<std::mutex> guard(lock_);
+  calls_.clear();
+  outbox_.clear();
+  callsWaiting_ = false;
+  outboxFull_ = false;
+  owing_ = false;
+  ++ticket_;
+}
+
 // --------------------------------------------------------------- network
 
 void LiveSession::buildSetup(PString& out, const LiveConfig& config, const PString& handle) {
@@ -86,7 +117,12 @@ void LiveSession::buildSetup(PString& out, const LiveConfig& config, const PStri
   appendJson(out, config.voice);
   out += "}}}},\"systemInstruction\":{\"parts\":[{\"text\":";
   appendJson(out, config.system.c_str());
-  out += "}]},\"realtimeInputConfig\":{\"automaticActivityDetection\":{\"silenceDurationMs\":700}},"
+  out += "}]}";
+  if (!config.tools.empty()) {
+    out += ",\"tools\":";
+    out += config.tools;
+  }
+  out += ",\"realtimeInputConfig\":{\"automaticActivityDetection\":{\"silenceDurationMs\":700}},"
          "\"inputAudioTranscription\":{},\"outputAudioTranscription\":{},"
          "\"contextWindowCompression\":{\"slidingWindow\":{}},\"sessionResumption\":{";
   if (!handle.empty()) {
@@ -94,6 +130,21 @@ void LiveSession::buildSetup(PString& out, const LiveConfig& config, const PStri
     appendJson(out, handle.c_str());
   }
   out += "}}}";
+}
+
+void LiveSession::buildToolResponse(PString& out, const PVector<LiveResult>& results) {
+  out.assign("{\"toolResponse\":{\"functionResponses\":[");
+  for (size_t i = 0; i < results.size(); ++i) {
+    const LiveResult& r = results[i];
+    out += i > 0 ? ",{\"id\":" : "{\"id\":";
+    appendJson(out, r.id.c_str());
+    out += ",\"name\":";
+    appendJson(out, r.name.c_str());
+    out += r.failed ? ",\"response\":{\"error\":" : ",\"response\":{\"result\":";
+    appendJson(out, r.text.c_str());
+    out += "}}";
+  }
+  out += "]}}";
 }
 
 bool LiveSession::send(uint8_t opcode, PString& payload) {
@@ -108,6 +159,23 @@ bool LiveSession::send(uint8_t opcode, PString& payload) {
 void LiveSession::goodbye() {
   message_.assign("\x03\xE8", 2);  // 1000: normal closure
   send(ws::kClose, message_);
+}
+
+bool LiveSession::sendAnswers() {
+  while (outboxFull_.load()) {
+    PString next;
+    {
+      std::lock_guard<std::mutex> guard(lock_);
+      if (!outbox_.empty()) {
+        next.swap(outbox_.front());
+        outbox_.erase(outbox_.begin());
+      }
+      outboxFull_ = !outbox_.empty();
+      if (outbox_.empty()) owing_ = false;
+    }
+    if (!next.empty() && !send(ws::kText, next)) return false;
+  }
+  return true;
 }
 
 bool LiveSession::sendMic() {
@@ -138,6 +206,7 @@ LiveSession::End LiveSession::run(LiveTransport& link, const LiveConfig& config,
   everReady_ = goAway_ = closed_ = failed_ = false;
   closeCode_ = 0;
   closeReason_.clear();
+  incoming_.clear();
   closeTurn();
 
   PString setup;
@@ -170,12 +239,12 @@ LiveSession::End LiveSession::run(LiveTransport& link, const LiveConfig& config,
       if (now - started > kSetupTimeoutMs) break;
       continue;
     }
-    if (goAway_ && !turnOpen_.load()) {
+    if (goAway_ && !turnOpen_.load() && !owing_.load()) {
       goodbye();
       end = End::kReconnect;
       break;
     }
-    if (!sendMic()) break;
+    if (!sendAnswers() || !sendMic()) break;
     if (now - heardAt > kLostAfterMs) break;
     if (now - heardAt > kPingAfterMs && now - pingAt > kPingAfterMs) {
       pingAt = now;
@@ -185,6 +254,7 @@ LiveSession::End LiveSession::run(LiveTransport& link, const LiveConfig& config,
   }
   ready_ = false;
   closeTurn();
+  voidCalls();  // the next connection does not know them
   link_ = nullptr;
   return end;
 }
@@ -215,7 +285,27 @@ void LiveSession::onObject(const char* path) {
     ready_ = true;
   } else if (strcmp(path, "goAway") == 0) {
     goAway_ = true;
+  } else if (strcmp(path, "toolCall.functionCalls") == 0) {
+    incoming_.emplace_back();
+  } else if (strcmp(path, "toolCall.functionCalls.args") == 0 && !incoming_.empty()) {
+    json_.capture(incoming_.back().input, kMaxInput);
+  } else if (strcmp(path, "toolCallCancellation") == 0) {
+    voidCalls();
   }
+}
+
+void LiveSession::onMessageEnd() {
+  json_.reset();
+  if (incoming_.empty()) return;
+  if (incoming_.size() > kMaxCalls) incoming_.resize(kMaxCalls);
+  {
+    std::lock_guard<std::mutex> guard(lock_);
+    calls_.swap(incoming_);
+    owing_ = true;
+    callsWaiting_ = true;
+  }
+  incoming_.clear();
+  closeTurn();  // nothing more is said until the results arrive
 }
 
 void LiveSession::onLiteral(const char* path, const char* text) {
@@ -249,6 +339,10 @@ void LiveSession::onString(const char* path, const char* text, size_t length, bo
     if (skipping()) return;
     std::lock_guard<std::mutex> guard(lock_);
     said_.append(text, length);
+  } else if (strcmp(path, "toolCall.functionCalls.id") == 0) {
+    if (!incoming_.empty()) incoming_.back().id.append(text, length);
+  } else if (strcmp(path, "toolCall.functionCalls.name") == 0) {
+    if (!incoming_.empty()) incoming_.back().name.append(text, length);
   } else if (strcmp(path, "sessionResumptionUpdate.newHandle") == 0) {
     nextHandle_.append(text, length);
     if (last) {
@@ -260,6 +354,8 @@ void LiveSession::onString(const char* path, const char* text, size_t length, bo
     if (last) failed_ = true;
   }
 }
+
+bool LiveSession::refused() const { return (closed_ || failed_) && !contains(closeReason_, "API key"); }
 
 bool LiveSession::modelMissing() const {
   return !everReady_ && (contains(closeReason_, "not found") || contains(closeReason_, "not supported"));

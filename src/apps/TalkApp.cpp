@@ -2,7 +2,11 @@
 
 #include <time.h>
 
+#include "agent/Signals.h"
+#include "agent/ToolSpecs.h"
+#include "agent/Toolbox.h"
 #include "ai/AiConfig.h"
+#include "ai/AiProvider.h"
 #include "ai/AiService.h"
 #include "core/AppManager.h"
 #include "hardware/Microphone.h"
@@ -16,6 +20,7 @@ namespace {
 constexpr size_t kPrebuffer = voice::kSpeechRate * 2 * 3 / 10;  // 300 ms
 constexpr uint32_t kEchoMs = 200;            // let the room go quiet before listening
 constexpr uint32_t kAnswerTimeoutMs = 9000;  // nothing came back: listen again
+constexpr uint32_t kResultTimeoutMs = 30000;  // the same after a function: there may be a picture to look at
 constexpr uint32_t kSilenceMs = 90000;       // an open microphone costs quota
 constexpr int kVolumeStep = 5;
 
@@ -26,6 +31,10 @@ const char kPrompt[] =
     "quando pedirem detalhes, uma história ou uma explicação. Tudo o que você diz é ouvido, não lido: nada de "
     "listas, títulos, símbolos, código ou endereços. Faça perguntas de volta quando ajudar a conversa, sem exagero. "
     "Se não entender o áudio, peça para repetir em vez de adivinhar. Se não souber algo, diga que não sabe.";
+
+const char kActingPrompt[] =
+    " Enquanto uma ferramenta funciona você fica em silêncio; antes de uma que demora ou que pede a confirmação da "
+    "pessoa, avise em poucas palavras o que vai fazer. Depois conte o resultado falando, sem ler listas inteiras.";
 
 uint32_t nowSeconds() {
   const time_t now = time(nullptr);
@@ -60,6 +69,7 @@ void TalkApp::onEnter() {
 void TalkApp::onExit() {
   if (stage_ == Stage::kTalking) {
     commit();
+    if (turn_ == Turn::kActing) save();
     hangUp();
   }
   restart_ = false;
@@ -70,6 +80,8 @@ void TalkApp::onExit() {
 
 // Stops the sound at once; the connection closes in the background.
 void TalkApp::hangUp() {
+  if (turn_ == Turn::kActing) services_->toolbox->cancel();
+  turn_ = Turn::kConnecting;
   mic_->stopStream();
   speaker_->stop();
   services_->rgb->setActivity(false, 0);
@@ -78,6 +90,7 @@ void TalkApp::hangUp() {
 }
 
 void TalkApp::service() {
+  if (stage_ == Stage::kTalking && turn_ == Turn::kActing) serviceActing();
   if (!closing_ || !ai_->finished()) return;
   closing_ = false;
   ai_->acknowledge();
@@ -90,6 +103,13 @@ void TalkApp::service() {
 
 PString TalkApp::systemPrompt() const {
   PString prompt(kPrompt);
+  if (config_->prefs().actions) {  // the context has the name and the time
+    prompt += agent::kAgentPrompt;
+    prompt += kActingPrompt;
+    prompt += '\n';
+    prompt += services_->toolbox->context(true);
+    return prompt;
+  }
   const char* name = services_->settings->data().userName;
   if (name[0] != '\0') {
     prompt += " A pessoa se chama ";
@@ -120,7 +140,11 @@ void TalkApp::start() {
     services_->apps->toast("A IA ainda está respondendo", theme::kWarning);
     return;
   }
-  if (!ai_->startTalk(systemPrompt(), !conversation_.messages.empty())) {
+  if (services_->toolbox->busy()) {
+    services_->apps->toast("A IA ainda está agindo no Chat", theme::kWarning);
+    return;
+  }
+  if (!ai_->startTalk(systemPrompt(), !conversation_.messages.empty(), config_->prefs().actions)) {
     const PString error = ai_->reply().error;
     ai_->acknowledge();
     finish("Não deu certo", error.c_str(), false);
@@ -130,6 +154,7 @@ void TalkApp::start() {
   said_.clear();
   for (float& bar : bars_) bar = 0;
   interruptions_ = turns_ = 0;
+  acted_ = false;
   speaker_->setVolume(config_->prefs().volume);
   stage_ = Stage::kTalking;
   turn_ = Turn::kConnecting;
@@ -149,6 +174,13 @@ void TalkApp::finish(const char* title, const char* message, bool good) {
 
 void TalkApp::listen() {
   speaker_->stop();
+  if (services_->toolbox->opening()) {  // Gemini was asked to open an app
+    commit();
+    hangUp();
+    finish("Até já!", "Clique para continuar a conversa.", true);
+    services_->toolbox->turnEnded();
+    return;
+  }
   if (!mic_->startStream()) {
     hangUp();
     finish("Não deu certo", mic_->error(), false);
@@ -161,6 +193,7 @@ void TalkApp::listen() {
 }
 
 bool TalkApp::answerReady() const {
+  if (services_->signals->sounding()) return false;  // a melody that it was asked for
   const size_t queued = ai_->speech().available();
   return queued >= kPrebuffer || (queued > 0 && !ai_->live().answering());
 }
@@ -187,11 +220,10 @@ void TalkApp::interrupt() {
   listen();
 }
 
-// Stores what was just said by both sides.
-void TalkApp::commit() {
+void TalkApp::commit(const PVector<voice::LiveCall>* calls) {
   trim(heard_);
   trim(said_);
-  if (heard_.empty() && said_.empty()) return;
+  if (heard_.empty() && said_.empty() && calls == nullptr) return;
   if (conversation_.messages.empty()) {
     conversation_.created = nowSeconds();
     conversation_.title = "Bate-papo";
@@ -203,22 +235,39 @@ void TalkApp::commit() {
       if (cut < heard_.size()) conversation_.title += "…";
     }
   }
-  ChatMessage person;
-  person.role = ChatRole::kUser;
-  person.text = heard_.empty() ? PString("(fala sem transcrição)") : heard_;
-  person.time = nowSeconds();
-  conversation_.messages.push_back(std::move(person));
-  if (!said_.empty()) {
+  if (!acted_ || !heard_.empty()) {
+    ChatMessage person;
+    person.role = ChatRole::kUser;
+    person.text = heard_.empty() ? PString("(fala sem transcrição)") : heard_;
+    person.time = nowSeconds();
+    conversation_.messages.push_back(std::move(person));
+  }
+  acted_ = calls != nullptr;
+  if (!said_.empty() || calls != nullptr) {
     ChatMessage answer;
     answer.role = ChatRole::kAssistant;
     answer.text = said_;
     answer.provider.assign(AiConfig::providerSlug(AiProviderId::kGemini));
     answer.model = ai_->jobModel();
     answer.time = nowSeconds();
+    if (calls != nullptr) {
+      for (const voice::LiveCall& call : *calls) {
+        ToolCall c;
+        c.id = call.id;
+        c.name = call.name;
+        c.input = call.input;
+        c.label = agent::Toolbox::describe(call.name, call.input);
+        answer.calls.push_back(std::move(c));
+      }
+    }
     conversation_.messages.push_back(std::move(answer));
   }
   heard_.clear();
   said_.clear();
+  if (calls == nullptr) save();  // otherwise when they are done
+}
+
+void TalkApp::save() {
   if (!store_->available()) return;
   conversation_.updated = nowSeconds();
   if (store_->save(conversation_)) {
@@ -226,6 +275,86 @@ void TalkApp::commit() {
   } else {
     services_->apps->toast("Falha ao salvar no MicroSD", theme::kError);
   }
+}
+
+// ------------------------------------------------------------- functions
+
+// Gemini stops until it has the results, and so does the microphone.
+void TalkApp::act() {
+  PVector<voice::LiveCall> calls;
+  if (!ai_->live().takeCalls(calls, ticket_)) return;
+  mic_->stopStream();
+  ai_->live().endUtterance();
+  commit(&calls);
+  turn_ = Turn::kActing;
+  turnAt_ = millis();
+  captionStart_ = 0;
+  call_ = 0;
+  services_->rgb->setActivity(true, theme::kLedAccent);
+  const ToolCall& first = conversation_.messages.back().calls[0];
+  services_->toolbox->start(first.name, first.input);
+  invalidate();
+}
+
+// Also with the confirmation on top of this screen.
+void TalkApp::serviceActing() {
+  agent::Toolbox& toolbox = *services_->toolbox;
+  if (ai_->finished()) {  // the conversation is over: tick() says so
+    toolbox.cancel();
+    turn_ = Turn::kConnecting;
+    save();
+    return;
+  }
+  if (!toolbox.done()) return;
+  PVector<ToolCall>& calls = conversation_.messages.back().calls;
+  ToolCall& call = calls[call_];
+  call.result = toolbox.result();
+  call.failed = toolbox.failed();
+  call.image = toolbox.image();
+  if (!toolbox.label().empty()) call.label = toolbox.label();
+  call.done = true;
+  invalidate();
+  if (++call_ < calls.size()) {
+    captionStart_ = 0;
+    toolbox.start(calls[call_].name, calls[call_].input);
+    return;
+  }
+  save();
+  answerCalls();
+}
+
+void TalkApp::answerCalls() {
+  voice::LiveSession& live = ai_->live();
+  turnAt_ = activeAt_ = millis();
+  if (live.callsVoid(ticket_)) {  // another connection: nobody waits for the result
+    turn_ = Turn::kConnecting;
+    return;
+  }
+  PVector<voice::LiveResult> results;
+  PVector<PString> pictures;
+  for (const ToolCall& call : conversation_.messages.back().calls) {
+    voice::LiveResult r;
+    r.id = call.id;
+    r.name = call.name;
+    r.text = call.result;
+    r.failed = call.failed;
+    results.push_back(std::move(r));
+    if (call.failed || call.image.path.empty()) continue;
+    // The Live API sees pictures as frames of a video.
+    PString picture("{\"realtimeInput\":{\"video\":{\"mimeType\":\"");
+    picture.reserve(call.image.size / 3 * 4 + 128);
+    picture += call.image.mime;
+    picture += "\",\"data\":\"";
+    PStringSink sink(picture);
+    sink.base64File(call.image.path.c_str(), call.image.size);
+    picture += "\"}}}";
+    pictures.push_back(std::move(picture));
+  }
+  turns_ = live.turns();
+  live.answerCalls(ticket_, results, std::move(pictures));
+  turn_ = Turn::kWaiting;
+  waitMs_ = kResultTimeoutMs;
+  services_->rgb->setActivity(true, theme::kLedInfo);
 }
 
 void TalkApp::feedMicrophone() {
@@ -277,6 +406,7 @@ bool TalkApp::handle(const InputEvent& event) {
       ai_->live().endUtterance();
       turn_ = Turn::kWaiting;
       turnAt_ = millis();
+      waitMs_ = kAnswerTimeoutMs;
       turns_ = ai_->live().turns();
       services_->rgb->setActivity(true, theme::kLedInfo);
     }
@@ -284,6 +414,10 @@ bool TalkApp::handle(const InputEvent& event) {
     return true;
   }
   if (event.type == InputEventType::kBackClick) {
+    if (turn_ == Turn::kActing) {
+      services_->toolbox->cancel();  // Gemini is told, and the conversation goes on
+      return true;
+    }
     commit();
     hangUp();
     finish("Até já!", saved_ ? "A conversa ficou guardada no Chat." : "Quando quiser, é só chamar.", true);
@@ -309,10 +443,12 @@ void TalkApp::tick() {
     if (!live.answering() && ai_->speech().available() == 0) speaker_->finishStream();
     if (!speaker_->playing()) {
       live.take(heard_, said_);
-      commit();
+      if (!live.callsWaiting()) commit();  // otherwise act() does it
       turn_ = Turn::kConnecting;  // listens again once the room is quiet
       turnAt_ = now;
     }
+  } else if (turn_ == Turn::kActing) {
+    activeAt_ = now;
   } else if (ai_->finished()) {
     // The server or the network ended it.
     const PString error = ai_->reply().error;
@@ -335,9 +471,13 @@ void TalkApp::tick() {
       speak();
       return;
     }
+    if (live.callsWaiting()) {  // once everything said before them was heard
+      if (ai_->speech().available() == 0) act();
+      return;
+    }
     if (turn_ == Turn::kConnecting && live.ready() && now - turnAt_ >= kEchoMs) listen();
-    if (turn_ == Turn::kWaiting && !live.answering() &&
-        (now - turnAt_ > kAnswerTimeoutMs || live.turns() != turns_)) {
+    if (turn_ == Turn::kWaiting && !live.answering() && !services_->signals->sounding() &&
+        (now - turnAt_ > waitMs_ || live.turns() != turns_)) {
       listen();
     }
     if (stage_ == Stage::kTalking && turn_ == Turn::kListening && now - activeAt_ > kSilenceMs) {
@@ -373,7 +513,8 @@ void TalkApp::drawIntro(Gfx& gfx) {
     gfx.hint("botão: voltar");
     return;
   }
-  gfx.text("Eu ouço, respondo em voz alta e passo a vez.", cx, top + 76, Font::kSmall, theme::kTextMuted, TC_DATUM);
+  gfx.text(config_->prefs().actions ? "Converse, ou peça para eu fazer algo."
+                                    : "Eu ouço, respondo em voz alta e passo a vez.", cx, top + 76, Font::kSmall, theme::kTextMuted, TC_DATUM);
   char voice[48];
   snprintf(voice, sizeof(voice), "Voz %s · %s", config_->voice().id, config_->voice().label);
   const int16_t half = gfx.textWidth(voice, Font::kSmall) / 2 + 22;
@@ -467,6 +608,12 @@ void TalkApp::drawTalking(Gfx& gfx) {
       color = theme::kInfo;
       mood = Mascot::Mood::kListening;  // the arms follow the voice
       break;
+    case Turn::kActing:
+      status = services_->toolbox->hint()[0] != '\0' ? services_->toolbox->hint() : "Agindo…";
+      hint = "botão: cancelar";
+      color = theme::kAccent;
+      mood = Mascot::Mood::kThinking;
+      break;
   }
   drawBars(gfx, cx, top + 28, color);
   mascot_.setMood(mood);
@@ -477,9 +624,13 @@ void TalkApp::drawTalking(Gfx& gfx) {
     snprintf(volume, sizeof(volume), "Volume %u%%", config_->prefs().volume);
     gfx.text(volume, cx, top + 50, Font::kSmall, theme::kText, TC_DATUM);
   } else {
-    gfx.text(status, cx, top + 50, Font::kSmall, theme::kTextMuted, TC_DATUM);
+    gfx.textFit(status, cx, top + 50, theme::kWidth - 24, Font::kSmall, theme::kTextMuted, TC_DATUM);
   }
-  if (turn_ == Turn::kSpeaking) {
+  if (turn_ == Turn::kActing) {
+    const PVector<ToolCall>& calls = conversation_.messages.back().calls;
+    const PString& label = calls[min(call_, calls.size() - 1)].label;
+    drawCaption(gfx, label, label.size(), top + 69, theme::kText);
+  } else if (turn_ == Turn::kSpeaking) {
     drawCaption(gfx, said_, spokenChars(), top + 69, theme::kText);
   } else {
     drawCaption(gfx, heard_, heard_.size(), top + 69, theme::kTextMuted);

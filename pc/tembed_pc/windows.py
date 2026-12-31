@@ -4,19 +4,25 @@ from __future__ import annotations
 
 import ctypes
 import difflib
+import io
 import json
 import os
+import platform
+import shutil
 import subprocess
 import time
 import winreg
 from ctypes import wintypes
 
-from .actions import FOLDERS, SHORTCUTS, Action, browser_key
+from .actions import FOLDERS, SHORTCUTS, Action, ActionError, browser_key
+from .link import MAX_DATA_BYTES, rx
 from .phrases import fold
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
+SCREEN_SIDE = 1568  # o Claude reduz imagens maiores que isso
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 KEYS = {
     "ctrl": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B, "enter": 0x0D, "tab": 0x09, "esc": 0x1B, "left": 0x25,
@@ -40,10 +46,6 @@ SPOKEN = {
     "loja": ("Microsoft Store",), "calendario": ("Calendário", "Calendar"), "relogio": ("Relógio", "Clock"),
     "terminal": ("Terminal", "Windows Terminal"), "prompt de comando": ("Prompt de Comando", "Command Prompt"),
 }
-
-
-class ActionError(Exception):
-    """Mensagem pronta para mostrar na placa e na janela."""
 
 
 # ------------------------------------------------------------------ teclado
@@ -119,6 +121,143 @@ def wait_new_window(before: int, app: str, limit: float = 6.0) -> None:
     raise ActionError("O programa não abriu a tempo, então não digitei nada.")
 
 
+# ------------------------------------------------------------------ texto copiado
+
+UNICODE_TEXT = 13  # CF_UNICODETEXT
+# Gerenciadores de senhas marcam assim o que copiam, para nenhum programa guardar.
+SECRET_FORMAT = "ExcludeClipboardContentFromMonitorProcessing"
+
+user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                                   *[ctypes.c_int] * 4, wintypes.HWND, wintypes.HANDLE, wintypes.HANDLE, wintypes.LPVOID]
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.DestroyWindow.argtypes = [wintypes.HWND]
+user32.OpenClipboard.argtypes = [wintypes.HWND]
+user32.GetClipboardData.argtypes = [wintypes.UINT]
+user32.GetClipboardData.restype = wintypes.HANDLE
+user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+user32.SetClipboardData.restype = wintypes.HANDLE
+user32.RegisterClipboardFormatW.argtypes = [wintypes.LPCWSTR]
+kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+kernel32.GlobalLock.restype = wintypes.LPVOID
+kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+
+
+class _Clipboard:
+    def __enter__(self):
+        # Sem uma janela dona, o Windows pode recusar SetClipboardData.
+        self.window = user32.CreateWindowExW(0, "STATIC", None, 0, 0, 0, 0, 0, None, None, None, None)
+        for _ in range(20):  # outro programa pode estar usando
+            if user32.OpenClipboard(self.window):
+                return self
+            time.sleep(0.05)
+        user32.DestroyWindow(self.window)
+        raise ActionError("O Windows não deixou usar a área de transferência.")
+
+    def __exit__(self, *error):
+        user32.CloseClipboard()
+        user32.DestroyWindow(self.window)
+
+
+def copied_text() -> str:
+    with _Clipboard():
+        if user32.IsClipboardFormatAvailable(user32.RegisterClipboardFormatW(SECRET_FORMAT)):
+            raise ActionError("O que está copiado foi marcado como secreto (uma senha, por exemplo), então não li.")
+        handle = user32.GetClipboardData(UNICODE_TEXT)
+        if not handle:
+            return ""
+        pointer = kernel32.GlobalLock(handle)
+        if not pointer:
+            return ""
+        try:
+            return ctypes.wstring_at(pointer).replace("\r\n", "\n")
+        finally:
+            kernel32.GlobalUnlock(handle)
+
+
+def copy_text(text: str) -> None:
+    raw = text.replace("\n", "\r\n").encode("utf-16-le") + b"\0\0"
+    with _Clipboard():
+        user32.EmptyClipboard()
+        handle = kernel32.GlobalAlloc(0x0002, len(raw))  # GMEM_MOVEABLE
+        pointer = kernel32.GlobalLock(handle) if handle else None
+        if not pointer:
+            raise ActionError("Faltou memória para copiar o texto.")
+        ctypes.memmove(pointer, raw, len(raw))
+        kernel32.GlobalUnlock(handle)
+        if not user32.SetClipboardData(UNICODE_TEXT, handle):  # deu certo: a memória é do Windows
+            kernel32.GlobalFree(handle)
+            raise ActionError("O Windows não deixou copiar o texto.")
+
+
+# ------------------------------------------------------------------ o que está aberto
+
+def open_windows() -> list[str]:
+    """Títulos das janelas que a pessoa vê, da frente para trás."""
+    titles: list[str] = []
+    dwm = ctypes.WinDLL("dwmapi")
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(handle, _):
+        if user32.IsWindowVisible(handle):
+            cloaked = wintypes.DWORD()  # janelas de apps da loja suspensos
+            dwm.DwmGetWindowAttribute(wintypes.HWND(handle), 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+            tool = user32.GetWindowLongW(wintypes.HWND(handle), -20) & 0x80  # WS_EX_TOOLWINDOW
+            title = window_title(handle).strip()
+            if title and title != "Program Manager" and not cloaked.value and not tool:
+                titles.append(title)
+        return True
+
+    user32.EnumWindows(visit, 0)
+    return titles
+
+
+class _Memory(ctypes.Structure):
+    _fields_ = [("length", wintypes.DWORD), ("load", wintypes.DWORD), ("total", ctypes.c_uint64),
+                ("free", ctypes.c_uint64), ("rest", ctypes.c_uint64 * 5)]
+
+
+class _Power(ctypes.Structure):
+    _fields_ = [("plugged", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
+                ("saver", ctypes.c_ubyte), ("left", wintypes.DWORD), ("full", wintypes.DWORD)]
+
+
+def system_state() -> str:
+    gb = 1024 ** 3
+    lines = [f"Hora: {time.strftime('%d/%m/%Y %H:%M')}", f"Windows: {platform.release()} ({platform.version()})"]
+    memory = _Memory(length=ctypes.sizeof(_Memory))
+    if kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
+        lines.append(f"Memória: {memory.load}% em uso, {memory.free / gb:.1f} GB livres de {memory.total / gb:.1f} GB")
+    drive = os.environ.get("SystemDrive", "C:") + "\\"
+    disk = shutil.disk_usage(drive)
+    lines.append(f"Disco {drive[:2]} {disk.free / gb:.0f} GB livres de {disk.total / gb:.0f} GB")
+    power = _Power()
+    if kernel32.GetSystemPowerStatus(ctypes.byref(power)) and power.percent <= 100:
+        lines.append(f"Bateria: {power.percent}%, {'na tomada' if power.plugged == 1 else 'fora da tomada'}")
+    kernel32.GetTickCount64.restype = ctypes.c_uint64
+    minutes = kernel32.GetTickCount64() // 60000
+    lines.append(f"Ligado há {minutes // 60} h {minutes % 60} min")
+    return "\n".join(lines)
+
+
+def screen_jpeg(limit: int = MAX_DATA_BYTES) -> bytes:
+    from PIL import ImageGrab
+
+    try:
+        image = ImageGrab.grab().convert("RGB")
+    except OSError as error:  # tela bloqueada ou pedido de administrador
+        raise ActionError("O Windows não deixou capturar a tela. Ela está bloqueada?") from error
+    image.thumbnail((SCREEN_SIDE, SCREEN_SIDE))
+    for quality in (85, 70, 50, 30):
+        out = io.BytesIO()
+        image.save(out, "JPEG", quality=quality, optimize=True)
+        if out.tell() <= limit:
+            return out.getvalue()
+    raise ActionError("A imagem da tela ficou grande demais.")
+
+
 # ------------------------------------------------------------------ programas
 
 def browser_path(key: str) -> str:
@@ -159,7 +298,8 @@ def best_match(name: str, names) -> str:
 
 
 class Computer:
-    def __init__(self) -> None:
+    def __init__(self, folder: str = "") -> None:
+        self.folder = folder  # onde ficam os arquivos vindos da placa
         self.apps: dict[str, str] = {}  # nome no menu Iniciar → AppID
         self._opened: tuple[int, str] | None = None  # janela que estava na frente, aplicativo
 
@@ -212,6 +352,45 @@ class Computer:
             self._volume(action.target, action.amount)
         elif action.type == "energia":
             self._power(action.target)
+
+    # -------------------------------------------------------- pedidos da IA da placa (tasks.py)
+    def screenshot(self) -> tuple[str, bytes]:
+        return window_title(user32.GetForegroundWindow()), screen_jpeg()
+
+    def windows(self) -> tuple[str, list[str]]:
+        return window_title(user32.GetForegroundWindow()), open_windows()
+
+    def app_names(self) -> list[str]:
+        if not self.apps:
+            self.refresh()
+        return list(self.apps)
+
+    def system(self) -> str:
+        return system_state()
+
+    def copied(self) -> str:
+        return copied_text()
+
+    def copy(self, text: str) -> None:
+        copy_text(text)
+
+    def paste(self, text: str) -> None:
+        self.settle()
+        copy_text(text)
+        time.sleep(0.1)
+        press("ctrl", "v")
+
+    def save(self, name: str, text: str) -> str:
+        """Sempre um arquivo novo: "notas.txt" vira "notas (2).txt"."""
+        try:
+            os.makedirs(self.folder, exist_ok=True)
+            path = os.path.join(self.folder, rx.unique_name(self.folder, rx.safe_name(name)))
+            # O Excel só reconhece os acentos de um CSV com a marca no começo.
+            with open(path, "x", encoding="utf-8-sig" if path.lower().endswith(".csv") else "utf-8") as out:
+                out.write(text)
+        except OSError as error:
+            raise ActionError("O Windows não deixou salvar o arquivo.") from error
+        return path
 
     def _open_app(self, name: str) -> None:
         app = self.find_app(name)

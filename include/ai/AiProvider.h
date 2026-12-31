@@ -23,13 +23,18 @@ struct AiRequestSettings {
   // Index of the first conversation message to send.  Older messages are
   // left out (from the front only) when the request would be too large.
   size_t firstMessage{0};
+  // The assistant may use the functions of the board (agent/ToolSpecs.h) and
+  // search the web.
+  bool tools{false};
+  bool webSearch{false};
 };
 
 // Filled by the provider while a reply streams (AI task only; the UI reads
 // it after the job reaches a final state).
 struct AiReply {
   PString text;
-  PString blocks;  // Claude content blocks to replay (JSON array)
+  PString blocks;  // content to replay (ChatMessage::blocks)
+  PVector<ToolCall> calls;  // functions asked for
   PString model;
   PString stopReason;
   PString error;   // human-readable failure, empty on success
@@ -38,16 +43,19 @@ struct AiReply {
   uint32_t outputTokens{0};
   bool refused{false};
   bool truncated{false};
+  bool runCalls{false};  // the reply ended to wait for `calls`
+  bool paused{false};    // send the history again to let it go on
 
   void clear() {
     text.clear();
     blocks.clear();
+    calls.clear();
     model.clear();
     stopReason.clear();
     error.clear();
     notice.clear();
     inputTokens = outputTokens = 0;
-    refused = truncated = false;
+    refused = truncated = runCalls = paused = false;
   }
 };
 
@@ -76,7 +84,7 @@ class AiProvider {
   virtual void beginStream(const AiRequestSettings& settings) = 0;
   // One server-sent event (`event` may be empty for data-only streams).
   // Returns false when the stream reported a fatal error.
-  virtual bool onEvent(const String& event, const String& data, AiReply& reply,
+  virtual bool onEvent(const PString& event, const PString& data, AiReply& reply,
                        const DeltaFn& delta) = 0;
   virtual void endStream(AiReply& reply) = 0;
   // HTTP error status + body → reply.error.  Returns true when a compat
@@ -106,6 +114,18 @@ class PStringSink : public BodySink {
  private:
   PString& out_;
 };
+
+// What the model is told about `call`: its result, or why there is none.
+const char* toolResult(const ToolCall& call);
+// The picture that goes with it, or nullptr.  Left out of the retry after an
+// error, since an old model may refuse pictures there.
+const ChatAttachment* toolImage(const ToolCall& call, const AiRequestSettings& settings);
+// What the functions did, in words, for a request without functions.
+PString callsAsText(const ChatMessage& message);
+// "g1.example.com" of a web address, without "www.".
+PString hostOf(const char* url);
+// Adds "Fontes: a.com, b.com" to the reply; each source once, up to five.
+void appendSources(AiReply& reply, const PVector<PString>& hosts);
 
 // True when `haystack` contains `needle` (ASCII, case-insensitive).
 bool containsIgnoreCase(const char* haystack, const char* needle);

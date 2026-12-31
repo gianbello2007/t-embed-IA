@@ -14,6 +14,17 @@
 
 #include <freertos/FreeRTOS.h>
 
+// Names that the real header takes away from everyone.
+typedef unsigned int word;
+#define word(...) makeWord(__VA_ARGS__)
+#define B0 0
+#define B1 1
+#define bit(b) (1UL << (b))
+#define sq(x) ((x) * (x))
+#define lowByte(w) ((uint8_t)((w) & 0xff))
+#define highByte(w) ((uint8_t)((w) >> 8))
+#define _BV(b) (1UL << (b))
+
 using std::max;
 using std::min;
 #define constrain(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
@@ -49,6 +60,7 @@ class String {
   char operator[](unsigned int i) const { return charAt(i); }
   char& operator[](unsigned int i) { return s_[i]; }
   void reserve(unsigned int n) { s_.reserve(n); }
+  bool concat(const char* text) { return concat(text, static_cast<unsigned int>(strlen(text))); }
   bool concat(const char* text, unsigned int n) {
     s_.append(text, n);
     return true;
@@ -108,12 +120,34 @@ class String {
   std::string s_;
 };
 
+// Only so that ArduinoJson finds the names (tests/host/providers.sh).
+class Print {
+ public:
+  virtual ~Print() = default;
+  virtual size_t write(uint8_t) = 0;
+  virtual size_t write(const uint8_t* data, size_t size) {
+    size_t n = 0;
+    while (n < size && write(data[n]) == 1) ++n;
+    return n;
+  }
+};
+class Printable {
+ public:
+  virtual ~Printable() = default;
+  virtual size_t printTo(Print& out) const = 0;
+};
+
 class Stream {
  public:
   virtual ~Stream() = default;
   virtual int available() = 0;
   virtual int read() = 0;
   virtual int peek() = 0;
+  size_t readBytes(char* out, size_t size) {
+    size_t n = 0;
+    for (int c; n < size && (c = read()) >= 0;) out[n++] = static_cast<char>(c);
+    return n;
+  }
   virtual size_t write(uint8_t) = 0;
   virtual void flush() {}
 };

@@ -50,6 +50,10 @@ class JsonStream {
   explicit JsonStream(Handler& handler) : handler_(handler) {}
   void reset();
   void feed(const char* text, size_t length);
+  // From onObject(): copies that object to `out` as it was written instead of
+  // walking through it.  At most `limit` bytes; a longer one comes out cut,
+  // so that it is not valid JSON.
+  void capture(PString& out, size_t limit) { raw_ = &out, rawLimit_ = limit; }
 
  private:
   enum class State : uint8_t { kStructure, kKey, kString, kLiteral };
@@ -57,6 +61,7 @@ class JsonStream {
   static constexpr size_t kMaxPath = 160;
 
   void structure(char c);
+  size_t copyRaw(const char* text, size_t length);
   size_t string(const char* text, size_t length);
   void escaped(char c);
   void emit(const char* text, size_t length);
@@ -79,6 +84,11 @@ class JsonStream {
   uint16_t surrogate_{0};
   char literal_[24]{};
   uint8_t literalLength_{0};
+  PString* raw_{nullptr};  // while an object is being copied
+  size_t rawLimit_{0};
+  uint16_t rawDepth_{0};
+  bool rawString_{false};
+  bool rawEscape_{false};
 };
 
 // WebSocket frames (RFC 6455).

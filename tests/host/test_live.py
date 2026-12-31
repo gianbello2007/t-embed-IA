@@ -13,7 +13,7 @@ import sys
 import websockets
 
 RATE = 24000
-seen = {"setups": [], "sound": array.array("h"), "ends": 0}
+seen = {"setups": [], "picture": 0, "answers": [], "sound": array.array("h"), "ends": 0}
 position = 0
 
 
@@ -26,7 +26,15 @@ async def serve(ws):
     update = {"newHandle": "retomar-é-1", "resumable": True}
     await ws.send(json.dumps({"sessionResumptionUpdate": update}).encode())
     async for message in ws:
-        data = json.loads(message)["realtimeInput"]
+        message = json.loads(message)
+        if "toolResponse" in message:
+            seen["answers"] += message["toolResponse"]["functionResponses"]
+            await speak(ws, first)
+            continue
+        data = message["realtimeInput"]
+        if "video" in data:
+            seen["picture"] += len(data["video"]["data"])
+            continue
         if "audio" in data:
             assert data["audio"]["mimeType"] == "audio/pcm;rate=16000"
             seen["sound"].frombytes(base64.b64decode(data["audio"]["data"], validate=True))
@@ -36,16 +44,23 @@ async def serve(ws):
         await (await ws.ping())  # the board must answer while it talks
         text = {"serverContent": {"inputTranscription": {"text": f"pergunta {seen['ends']} "}}}
         await ws.send(json.dumps(text, ensure_ascii=first).encode())
-        for piece in range(20):
-            pcm = array.array("h", ((position + i + 32768) % 65536 - 32768 for i in range(5000)))
-            position += 5000
-            part = {"inlineData": {"mimeType": f"audio/pcm;rate={RATE}", "data": base64.b64encode(pcm).decode()}}
-            await ws.send(json.dumps({"serverContent": {"modelTurn": {"parts": [part]}}}).encode())
-            await ws.send(json.dumps({"serverContent": {"outputTranscription": {"text": f"ção{piece} "}}}))
-        await ws.send(json.dumps({"serverContent": {"generationComplete": True}}).encode())
-        await ws.send(json.dumps({"serverContent": {"turnComplete": True}}).encode())
-        if first:
-            await ws.send(json.dumps({"goAway": {"timeLeft": "5s"}}).encode())
+        args = {"texto": "chaves {}[] e \"aspas\"", "lista": [{"a": 1}]}
+        call = {"functionCalls": [{"id": f"c{seen['ends']}", "name": "lembrar", "args": args}]}
+        await ws.send(json.dumps({"toolCall": call}, ensure_ascii=not first, indent=2).encode())
+
+
+async def speak(ws, first):
+    global position
+    for piece in range(20):
+        pcm = array.array("h", ((position + i + 32768) % 65536 - 32768 for i in range(5000)))
+        position += 5000
+        part = {"inlineData": {"mimeType": f"audio/pcm;rate={RATE}", "data": base64.b64encode(pcm).decode()}}
+        await ws.send(json.dumps({"serverContent": {"modelTurn": {"parts": [part]}}}).encode())
+        await ws.send(json.dumps({"serverContent": {"outputTranscription": {"text": f"ção{piece} "}}}))
+    await ws.send(json.dumps({"serverContent": {"generationComplete": True}}).encode())
+    await ws.send(json.dumps({"serverContent": {"turnComplete": True}}).encode())
+    if first:
+        await ws.send(json.dumps({"goAway": {"timeLeft": "5s"}}).encode())
 
 
 async def main():
@@ -58,6 +73,9 @@ async def main():
     assert "conexao 0 terminou: 3" in text and "conexao 1 terminou: 0" in text, text
     assert "tocado: 200000 errado: 0 turnos: 2" in text, text
     assert "ouvido: pergunta 1 pergunta 2 " in text and text.count("ção19") == 2, text
+    assert seen["picture"] == 800000 and [a["id"] for a in seen["answers"]] == ["c1", "c2"]
+    sent = json.loads(seen["answers"][0]["response"]["result"])
+    assert sent == {"texto": 'chaves {}[] e "aspas"', "lista": [{"a": 1}]}, sent
     one, two = seen["setups"]
     assert one["model"] == "models/gemini-3.8-live" and one["sessionResumption"] == {}
     assert two["sessionResumption"] == {"handle": "retomar-é-1"}

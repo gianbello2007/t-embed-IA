@@ -67,6 +67,8 @@ void System::begin() {
   usb_.begin(spiBus_);
   step("scripts");
   scripts_.begin(files_, rgb_);
+  step("lembretes");
+  reminders_.begin(clock_);
   step("CC1101 e nRF24");
   cc1101_.begin(display_.spi(), spiBus_);
   health_.noteCc1101(cc1101_.powerDown());  // idle CC1101 draws ~1.7 mA; asleep, ~200 nA
@@ -97,6 +99,9 @@ void System::begin() {
   services_.clipboard = &clipboard_;
   services_.usb = &usb_;
   services_.scripts = &scripts_;
+  services_.reminders = &reminders_;
+  services_.signals = &signals_;
+  services_.toolbox = toolbox_.get();
   services_.speaker = &speaker_;
   services_.ir = &ir_;
   services_.nfc = &nfc_;
@@ -112,6 +117,9 @@ void System::begin() {
   services_.scriptsApp = scriptsApp_.get();
   services_.systemApp = systemApp_.get();
   services_.labApp = labApp_.get();
+  services_.talkApp = talkApp_.get();
+  services_.pcVoiceApp = pcVoiceApp_.get();
+  services_.remindersApp = remindersApp_.get();
   health_.attach(services_);
 
   if (!appsReady || !gfx_.begin(display_.tft())) {
@@ -137,9 +145,13 @@ void System::begin() {
   scriptsApp_->attach(&services_);  // same: files, editor, terminal and chat run scripts through it
   pcVoiceApp_->begin(mic_, usb_);
   talkApp_->begin(aiConfig_, ai_, chats_, mic_, speaker_);
+  signals_.begin(services_);
+  toolbox_->begin(services_);
+  alertApp_->attach(&services_);  // it opens by itself
   home_.add(chatApp_.get());
   home_.add(talkApp_.get());
   home_.add(pcVoiceApp_.get());
+  home_.add(remindersApp_.get());
   home_.add(terminalApp_.get());
   home_.add(filesApp_.get());
   home_.add(editorApp_.get());
@@ -178,12 +190,14 @@ void System::step(const char* name) {
 bool System::createApps() {
   const bool ok = chatApp_.create() && filesApp_.create() && editorApp_.create() && terminalApp_.create() &&
                   usbApp_.create() && scriptsApp_.create() && settingsApp_.create() && aiSettingsApp_.create() &&
-                  systemApp_.create() && labApp_.create() && pcVoiceApp_.create() && talkApp_.create();
+                  systemApp_.create() && labApp_.create() && pcVoiceApp_.create() && talkApp_.create() &&
+                  remindersApp_.create() && alertApp_.create() && toolbox_.create();
   const unsigned inPsram = chatApp_.inPsram() + filesApp_.inPsram() + editorApp_.inPsram() + terminalApp_.inPsram() +
                            usbApp_.inPsram() + scriptsApp_.inPsram() + settingsApp_.inPsram() +
                            aiSettingsApp_.inPsram() + systemApp_.inPsram() + labApp_.inPsram() +
-                           pcVoiceApp_.inPsram() + talkApp_.inPsram();
-  Serial.printf("Apps: %s, %u de 12 na PSRAM\n", ok ? "criados" : "SEM MEMÓRIA", inPsram);
+                           pcVoiceApp_.inPsram() + talkApp_.inPsram() + remindersApp_.inPsram() + alertApp_.inPsram() +
+                           toolbox_.inPsram();
+  Serial.printf("Apps: %s, %u de 15 na PSRAM\n", ok ? "criados" : "SEM MEMÓRIA", inPsram);
   return ok;
 }
 
@@ -201,13 +215,17 @@ void System::tick() {
   battery_.tick();
   console_.tick();
   clock_.tick(wifi_);
-  rgb_.tick();
+  reminders_.tick();
   if (gfx_.ready()) {
+    signals_.tick();
+    toolbox_->tick();
+    alertApp_->service();
     chatApp_->service();
     terminalApp_->service();
     talkApp_->service();
     apps_.tick();
   }
+  rgb_.tick();
   health_.tick();
   // With the screen off nothing is drawn: a slower loop saves power; the
   // input task keeps reading the encoder and buttons.

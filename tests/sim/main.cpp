@@ -3,13 +3,17 @@
 #include <SD.h>
 #include <sys/stat.h>
 
+#include "agent/Signals.h"
+#include "agent/Toolbox.h"
 #include "apps/AiSettingsApp.h"
+#include "apps/AlertApp.h"
 #include "apps/ChatApp.h"
 #include "apps/EditorApp.h"
 #include "apps/FilesApp.h"
 #include "apps/HardwareLabApp.h"
 #include "apps/PcVoiceApp.h"
 #include "apps/HomeApp.h"
+#include "apps/RemindersApp.h"
 #include "apps/ScriptsApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/SystemApp.h"
@@ -20,6 +24,7 @@
 #include "core/Clipboard.h"
 #include "core/Services.h"
 #include "services/FileOps.h"
+#include "services/ReminderService.h"
 #include "services/Settings.h"
 #include "services/TimeService.h"
 #include "sim.h"
@@ -69,6 +74,11 @@ struct Device {
   HardwareLabApp lab;
   PcVoiceApp pcVoice;
   TalkApp talk;
+  RemindersApp reminders;
+  AlertApp alert;
+  ReminderService agenda;
+  agent::Signals signals;
+  agent::Toolbox toolbox;
   Services services;
 };
 
@@ -115,6 +125,10 @@ void run(uint32_t ms) {
   const uint32_t end = sim::now + ms;
   while (sim::now < end) {
     sim::now += 16;
+    d->agenda.tick();
+    d->signals.tick();
+    d->toolbox.tick();
+    d->alert.service();
     d->chat.service();
     d->terminal.service();
     d->talk.service();
@@ -170,6 +184,7 @@ ChatMessage message(ChatRole role, const char* text) {
 void setUp(const char* card) {
   d = new Device();
   SD.root = card;
+  for (const char* folder : {"/T-EMBED-AI/CONFIG", "/T-EMBED-AI/CHATS", "/T-EMBED-AI/TEMP"}) SD.mkdir(folder);
   d->files.begin(d->storage, d->spi);
   Services& s = d->services;
   s.health = &d->health;
@@ -209,6 +224,12 @@ void setUp(const char* card) {
   s.scriptsApp = &d->scriptsApp;
   s.systemApp = &d->system;
   s.labApp = &d->lab;
+  s.talkApp = &d->talk;
+  s.pcVoiceApp = &d->pcVoice;
+  s.remindersApp = &d->reminders;
+  s.reminders = &d->agenda;
+  s.signals = &d->signals;
+  s.toolbox = &d->toolbox;
 
   setenv("TZ", "BRT3", 1);
   tzset();
@@ -258,10 +279,14 @@ void setUp(const char* card) {
   d->usbApp.attach(&s);
   d->scriptsApp.begin(d->scripts);
   d->scriptsApp.attach(&s);
+  d->agenda.begin(d->clock);
+  d->signals.begin(s);
+  d->toolbox.begin(s);
+  d->alert.attach(&s);
   d->pcVoice.begin(d->mic, d->usb);
   d->talk.begin(d->aiConfig, d->ai, d->chats, d->mic, d->speaker);
-  App* const apps[] = {&d->chat, &d->talk, &d->pcVoice, &d->terminal, &d->filesApp, &d->editor,     &d->scriptsApp,
-                       &d->usbApp, &d->lab,      &d->system,   &d->settingsApp};
+  App* const apps[] = {&d->chat, &d->talk, &d->pcVoice, &d->reminders, &d->terminal, &d->filesApp,
+                       &d->editor, &d->scriptsApp, &d->usbApp, &d->lab, &d->system, &d->settingsApp};
   for (App* app : apps) d->home.add(app);
   d->apps.begin(s, &d->home);
 }
@@ -333,7 +358,7 @@ void walkHome() {
   click(600);
   home();
   stopFilm();
-  turn(10);
+  turn(11);
   shot("04-inicio-fim");
   d->wifi.state_ = WiFiService::State::kIdle;
   run(1100);
@@ -541,6 +566,83 @@ void walkTalk() {
   run(300);
   expect(!d->talk.closing_ && d->ai.state() == AiService::State::kIdle, "bate-papo: não encerrou ao sair");
 
+  // Gemini acts: a word before, two functions, the answer after.
+  openApp(1);
+  click(300);
+  expect(d->ai.settings_.tools && (d->ai.settings_.system.find("<contexto>") != PString::npos), "bate-papo: sem as funções");
+  live.ready_ = true;
+  run(400);
+  const auto geminiCalls = [&live](std::vector<std::pair<const char*, const char*>> calls) {
+    live.calls_.clear();
+    for (const auto& c : calls) {
+      voice::LiveCall call;
+      call.id = "id";
+      call.name = c.first;
+      call.input = c.second;
+      live.calls_.push_back(call);
+    }
+    live.callsWaiting_ = true;
+    live.closeTurn();
+  };
+  live.heard_ = "Acenda os LEDs de azul e apague o arquivo antigo.";
+  geminiSays("Já vou, só confirme na tela.", 1200);
+  geminiCalls({{"leds", R"({"efeito":"girar","cor":"#0000FF","segundos":20})"},
+               {"apagar_arquivo", R"({"caminho":"/T-EMBED-AI/DOCUMENTS/feira.md"})"}});
+  run(400);
+  expect(d->speaker.playing() && !d->signals.lit(), "bate-papo: a ação deveria esperar a fala terminar");
+  for (int i = 0; i < 40 && d->apps.top() == &d->talk; ++i) run(100);
+  expect(d->signals.lit() && d->apps.top() != &d->talk, "bate-papo: deveria acender os LEDs e pedir confirmação");
+  expect(!d->mic.streaming(), "bate-papo: microfone aberto durante a ação");
+  run(700);
+  shot("29-bate-papo-confirmar");
+  click(300);  // Cancelar
+  expect(d->apps.top() == &d->talk && live.outbox_.size() == 1, "bate-papo: deveria responder ao Gemini");
+  if (!live.outbox_.empty()) {
+    expect((live.outbox_[0].find("leds") != PString::npos) && (live.outbox_[0].find("recusou") != PString::npos), "bate-papo: resultados");
+  }
+  expect(d->talk.turn_ == TalkApp::Turn::kWaiting, "bate-papo: deveria esperar a resposta");
+  shot("29-bate-papo-depois-da-acao");
+  geminiSays("Os LEDs estão azuis. O arquivo ficou onde estava.", 1500);
+  live.closeTurn();
+  run(3500);
+  expect(d->mic.streaming(), "bate-papo: deveria voltar a ouvir depois de agir");
+  {
+    const auto& messages = d->talk.conversation_.messages;
+    expect(messages.size() == 3 && messages[1].calls.size() == 2 && messages[1].calls[0].done &&
+               messages[1].calls[1].failed && messages[2].calls.empty() && messages[1].text == "Já vou, só confirme na tela.",
+           "bate-papo: a conversa com ações ficou errada");
+  }
+  // Something that takes time, stopped with the button.
+  live.heard_ = "Que cartão é este?";
+  geminiCalls({{"ler_nfc", "{}"}});
+  run(300);
+  expect(d->talk.turn_ == TalkApp::Turn::kActing, "bate-papo: deveria estar agindo");
+  shot("29-bate-papo-agindo");
+  back();
+  run(200);
+  expect(d->talk.stage_ == TalkApp::Stage::kTalking && d->talk.turn_ == TalkApp::Turn::kWaiting &&
+             live.outbox_.size() == 2 && (live.outbox_[1].find("Cancelado") != PString::npos),
+         "bate-papo: o botão deveria cancelar só a ação");
+  // Opening an app ends the conversation once Gemini has spoken.
+  geminiCalls({{"abrir_app", R"({"app":"lembretes"})"}});
+  run(300);
+  geminiSays("Aqui estão os seus lembretes.", 800);
+  live.closeTurn();
+  run(3000);
+  expect(d->apps.top() != &d->talk && d->talk.stage_ == TalkApp::Stage::kEnded && !d->mic.streaming(),
+         "bate-papo: deveria abrir o app");
+  // Leaving in the middle of an action.
+  back();
+  click(300);
+  live.ready_ = true;
+  run(400);
+  geminiCalls({{"ler_nfc", "{}"}});
+  run(300);
+  home();
+  run(300);
+  expect(!d->toolbox.busy() && d->ai.state() == AiService::State::kIdle, "bate-papo: a ação ficou rodando");
+  d->signals.stopLeds();
+
   // The chat reads a dictated question's answer aloud.
   openApp(0);
   click();
@@ -564,8 +666,276 @@ void walkTalk() {
   home();
 }
 
+// The AI's side of an answer: text, then functions to run (name, arguments).
+void aiAnswers(const char* text, std::vector<std::pair<const char*, const char*>> calls) {
+  AiReply& reply = d->ai.reply_;
+  reply.clear();
+  reply.text = text;
+  for (const auto& call : calls) {
+    ToolCall c;
+    c.name = call.first;
+    c.input = call.second;
+    reply.calls.push_back(c);
+  }
+  reply.runCalls = !calls.empty();
+  reply.inputTokens = 900;
+  reply.outputTokens = 60;
+  d->ai.state_ = AiService::State::kDone;
+  run(100);
+}
+
+const ToolCall& lastCall(size_t back = 0) {
+  const PVector<ToolCall>& calls = d->chat.conversation_.messages.back().calls;
+  return calls[calls.size() - 1 - back];
+}
+
+bool says(const ToolCall& call, const char* piece) { return call.result.find(piece) != PString::npos; }
+
+// Runs one function through a chat answer and returns its result.
+ToolCall runTool(const char* name, const char* input, uint32_t ms = 100) {
+  d->chat.newConversation();
+  d->chat.send("Faça");
+  aiAnswers("", {{name, input}});
+  run(ms);
+  const ToolCall call = d->chat.conversation_.messages.back().calls.empty() ? ToolCall() : lastCall();
+  if (d->chat.streaming_ && !d->chat.acting_) aiAnswers("Pronto.", {});
+  return call;
+}
+
+void walkAgent() {
+  openApp(0);
+  click();
+  d->chat.newConversation();
+  d->chat.send("Me avise em 10 minutos para tirar o bolo e deixe os LEDs laranja girando");
+  const PString& context = d->chat.conversation_.messages[0].context;
+  expect(context.find("30/12/2026") != PString::npos && context.find("Gi") != PString::npos, "agente: contexto");
+  run(300);
+  aiAnswers("Vou marcar o aviso e acender os LEDs.",
+            {{"criar_lembrete", R"({"texto":"Tirar o bolo do forno","daqui_a_minutos":10})"},
+             {"leds", R"({"efeito":"girar","cor":"#FF7A20","segundos":3})"},
+             {"tocar_som", R"({"sinal":"sucesso"})"}});
+  run(200);
+  expect(d->chat.streaming_ && !d->chat.acting_ && d->ai.busy(), "agente: deveria seguir a resposta");
+  expect(d->agenda.all().size() == 1 && d->signals.lit() && says(lastCall(2), "em 10 min"), "agente: lembrete ou LEDs");
+  shot("a0-agente-agindo");
+  aiAnswers("Pronto: aviso você às 14h42 para tirar o bolo. Os LEDs ficam girando por alguns segundos.", {});
+  run(400);
+  expect(!d->chat.streaming_, "agente: a resposta deveria ter acabado");
+  shot("a1-agente-pronto");
+  d->chat.send("Quanto dá a soma dos 100 primeiros primos?");
+  expect(d->chat.conversation_.messages.back().context.empty(), "agente: contexto repetido");
+  run(200);
+  aiAnswers("Vou calcular com um programa.",
+            {{"rodar_codigo",
+              R"x({"linguagem":"python","codigo":"primos = []\nn = 2\nwhile len(primos) < 100:\n    if all(n % p for p in primos):\n        primos.append(n)\n    n += 1\nprint(sum(primos))","objetivo":"somar os 100 primeiros primos"})x"}});
+  run(600);
+  expect(d->apps.top()->name() == std::string("Confirmar") && !d->scripts.running(), "agente: deveria pedir confirmação");
+  shot("a2-agente-confirmar");
+  turn(1);
+  click();
+  shot("a3-agente-ver-codigo");
+  back();
+  turn(1);
+  shot("a4-agente-fazer");
+  click(300);
+  expect(d->scripts.running(), "agente: o script deveria rodar");
+  shot("a5-agente-rodando");
+  sim::scriptOutput = {"24133\n"};
+  run(100);
+  d->scripts.result_ = script_result_t();
+  d->scripts.state_ = ScriptRunner::State::kFinished;
+  run(200);
+  expect(says(lastCall(), "24133") && !lastCall().failed, "agente: saída do script");
+  aiAnswers("A soma é **24133**.", {});
+  run(500);
+  shot("a6-agente-resultado");
+
+  // Saying no, and closing the screen, mean no.
+  ToolCall call = runTool("apagar_arquivo", R"({"caminho":"/notas.txt"})", 700);
+  expect(d->chat.acting_ && d->apps.top()->name() == std::string("Confirmar"), "agente: apagar sem perguntar");
+  home();
+  run(200);
+  expect(says(lastCall(), "recusou") && SD.exists("/notas.txt"), "agente: o Início deveria recusar");
+  aiAnswers("Tudo bem.", {});
+  openApp(0);
+  click();
+
+  call = runTool("escrever_arquivo", R"({"caminho":"/T-EMBED-AI/DOCUMENTS/compras.md","conteudo":"- pão\n- leite\n"})");
+  expect(!call.failed && SD.exists("/T-EMBED-AI/DOCUMENTS/compras.md"), "agente: criar arquivo");
+  call = runTool("escrever_arquivo", R"({"caminho":"/T-EMBED-AI/DOCUMENTS/compras.md","conteudo":"x"})");
+  expect(call.failed && says(call, "já existe"), "agente: sobrescreveu sem pedir");
+  call = runTool("ler_arquivo", R"({"caminho":"/T-EMBED-AI/DOCUMENTS/compras.md"})");
+  expect(says(call, "- pão\n- leite"), "agente: ler arquivo");
+  call = runTool("ler_arquivo", R"({"caminho":"/T-EMBED-AI/DOCUMENTS/../CONFIG/ai.json"})");
+  expect(call.failed && says(call, "reservada"), "agente: leu a pasta de ajustes");
+  call = runTool("listar_arquivos", R"({"pasta":"/T-EMBED-AI"})");
+  expect(says(call, "DOCUMENTS/") && !says(call, "CONFIG"), "agente: listar pasta");
+  call = runTool("lembrar", R"({"fato":"Estuda para o vestibular"})");
+  expect(!call.failed, "agente: memória");
+  d->chat.newConversation();
+  d->chat.send("Oi");
+  expect(d->chat.conversation_.messages[0].context.find("vestibular") != PString::npos, "agente: memória no contexto");
+  aiAnswers("Oi!", {});
+  call = runTool("esquecer", R"({"trecho":"vestibular"})");
+  expect(!call.failed, "agente: esquecer");
+  call = runTool("ajustar_aparelho", R"({"brilho":50,"volume":30})");
+  expect(d->settings.data().brightness == 8 && d->aiConfig.prefs().volume == 30, "agente: ajustes");
+  d->settings.data().brightness = 16;
+  for (const char* name : {"estado_do_aparelho", "listar_lembretes", "procurar_wifi", "medir_radio"}) {
+    call = runTool(name, R"({"faixa":"433"})", 2500);
+    printf("--- %s\n%s\n", name, call.result.c_str());
+    expect(call.done && !call.failed, name);
+  }
+  call = runTool("criar_lembrete", R"({"texto":"x"})");
+  expect(call.failed, "agente: lembrete sem hora");
+  call = runTool("rm", "{}");
+  expect(call.failed && says(call, "não existe"), "agente: função inventada");
+  call = runTool("ler_arquivo", R"({"caminho":)");
+  expect(call.failed && says(call, "INVALID_JSON"), "agente: argumentos quebrados");
+
+  d->chat.newConversation();
+  d->chat.send("Que cartão é este?");
+  aiAnswers("", {{"ler_nfc", "{}"}, {"leds", R"({"efeito":"arco-iris"})"}});
+  run(300);
+  shot("a7-agente-nfc");
+  back(200);  // cancel
+  expect(!d->chat.streaming_ && says(lastCall(1), "Cancelado") && lastCall().done && lastCall().failed &&
+             d->nfc.state() == Pn532::State::kOff,
+         "agente: cancelar");
+  shot("a8-agente-cancelado");
+  d->chat.send("Abra os lembretes");
+  aiAnswers("", {{"abrir_app", R"({"app":"lembretes"})"}});
+  aiAnswers("Abri os lembretes.", {});
+  run(600);
+  expect(d->apps.top() == &d->reminders, "agente: abrir app");
+  d->agenda.addAt(1798714800, agent::Repeat::kDaily, "Remédio");
+  run(100);
+  shot("a9-lembretes");
+  click();
+  turn(3);
+  shot("a9-lembretes-timer");
+  click();
+  shot("a9-lembretes-lista");
+  turn(2);
+  hold();
+  shot("a9-lembretes-apagar");
+  home();
+
+  // Endless functions stop by themselves.
+  openApp(0);
+  click();
+  d->chat.send("Repita");
+  int rounds = 0;
+  while (d->chat.streaming_ && rounds < 40) {
+    ++rounds;
+    aiAnswers("", {{"listar_lembretes", "{}"}});
+  }
+  expect(rounds == 15 && !d->chat.conversation_.messages.back().notice.empty(), "agente: limite de passos");
+
+  // The timer rings over whatever is open.
+  sim::now += 10 * 60 * 1000;
+  run(1500);
+  expect(d->apps.top() == &d->alert && d->signals.lit(), "lembrete: não tocou");
+  shot("aa-lembrete-tocando");
+  turn(1);
+  click();
+  run(500);
+  expect(d->apps.top() != &d->alert && !d->signals.lit(), "lembrete: não parou");
+  shot("aa-lembrete-adiado");
+  while (!d->agenda.all().empty()) d->agenda.remove(d->agenda.all()[0].id);
+  home();
+}
+
+// The T-Embed PC program answers: `stage`, with data when there is any.
+void pcSays(voice::Stage stage, const char* heard, const char* detail, const char* data = "",
+            voice::DataKind kind = voice::DataKind::kText) {
+  voice::Status& s = d->usb.voiceStatus_;
+  s.stage = stage;
+  snprintf(s.heard, sizeof(s.heard), "%s", heard);
+  snprintf(s.detail, sizeof(s.detail), "%s", detail);
+  d->usb.voiceData_.assign(data);
+  d->usb.voiceDataKind_ = kind;
+}
+
+void walkAgentPc() {
+  // From nothing: asks to turn the USB on, waits for the program, goes on.
+  d->usb.active_ = d->usb.helloSeen_ = d->usb.assistantSeen_ = d->usb.assistantTasks_ = false;
+  d->usb.voiceStatus_ = voice::Status();
+  openApp(0);
+  click();
+  d->chat.newConversation();
+  d->chat.send("Abra o Chrome e pesquise receita de pão");
+  aiAnswers("", {{"agir_no_computador", R"({"acoes":[{"tipo":"pesquisar","texto":"receita de pão","navegador":"chrome"}]})"}});
+  run(700);
+  shot("b0-agente-pc-ligar");
+  turn(1);
+  click(400);
+  expect(d->usb.active_ && d->chat.acting_, "agente no PC: ligar o USB");
+  shot("b1-agente-pc-programa");
+  d->usb.helloSeen_ = d->usb.assistantSeen_ = d->usb.assistantTasks_ = true;
+  run(100);
+  expect(sim::pcRequest == R"({"tool":"agir_no_computador","input":{"acoes":[{"tipo":"pesquisar","texto":"receita de pão","navegador":"chrome"}]}})",
+         "agente no PC: pedido");
+  pcSays(voice::Stage::kRunning, "", "Pesquisar “receita de pão” no Google no Chrome");
+  run(300);
+  shot("b2-agente-pc-fazendo");
+  pcSays(voice::Stage::kDone, "Pesquisar “receita de pão” no Google no Chrome", "Pesquisar…",
+         "Feito no computador: Pesquisar “receita de pão” no Google no Chrome");
+  run(100);
+  expect(says(lastCall(), "Feito no computador") && !lastCall().failed && lastCall().label.find("receita") != PString::npos,
+         "agente no PC: resultado");
+  aiAnswers("Pronto, a busca está aberta no Chrome.", {});
+  run(400);
+  shot("b3-agente-pc-pronto");
+
+  // The program asks; the picture goes with the result.
+  d->chat.send("O que é esse erro na minha tela?");
+  aiAnswers("Vou olhar a sua tela.", {{"ver_tela_do_computador", "{}"}});
+  run(100);
+  pcSays(voice::Stage::kConfirm, "", "Ver a tela do computador",
+         "A imagem da tela principal do computador vai para a IA, com tudo o que estiver aparecendo nela.");
+  run(700);
+  shot("b4-agente-pc-tela");
+  expect(d->apps.top()->name() == std::string("Confirmar"), "agente no PC: deveria perguntar");
+  turn(2);
+  click(300);
+  expect(d->usb.voiceReply_ == 1 && d->chat.acting_, "agente no PC: resposta à pergunta");
+  pcSays(voice::Stage::kDone, "Ver a tela do computador", "Imagem da tela do computador.", "\xff\xd8jpeg",
+         voice::DataKind::kJpeg);
+  run(200);
+  const ToolCall seen = lastCall();
+  expect(!seen.failed && seen.image.mime == "image/jpeg" && seen.image.size == 6 && SD.exists(seen.image.path.c_str()),
+         "agente no PC: imagem");
+  aiAnswers("O Excel avisa que a fórmula aponta para ela mesma. Troque o intervalo **A1:A10** por **A1:A9**.", {});
+  run(500);
+  shot("b5-agente-pc-resposta");
+
+  // No means no; a program that goes away closes the question.
+  runTool("agir_no_computador", R"({"acoes":[{"tipo":"energia","alvo":"desligar"}]})");
+  pcSays(voice::Stage::kConfirm, "", "Desligar o computador em 30 segundos", "1. Desligar o computador em 30 segundos");
+  run(700);
+  click(300);
+  expect(lastCall().failed && says(lastCall(), "recusou") && d->usb.voiceStatus_.stage == voice::Stage::kCancelled,
+         "agente no PC: recusar");
+  aiAnswers("Tudo bem.", {});
+  runTool("ver_tela_do_computador", "{}");
+  pcSays(voice::Stage::kConfirm, "", "Ver a tela do computador", "?");
+  run(700);
+  pcSays(voice::Stage::kFailed, "", "O programa do computador parou de responder.");
+  run(600);
+  expect(d->apps.top() == &d->chat && lastCall().failed && says(lastCall(), "parou"), "agente no PC: programa fechado");
+  aiAnswers("O programa fechou.", {});
+  d->usb.assistantTasks_ = false;
+  ToolCall call = runTool("consultar_computador", R"({"o_que":"janelas"})");
+  expect(call.failed && says(call, "atualize"), "agente no PC: programa antigo");
+  d->usb.helloSeen_ = d->usb.assistantSeen_ = false;
+  call = runTool("consultar_computador", R"({"o_que":"janelas"})", 46000);
+  expect(call.failed && says(call, "T-Embed PC"), "agente no PC: programa fechado");
+  home();
+}
+
 void walkTerminal() {
-  openApp(3);
+  openApp(4);
   shot("30-terminal");
   d->terminal.execute("ls");
   d->terminal.execute("help");
@@ -586,7 +956,7 @@ void walkTerminal() {
 }
 
 void walkFiles() {
-  openApp(4);
+  openApp(5);
   shot("40-arquivos");
   turn(2);
   shot("41-arquivos");
@@ -597,10 +967,10 @@ void walkFiles() {
   back();
   back();
   home();
-  openApp(6);
+  openApp(7);
   click();
   shot("45-escolher-arquivo");
-  openApp(4);
+  openApp(5);
   sim::cardReady = false;
   run(1100);
   shot("44-arquivos-sem-cartao");
@@ -609,7 +979,7 @@ void walkFiles() {
 }
 
 void walkEditor() {
-  openApp(5);
+  openApp(6);
   shot("50-editor-inicio");
   home();
   d->editor.openFile("/T-EMBED-AI/SCRIPTS/PYTHON/clima.py", 3);
@@ -637,7 +1007,7 @@ void walkEditor() {
 }
 
 void walkScripts() {
-  openApp(6);
+  openApp(7);
   shot("60-scripts");
   d->scriptsApp.runFile("/T-EMBED-AI/SCRIPTS/PYTHON/clima.py");
   run(600);
@@ -654,7 +1024,7 @@ void walkScripts() {
   run(600);
   shot("63-script-erro");
   home();
-  openApp(6);
+  openApp(7);
   turn(9);
   click();
   shot("64-scripts-sobre");
@@ -662,7 +1032,7 @@ void walkScripts() {
 }
 
 void walkUsb() {
-  openApp(7);
+  openApp(8);
   shot("70-usb");
   d->usb.active_ = true;
   d->usb.leds_ = 2;
@@ -757,12 +1127,12 @@ void walkPcVoice() {
 }
 
 void walkLab() {
-  openApp(8);
+  openApp(9);
   shot("80-lab");
   const char* const names[] = {"display", "encoder", "leds", "microfone", "som",     "nfc",
                                "cc1101",  "nrf24",   "ir",   "bateria",   "microsd"};
   for (int i = 0; i < 11; ++i) {
-    openApp(8);
+    openApp(9);
     turn(i);
     click();
     if (i == 1) turn(2);
@@ -796,15 +1166,15 @@ void walkLab() {
 }
 
 void walkSystem() {
-  openApp(9);
+  openApp(10);
   shot("90-sistema");
   turn(9);
   shot("91-sistema");
-  openApp(10);
+  openApp(11);
   shot("92-configuracoes");
   turn(4);
   shot("93-configuracoes");
-  openApp(10);
+  openApp(11);
   click();
   shot("94-wifi");
   turn(3);
@@ -832,7 +1202,7 @@ void walkSystem() {
   click();
   shot("96-nome");
   home();
-  openApp(10);
+  openApp(11);
   turn(3);
   click();
   turn(6);
@@ -844,7 +1214,7 @@ void walkSystem() {
   d->wifi.state_ = WiFiService::State::kIdle;
   d->wifi.diag_.scanned = d->wifi.diag_.scanFinished = true;
   d->wifi.diag_.scanFound = 7;
-  openApp(10);
+  openApp(11);
   click();
   turn(8);
   click();
@@ -854,7 +1224,7 @@ void walkSystem() {
 // Pixels sent per frame in the situations that repeat the most.
 void measure() {
   d->wifi.state_ = WiFiService::State::kConnected;
-  openApp(10);
+  openApp(11);
   TFT_eSPI& tft = d->display.tft_;
   const uint32_t frames = d->health.frames_;
   tft.pixels = 0;
@@ -901,12 +1271,14 @@ int main(int argc, char** argv) {
   walkChat();
   walkVoice();
   walkTalk();
+  walkAgent();
   walkTerminal();
   walkFiles();
   walkEditor();
   walkScripts();
   walkUsb();
   walkPcVoice();
+  walkAgentPc();
   walkLab();
   walkSystem();
   measure();
