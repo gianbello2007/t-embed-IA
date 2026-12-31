@@ -1,0 +1,37 @@
+name: Key script (temporary)
+on:
+  pull_request:
+    paths: ["android/tools/criar-chave.ps1", ".github/workflows/chave-teste.yml"]
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create, open with Java, sign
+        shell: powershell
+        env: { TEMBED_KEY_TEST: "1", REF: "${{ github.event.pull_request.head.sha }}" }
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          # The same way the person runs it, so the accents and the parsing count.
+          $source = irm "https://raw.githubusercontent.com/gianbello2007/t-embed-IA/$env:REF/android/tools/criar-chave.ps1"
+          if ($source -notmatch 'já está copiado') { throw 'accents' }
+          iex $source
+          $key = New-TEmbedKey
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\k.p12", [Convert]::FromBase64String($key.File))
+          "file $($key.File.Length) chars, password $($key.Password.Length) chars"
+          $env:PW = $key.Password
+          $list = & "$env:JAVA_HOME\bin\keytool" -list -storetype PKCS12 -keystore "$env:RUNNER_TEMP\k.p12" -storepass:env PW
+          $list
+          $alias = (($list | Select-String 'PrivateKeyEntry') -split ',')[0]
+          "alias [$alias]"
+          & "$env:JAVA_HOME\bin\jar" cf "$env:RUNNER_TEMP\a.jar" README.md
+          & "$env:JAVA_HOME\bin\jarsigner" -storetype PKCS12 -keystore "$env:RUNNER_TEMP\k.p12" -storepass:env PW "$env:RUNNER_TEMP\a.jar" $alias
+          if ($LASTEXITCODE) { throw 'jarsigner' }
+          & "$env:JAVA_HOME\bin\jarsigner" -verify "$env:RUNNER_TEMP\a.jar"
+          Set-PrivateClipboard $key.Password
+          if ((Get-Clipboard) -ne $key.Password) { throw 'clipboard' }
+          [Windows.Forms.Clipboard]::Clear()
+          if (Get-Clipboard) { throw 'clipboard not empty' }
+          'KEY OK'

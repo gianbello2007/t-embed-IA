@@ -52,10 +52,17 @@ jobs:
       - name: Signing key
         env:
           KEYSTORE: ${{ secrets.TEMBED_KEYSTORE_BASE64 }}
+          TEMBED_KEYSTORE_PASSWORD: ${{ secrets.TEMBED_KEYSTORE_PASSWORD }}
         run: |
           # Without the secret (a fork), the APK gets the debug key.
           if [ -n "$KEYSTORE" ]; then
             printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/tembed.jks"
+            # android/tools/criar-chave.ps1 makes the key, and Windows picks its name.
+            keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/tembed.jks" \
+              -storepass:env TEMBED_KEYSTORE_PASSWORD > "$RUNNER_TEMP/keys"
+            ALIAS="$(sed -n 's/,.*PrivateKeyEntry.*//p' "$RUNNER_TEMP/keys" | head -1)"
+            [ -n "$ALIAS" ] || { echo "::error::No key in TEMBED_KEYSTORE_BASE64"; exit 1; }
+            echo "TEMBED_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
             echo "TEMBED_KEYSTORE=$RUNNER_TEMP/tembed.jks" >> "$GITHUB_ENV"
           fi
           # Always larger than the one before, whatever workflow builds it.

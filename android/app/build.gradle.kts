@@ -28,7 +28,7 @@ android {
             create("release") {
                 storeFile = file(signingFile)
                 storePassword = System.getenv("TEMBED_KEYSTORE_PASSWORD")
-                keyAlias = "tembed"
+                keyAlias = System.getenv("TEMBED_KEY_ALIAS")
                 keyPassword = System.getenv("TEMBED_KEYSTORE_PASSWORD")
             }
         }
