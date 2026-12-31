@@ -3,16 +3,20 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
+#include "agent/Signals.h"
+#include "agent/Toolbox.h"
 #include "ai/AiConfig.h"
 #include "ai/AiService.h"
 #include "ai/Conversation.h"
 #include "apps/AiSettingsApp.h"
+#include "apps/AlertApp.h"
 #include "apps/ChatApp.h"
 #include "apps/EditorApp.h"
 #include "apps/FilesApp.h"
 #include "apps/HardwareLabApp.h"
 #include "apps/HomeApp.h"
 #include "apps/PcVoiceApp.h"
+#include "apps/RemindersApp.h"
 #include "apps/ScriptsApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/SystemApp.h"
@@ -42,6 +46,7 @@
 #include "hardware/Storage.h"
 #include "script/ScriptRunner.h"
 #include "services/FileOps.h"
+#include "services/ReminderService.h"
 #include "services/SerialConsole.h"
 #include "services/Settings.h"
 #include "services/TimeService.h"
@@ -84,6 +89,8 @@ class System {
   SerialConsole console_;
   UsbService usb_;
   ScriptRunner scripts_;
+  ReminderService reminders_;
+  agent::Signals signals_;
   Gfx gfx_;
   AppManager apps_;
   Services services_;
@@ -105,4 +112,7 @@ class System {
   PsramBox<HardwareLabApp> labApp_;
   PsramBox<PcVoiceApp> pcVoiceApp_;
   PsramBox<TalkApp> talkApp_;
+  PsramBox<RemindersApp> remindersApp_;
+  PsramBox<AlertApp> alertApp_;
+  PsramBox<agent::Toolbox> toolbox_;
 };

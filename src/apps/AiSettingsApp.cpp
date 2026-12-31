@@ -208,6 +208,18 @@ ListRow AiSettingsApp::row(uint16_t index, char* s, size_t n) {
         r.icon = Icon::kRefresh;
         snprintf(s, n, "%s", prefs.fallback ? "sim" : "não");
         break;
+      case kActionsRow:
+        r.title = "Agir no aparelho";
+        r.hasIcon = true;
+        r.icon = Icon::kStar;
+        snprintf(s, n, "%s", prefs.actions ? "sim" : "não, só conversar");
+        break;
+      case kWebRow:
+        r.title = "Pesquisar na web";
+        r.hasIcon = true;
+        r.icon = Icon::kGlobe;
+        snprintf(s, n, "%s", prefs.actions && prefs.webSearch ? "sim (cobrado à parte)" : "não");
+        break;
       case kVoiceRow:
         r.title = "Voz da IA";
         r.hasIcon = true;
@@ -337,6 +349,16 @@ void AiSettingsApp::activate(uint16_t index) {
       break;
     case kFallbackRow:
       prefs.fallback = !prefs.fallback;
+      break;
+    case kActionsRow:
+      prefs.actions = !prefs.actions;
+      break;
+    case kWebRow:
+      if (!prefs.actions) {
+        services_->apps->toast("Ligue antes “Agir no aparelho”", theme::kWarning);
+        return;
+      }
+      prefs.webSearch = !prefs.webSearch;
       break;
     case kVoiceRow:
       config_->nextVoice(1);

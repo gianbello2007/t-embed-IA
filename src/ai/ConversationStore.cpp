@@ -164,6 +164,18 @@ bool ConversationStore::load(const char* id, Conversation& out) {
     message.excluded = (doc["x"] | 0) != 0;
     message.inputTokens = doc["in"] | 0u;
     message.outputTokens = doc["out"] | 0u;
+    assign(message.context, doc["c"] | "");
+    for (JsonObjectConst c : doc["k"].as<JsonArrayConst>()) {
+      ToolCall call;
+      assign(call.id, c["i"] | "");
+      assign(call.name, c["n"] | "");
+      assign(call.input, c["a"] | "");
+      assign(call.label, c["l"] | "");
+      assign(call.result, c["o"] | "");
+      call.failed = (c["f"] | 0) != 0;
+      call.done = (c["d"] | 0) != 0;
+      message.calls.push_back(std::move(call));
+    }
     if (!doc["b"].isNull()) {
       PStringWriter writer(message.blocks);
       serializeJson(doc["b"], writer);
@@ -217,6 +229,23 @@ bool ConversationStore::save(Conversation& conversation) {
     if (m.excluded) sink.write(",\"x\":1");
     if (m.inputTokens != 0) writeNumber(sink, "in", m.inputTokens);
     if (m.outputTokens != 0) writeNumber(sink, "out", m.outputTokens);
+    if (!m.context.empty()) writeField(sink, "c", m.context);
+    if (!m.calls.empty()) {
+      sink.write(",\"k\":[");
+      for (size_t i = 0; i < m.calls.size(); ++i) {
+        const ToolCall& call = m.calls[i];
+        sink.write(i == 0 ? "{\"n\":" : ",{\"n\":");
+        sink.jsonString(call.name.data(), call.name.size());
+        if (!call.id.empty()) writeField(sink, "i", call.id);
+        writeField(sink, "a", call.input);
+        writeField(sink, "l", call.label);
+        writeField(sink, "o", call.result);
+        if (call.failed) sink.write(",\"f\":1");
+        if (call.done) sink.write(",\"d\":1");
+        sink.write("}");
+      }
+      sink.write("]");
+    }
     if (!m.blocks.empty()) {
       sink.write(",\"b\":");
       sink.write(m.blocks.data(), m.blocks.size());

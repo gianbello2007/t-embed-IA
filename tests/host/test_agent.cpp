@@ -6,6 +6,7 @@
 #include "agent/JsonArgs.h"
 #include "agent/LedShow.h"
 #include "agent/Melody.h"
+#include "agent/Notebook.h"
 #include "agent/ReminderBook.h"
 #include "agent/ToolSpecs.h"
 
@@ -203,6 +204,39 @@ static void testSpecs() {
   CHECK(std::string(text) == "Ajustar: brilho em 40%, volume em 70%");
 }
 
+static void testNotebook() {
+  PString notes;
+  CHECK(addNote(notes, "  Prefere\n respostas   curtas ") == NoteResult::kAdded);
+  CHECK(notes == "Prefere respostas curtas\n");
+  CHECK(addNote(notes, "prefere respostas curtas") == NoteResult::kKnown);
+  CHECK(addNote(notes, " \n ") == NoteResult::kEmpty);
+  CHECK(addNote(notes, "Estuda de noite") == NoteResult::kAdded);
+  CHECK(forgetNotes(notes, "NOITE") == 1 && notes == "Prefere respostas curtas\n");
+  CHECK(forgetNotes(notes, "gato") == 0 && forgetNotes(notes, "") == 0);
+  CHECK(forgetNotes(notes, "*") == 1 && notes.empty());
+  int count = 0;
+  while (true) {
+    std::string fact = std::to_string(count) + std::string(200, 'x') + "é";
+    if (addNote(notes, fact.c_str()) != NoteResult::kAdded) break;
+    ++count;
+  }
+  CHECK(count > 15 && notes.size() <= kMaxNotesBytes);
+  PString one;
+  CHECK(addNote(one, (std::string(299, 'x') + "éé").c_str()) == NoteResult::kAdded && one.size() == 300);
+
+  for (const char* path : {"/T-EMBED-AI/CONFIG", "/t-embed-ai/config/ai.json", "/T-EMBED-AI/CHATS/a.jsonl",
+                           "/T-EMBED-AI/TEMP/x", "/T-EMBE~1/CONFIG/a", "/T-EMBED-AI./CONFIG/a", "/T-EMBED-AI/CONFIG /a",
+                           "/T-EMBED-AI/CONFIG.", "notas.txt", "", "/a\\b"}) {
+    CHECK(pathAccess(path) == PathAccess::kDenied);
+  }
+  CHECK(pathAccess("/T-EMBED-AI/LOGS/system.log") == PathAccess::kReadOnly);
+  for (const char* path : {"/", "/notas.txt", "/T-EMBED-AI", "/T-EMBED-AI/DOCUMENTS/lista.txt", "/T-EMBED-AI/CONFIGS/a"}) {
+    CHECK(pathAccess(path) == PathAccess::kOpen);
+  }
+  CHECK(looksLikeText("olá\n", 5) && !looksLikeText("\x89PNG\0", 5) && looksLikeText("", 0));
+  CHECK(wholeText("aé", 3) == 3 && wholeText("aé", 2) == 1 && wholeText("abc", 2) == 2 && wholeText("€", 2) == 0);
+}
+
 int main(int argc, char** argv) {
   if (argc > 1) {
     PString out;
@@ -219,6 +253,7 @@ int main(int argc, char** argv) {
   testLeds();
   testReminders();
   testSpecs();
+  testNotebook();
   printf("agent tests OK\n");
   return 0;
 }

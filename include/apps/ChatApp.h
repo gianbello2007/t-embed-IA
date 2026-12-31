@@ -20,6 +20,10 @@ class Microphone;
 // AI chat: conversation list, streamed replies with Markdown, attachments
 // from the MicroSD and voice dictation.
 //
+// The AI may act on the board meanwhile (agent/Toolbox.h): each thing it does
+// shows as a line of the conversation, and the answer goes on until it needs
+// nothing else.
+//
 // List:  rotate select · press open · hold delete (press again to confirm)
 // Chat:  rotate scroll · press write · hold menu · button back / cancel reply
 // The menu lists the code blocks of the conversation (view, save, edit, copy).
@@ -68,6 +72,7 @@ class ChatApp : public App {
     int16_t top{0};
     int16_t height{0};
     uint8_t noticeLines{0};
+    bool follows{false};  // goes on with the message above: no header
   };
 
   // List page.
@@ -83,6 +88,7 @@ class ChatApp : public App {
   void drawChat(Gfx& gfx);
   void drawMessage(Gfx& gfx, size_t index, int16_t y, int16_t clipTop, int16_t clipBottom);
   void drawAuthor(Gfx& gfx, bool gemini, int16_t y, bool working);
+  void drawCalls(Gfx& gfx, const ChatMessage& message, int16_t y, int16_t clipTop, int16_t clipBottom);
   void drawStreaming(Gfx& gfx, int16_t y, int16_t clipTop, int16_t clipBottom);
   void drawEmpty(Gfx& gfx);
   void drawFooter(Gfx& gfx);
@@ -95,7 +101,18 @@ class ChatApp : public App {
 
   void compose(const PString& initial, bool dictated = false);
   void send(const PString& text);
+  void addReply(ChatMessage&& message);
+  void addFailure(const PString& error);
+  bool request();      // asks the AI for the next part of the answer
   void finishReply();
+  // The functions that the last message asks for.
+  void startActions();
+  void serviceActions();
+  void stopActions(const char* why);
+  void nextStep();
+  void endTurn();
+  bool needsContext() const;
+  bool follows(size_t index) const;
   // Reads the last reply aloud (Gemini's voice, whoever wrote it).
   int lastReply() const;  // index of the message, -1 when there is none
   void startReading();
@@ -128,7 +145,12 @@ class ChatApp : public App {
   Conversation conversation_;
   PVector<View> views_;
   PVector<ChatAttachment> pending_;
-  bool streaming_{false};
+  bool streaming_{false};    // an answer is on its way, whatever it takes
+  bool acting_{false};       // running the functions of the last message
+  bool waiting_{false};      // the next request waits for another app's
+  size_t call_{0};           // of the last message, running now
+  uint8_t steps_{0};         // requests made for this answer
+  uint32_t turnStartedAt_{0};
   PString streamText_;
   RichText streamView_;
   uint32_t lastStreamLayout_{0};

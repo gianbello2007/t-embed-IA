@@ -37,6 +37,20 @@ class Preferences {
     auto it = store().find(space_ + key);
     return String(it == store().end() ? fallback : it->second.c_str());
   }
+  size_t getBytesLength(const char* key) {
+    auto it = store().find(space_ + key);
+    return it == store().end() ? 0 : it->second.size();
+  }
+  size_t getBytes(const char* key, void* out, size_t size) {
+    auto it = store().find(space_ + key);
+    if (it == store().end() || it->second.size() > size) return 0;
+    memcpy(out, it->second.data(), it->second.size());
+    return it->second.size();
+  }
+  size_t putBytes(const char* key, const void* data, size_t size) {
+    store()[space_ + key].assign(static_cast<const char*>(data), size);
+    return size;
+  }
   size_t putString(const char* key, const char* value) {
     store()[space_ + key] = value;
     return strlen(value);

@@ -13,7 +13,7 @@ FLAGS=(-std=gnu++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=al
 # tests' C++17.
 for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagReport.cpp src/lab/*.cpp \
            src/editor/*.cpp src/text/*.cpp src/terminal/CommandLine.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp \
-           src/voice/*.cpp src/agent/JsonArgs.cpp src/agent/LedShow.cpp src/agent/Melody.cpp src/agent/ReminderBook.cpp \
+           src/voice/*.cpp src/agent/JsonArgs.cpp src/agent/LedShow.cpp src/agent/Melody.cpp src/agent/Notebook.cpp src/agent/ReminderBook.cpp \
            src/agent/ToolSpecs.cpp src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
   g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
 done
@@ -81,7 +81,7 @@ else
 fi
 
 # AI agent: tool arguments and declarations, melodies, lights, reminders.
-g++ "${FLAGS[@]}" tests/host/test_agent.cpp src/agent/JsonArgs.cpp src/agent/LedShow.cpp src/agent/Melody.cpp \
+g++ "${FLAGS[@]}" tests/host/test_agent.cpp src/agent/JsonArgs.cpp src/agent/LedShow.cpp src/agent/Melody.cpp src/agent/Notebook.cpp \
     src/agent/ReminderBook.cpp src/agent/ToolSpecs.cpp src/voice/Codec.cpp src/lab/AudioTools.cpp -o "$OUT/test_agent"
 "$OUT/test_agent"
 python3 tests/host/test_agent.py "$OUT/test_agent"
