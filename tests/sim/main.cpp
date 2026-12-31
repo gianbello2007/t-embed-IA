@@ -520,6 +520,8 @@ void walkTalk() {
   live.ready_ = true;
   run(400);
   expect(d->mic.streaming(), "bate-papo: deveria estar ouvindo");
+  run(5000);
+  expect(d->mic.streaming(), "bate-papo: pausou antes de a pessoa falar");
   shot("24-bate-papo-sua-vez");
   startFilm("film-bate-papo");
   hear(800);
@@ -552,6 +554,15 @@ void walkTalk() {
   expect(!d->speaker.playing() && d->mic.streaming() && d->ai.speech_.available() == 0, "bate-papo: não interrompeu");
   expect(live.skipping(), "bate-papo: o resto da resposta deveria ser ignorado");
   live.closeTurn();
+  // Nobody speaks: it waits a minute and a half, not less.
+  d->talk.activeAt_ = millis() - 88000;
+  run(1000);
+  expect(d->mic.streaming(), "bate-papo: pausou antes da hora");
+  run(2000);
+  expect(!d->mic.streaming() && d->talk.stage_ == TalkApp::Stage::kEnded, "bate-papo: deveria pausar depois do silêncio");
+  click(300);
+  live.ready_ = true;
+  run(400);
   back();
   shot("29-bate-papo-fim");
   expect(d->ai.speech_.memory() == nullptr, "bate-papo: memória do som não liberada");

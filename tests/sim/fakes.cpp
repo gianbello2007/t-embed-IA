@@ -110,7 +110,10 @@ void Microphone::poll() {
 }
 void Microphone::stop() { recording_ = false; }
 void Microphone::release() { samples_ = 0; }
-bool Microphone::startStream() { return streaming_ = true; }
+bool Microphone::startStream() {
+  if (!streaming_) sim::now += 25;  // installing the driver takes time on the board
+  return streaming_ = true;
+}
 size_t Microphone::readStream(int16_t*, size_t) {
   level_ += (sim::micLevel - level_) * 0.4f;
   return 0;

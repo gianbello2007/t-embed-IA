@@ -475,12 +475,18 @@ void TalkApp::tick() {
       if (ai_->speech().available() == 0) act();
       return;
     }
-    if (turn_ == Turn::kConnecting && live.ready() && now - turnAt_ >= kEchoMs) listen();
+    // listen() sets the clocks after `now` was read, so nothing below may
+    // compare them in this pass: the difference would wrap around.
+    if (turn_ == Turn::kConnecting && live.ready() && now - turnAt_ >= kEchoMs) {
+      listen();
+      return;
+    }
     if (turn_ == Turn::kWaiting && !live.answering() && !services_->signals->sounding() &&
         (now - turnAt_ > waitMs_ || live.turns() != turns_)) {
       listen();
+      return;
     }
-    if (stage_ == Stage::kTalking && turn_ == Turn::kListening && now - activeAt_ > kSilenceMs) {
+    if (turn_ == Turn::kListening && now - activeAt_ > kSilenceMs) {
       commit();
       hangUp();
       finish("Pausei a conversa", "Ninguém falou por um minuto e meio.", true);
