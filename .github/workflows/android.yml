@@ -123,6 +123,22 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           chmod +x sim/sim
           python3 android/tools/walk.py sim/sim app-debug/app-debug.apk telas-app
+      - name: Screens in the log (temporary)
+        if: always()
+        run: |
+          pip install -q --break-system-packages pillow
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob("telas-app/*.png")):
+              im = Image.open(f).convert("RGB")
+              im.thumbnail((900, 900))
+              b = io.BytesIO(); im.save(b, "JPEG", quality=72)
+              data = base64.b64encode(b.getvalue()).decode()
+              name = f.split("/")[-1]
+              for i in range(0, len(data), 4000):
+                  print("@@", name, data[i:i + 4000])
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
