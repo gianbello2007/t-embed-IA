@@ -161,7 +161,8 @@ fun FilesScreen(
                 } catch (e: Exception) {
                     // What another app shares may be anything, or gone.
                     if (e !is IOException && e !is SecurityException && e !is IllegalArgumentException) throw e
-                    launch { snackbar.showSnackbar(e.message ?: "Não deu para ler um dos arquivos.") }
+                    val why = if (e is IOException && e !is java.io.FileNotFoundException) e.message else null
+                    launch { snackbar.showSnackbar(why ?: "O celular não deixou ler um dos arquivos.") }
                 }
             }
             send(files)

@@ -150,22 +150,22 @@ try:
     assert got == hashlib.sha256(photo).hexdigest(), "o arquivo baixado é outro"
     tap("Dispensar")
 
-    # Sharing from another app.
-    song = os.urandom(3_000_000)
-    Path("/tmp/musica.mp3").write_bytes(song)
-    adb("push", "/tmp/musica.mp3", "/sdcard/Music/musica nova.mp3")
-    shell("content call --method scan_volume --uri content://media --arg external_primary", check=False)
-    rows = shell("content query --uri content://media/external/audio/media --projection _id:_display_name")
-    song_id = re.search(r"_id=(\d+), _display_name=musica nova.mp3", rows).group(1)
+    # Sharing from another app.  The shell cannot lend a file of its own, so
+    # it is the one just downloaded, which the folder already has.
+    rows = shell("content query --uri content://media/external/downloads --projection _id:_display_name")
+    photo_id = re.search(r"_id=(\d+), _display_name=foto da feira.jpg", rows).group(1)
     shell(
-        f"am start -W -a android.intent.action.SEND -t audio/mpeg --grant-read-uri-permission"
-        f" --eu android.intent.extra.STREAM content://media/external/audio/media/{song_id}"
+        f"am start -W -a android.intent.action.SEND -t image/jpeg"
+        f" --eu android.intent.extra.STREAM content://media/external/downloads/{photo_id}"
         f" -n {APP}/io.github.gianbello2007.tembed.MainActivity"
     )
     find("Guardar 1 arquivo nesta pasta.")
     shot("10-compartilhou")
     tap("Guardar")
-    wait_file(CARD / "musica nova.mp3", song)
+    find("Já existe aqui")
+    shot("10-ja-existe")
+    tap("Manter os dois")
+    wait_file(CARD / "foto da feira (2).jpg", photo)
     find("1 arquivo pronto")
     tap("Ver")
     find("Transferências")
