@@ -26,6 +26,8 @@ class Input {
   // transitionsPerStep: quadrature transitions per detent (1, 2 or 4).
   // Safe to call from the main loop while the input task runs.
   void configure(bool invert, uint8_t transitionsPerStep);
+  // The same event from somewhere else (the phone); from any task.
+  void press(InputEventType type) { emit(type); }
 
  private:
   struct Button {

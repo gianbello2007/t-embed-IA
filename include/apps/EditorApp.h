@@ -49,6 +49,8 @@ class EditorApp : public App {
   // sent once the file is loaded (its answer is reviewed as a diff).
   void openFile(const char* path, uint32_t line = 0, const char* aiRequest = nullptr);
   void openStart();
+  // The file being edited ("": none), which nobody else may change.
+  const char* openPath() const { return path_.c_str(); }
   // Back from a script started with Executar: jump to `line` (0 = stay)
   // and, with a request, ask the AI.  Call it before popping the run screen.
   void returnFromScript(uint32_t line, const char* aiRequest);

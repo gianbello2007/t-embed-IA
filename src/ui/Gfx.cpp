@@ -359,6 +359,7 @@ void Gfx::hint(const char* text, int16_t y, uint8_t datum, int16_t x, int16_t ma
 // ---------------------------------------------------------------- output
 
 void Gfx::pushRect(int16_t x, int16_t y, int16_t w, int16_t h) {
+  ++changes_;
   tft_->setAddrWindow(x, y, w, h);
   if (w == theme::kWidth) {
     tft_->pushPixels(frame_.row(y), static_cast<uint32_t>(w) * h);
@@ -424,6 +425,7 @@ void Gfx::presentSlide(int16_t offset, bool forward, int16_t top) {
   const int16_t edge = forward ? W - offset : offset;
   const int16_t drift = (W - edge) / 3;
   constexpr int16_t kShadow = 12;
+  ++changes_;
   uint32_t aligned[W / 2];
   uint16_t* line = reinterpret_cast<uint16_t*>(aligned);
   tft_->startWrite();

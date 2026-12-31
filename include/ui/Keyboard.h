@@ -51,6 +51,8 @@ class Keyboard : public App {
   void draw(Gfx& gfx) override;
   bool animating() const override;
   void onExit() override;
+  bool takesText() const override { return !finished_; }
+  void insertText(const char* text, bool done) override;
 
  private:
   enum class Fn : uint8_t { kNone, kShift, kSpace, kBackspace, kLeft, kRight, kNewline, kOk };

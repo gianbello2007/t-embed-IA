@@ -68,8 +68,9 @@ enum class Icon : uint8_t {
   kGauge,
   kComputer,
   kScissors,
+  kPhone,
 };
-constexpr uint8_t kIconCount = static_cast<uint8_t>(Icon::kScissors) + 1;
+constexpr uint8_t kIconCount = static_cast<uint8_t>(Icon::kPhone) + 1;
 
 // Frame compositor.  Every screen is drawn into a 320x170 canvas in PSRAM; a
 // second buffer mirrors what the panel shows, so present() sends only the
@@ -140,6 +141,9 @@ class Gfx {
   // The first frame of a transition uses the last presented frame as the old
   // screen; call present() after the last one.
   void presentSlide(int16_t offset, bool forward, int16_t top);
+  // Grows with every frame that changed something: who mirrors the screen
+  // (phone/PhoneService) compares it to know when to look again.
+  uint32_t changes() const { return changes_; }
   bool canSlide() const { return shown_.width() > 0 && shownValid_; }
 
  private:
@@ -150,6 +154,7 @@ class Gfx {
   Canvas frame_;
   Canvas shown_;  // what the panel shows
   bool shownValid_{false};
+  uint32_t changes_{0};
 };
 
 // Small helpers shared by apps.

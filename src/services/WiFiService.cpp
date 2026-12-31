@@ -279,7 +279,12 @@ void WiFiService::setLowPower(bool lowPower) {
   if (lowPower == lowPower_) return;
   lowPower_ = lowPower;
   // With the radio off this only stores the choice for the next start.
-  WiFi.setSleep(lowPower ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+  WiFi.setSleep(lowPower_ || bluetooth_ ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+}
+
+void WiFiService::setBluetooth(bool on) {
+  bluetooth_ = on;
+  WiFi.setSleep(lowPower_ || bluetooth_ ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
 }
 
 void WiFiService::disconnect() {

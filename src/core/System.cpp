@@ -120,6 +120,8 @@ void System::begin() {
   services_.talkApp = talkApp_.get();
   services_.pcVoiceApp = pcVoiceApp_.get();
   services_.remindersApp = remindersApp_.get();
+  services_.phone = &phone_;
+  services_.phoneApp = phoneApp_.get();
   health_.attach(services_);
 
   if (!appsReady || !gfx_.begin(display_.tft())) {
@@ -151,6 +153,7 @@ void System::begin() {
   home_.add(chatApp_.get());
   home_.add(talkApp_.get());
   home_.add(pcVoiceApp_.get());
+  home_.add(phoneApp_.get());
   home_.add(remindersApp_.get());
   home_.add(terminalApp_.get());
   home_.add(filesApp_.get());
@@ -161,6 +164,8 @@ void System::begin() {
   home_.add(systemApp_.get());
   home_.add(settingsApp_.get());
   apps_.begin(services_, &home_);
+  step("Bluetooth");
+  phone_.begin(services_, !safeMode);
   display_.setBacklight(cfg.brightness);
   rgb_.setStatus(storageAvailable && !safeMode ? LedStatus::kReady : LedStatus::kWarning);
   if (safeMode) {
@@ -190,14 +195,14 @@ void System::step(const char* name) {
 bool System::createApps() {
   const bool ok = chatApp_.create() && filesApp_.create() && editorApp_.create() && terminalApp_.create() &&
                   usbApp_.create() && scriptsApp_.create() && settingsApp_.create() && aiSettingsApp_.create() &&
-                  systemApp_.create() && labApp_.create() && pcVoiceApp_.create() && talkApp_.create() &&
+                  systemApp_.create() && labApp_.create() && pcVoiceApp_.create() && phoneApp_.create() && talkApp_.create() &&
                   remindersApp_.create() && alertApp_.create() && toolbox_.create();
   const unsigned inPsram = chatApp_.inPsram() + filesApp_.inPsram() + editorApp_.inPsram() + terminalApp_.inPsram() +
                            usbApp_.inPsram() + scriptsApp_.inPsram() + settingsApp_.inPsram() +
                            aiSettingsApp_.inPsram() + systemApp_.inPsram() + labApp_.inPsram() +
-                           pcVoiceApp_.inPsram() + talkApp_.inPsram() + remindersApp_.inPsram() + alertApp_.inPsram() +
+                           pcVoiceApp_.inPsram() + phoneApp_.inPsram() + talkApp_.inPsram() + remindersApp_.inPsram() + alertApp_.inPsram() +
                            toolbox_.inPsram();
-  Serial.printf("Apps: %s, %u de 15 na PSRAM\n", ok ? "criados" : "SEM MEMÓRIA", inPsram);
+  Serial.printf("Apps: %s, %u de 16 na PSRAM\n", ok ? "criados" : "SEM MEMÓRIA", inPsram);
   return ok;
 }
 
@@ -224,6 +229,7 @@ void System::tick() {
     terminalApp_->service();
     talkApp_->service();
     apps_.tick();
+    phone_.tick();
   }
   rgb_.tick();
   health_.tick();

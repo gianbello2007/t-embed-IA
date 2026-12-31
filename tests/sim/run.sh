@@ -16,7 +16,8 @@ FLAGS="-std=gnu++11 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=al
 SOURCES="src/ui/*.cpp src/apps/*.cpp src/apps/lab/*.cpp src/editor/*.cpp src/text/*.cpp src/terminal/*.cpp src/lab/*.cpp
          src/core/AppManager.cpp src/core/PowerPolicy.cpp src/core/HealthPolicy.cpp src/services/FileOps.cpp
          src/services/Settings.cpp src/services/Paths.cpp src/services/TimeService.cpp src/ai/AiConfig.cpp
-         src/ai/CodeBlocks.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp src/voice/*.cpp src/agent/*.cpp src/services/ReminderService.cpp
+         src/ai/CodeBlocks.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp src/voice/*.cpp src/agent/*.cpp src/phone/Session.cpp src/phone/ScreenCodec.cpp
+         src/phone/PhoneService.cpp src/phone/WifiLink.cpp src/services/ReminderService.cpp
          src/script/ScriptSandbox.cpp src/net/BodySink.cpp
          tests/sim/fakes.cpp tests/sim/main.cpp"
 # Objects are kept between runs; a changed header rebuilds everything.
@@ -30,7 +31,9 @@ done | xargs -r -P "$(nproc)" -L1 sh -c "g++ $FLAGS -c \$0 -o \$1"
 # The word list, under the names the firmware's build gives it.
 printf '.section .rodata\n.global _binary_data_words_pt_bin_start\n.global _binary_data_words_pt_bin_end\n_binary_data_words_pt_bin_start:\n.incbin "data/words/pt.bin"\n_binary_data_words_pt_bin_end:\n.section .note.GNU-stack,"",@progbits\n' > "$BUILD/words.s"
 gcc -c "$BUILD/words.s" -o "$BUILD/obj/words.o"
-g++ -fsanitize=address,undefined -Wl,--wrap=time "$BUILD"/obj/*.o -o "$BUILD/sim"
+g++ -fsanitize=address,undefined -Wl,--wrap=time "$BUILD"/obj/*.o -lmbedcrypto -o "$BUILD/sim"
+# Only the program, for the tests of the phone app (tests/phone).
+if [ "${SIM_BUILD_ONLY:-0}" = "1" ]; then echo "$BUILD/sim"; exit 0; fi
 # Characters used in the texts of the screens (not in comments).
 python3 - > "$BUILD/caracteres.txt" <<'PY'
 import glob, re

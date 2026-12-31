@@ -16,6 +16,7 @@
 #include "apps/HardwareLabApp.h"
 #include "apps/HomeApp.h"
 #include "apps/PcVoiceApp.h"
+#include "apps/PhoneApp.h"
 #include "apps/RemindersApp.h"
 #include "apps/ScriptsApp.h"
 #include "apps/SettingsApp.h"
@@ -44,6 +45,7 @@
 #include "hardware/Speaker.h"
 #include "hardware/SpiBus.h"
 #include "hardware/Storage.h"
+#include "phone/PhoneService.h"
 #include "script/ScriptRunner.h"
 #include "services/FileOps.h"
 #include "services/ReminderService.h"
@@ -90,6 +92,7 @@ class System {
   UsbService usb_;
   ScriptRunner scripts_;
   ReminderService reminders_;
+  phone::PhoneService phone_;
   agent::Signals signals_;
   Gfx gfx_;
   AppManager apps_;
@@ -111,6 +114,7 @@ class System {
   PsramBox<SystemApp> systemApp_;
   PsramBox<HardwareLabApp> labApp_;
   PsramBox<PcVoiceApp> pcVoiceApp_;
+  PsramBox<PhoneApp> phoneApp_;
   PsramBox<TalkApp> talkApp_;
   PsramBox<RemindersApp> remindersApp_;
   PsramBox<AlertApp> alertApp_;

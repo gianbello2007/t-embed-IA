@@ -23,6 +23,7 @@
 #include "hardware/Speaker.h"
 #include "hardware/SpiBus.h"
 #include "hardware/Storage.h"
+#include "phone/PhoneService.h"
 #include "script/ScriptRunner.h"
 #include "services/WiFiService.h"
 #include "usb/UsbService.h"
@@ -34,5 +35,9 @@ extern bool cardReady;      // MicroSD inserted
 extern bool usbActive;
 extern std::vector<Conversation> chats;  // on the "card"
 extern std::vector<std::string> scriptOutput;
+extern std::vector<InputEventType> presses;  // made on the phone
+extern int phoneSocket;        // stands for Bluetooth: a TCP connection, or -1
+extern uint32_t phoneRate;     // bytes per second it carries, 0: no limit
+extern std::string ip;         // of the board
 extern std::string pcRequest;  // what the AI last asked of the computer
 }  // namespace sim
