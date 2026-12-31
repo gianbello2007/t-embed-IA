@@ -93,6 +93,7 @@ void AiSettingsApp::typeModel() {
   options.initial = String(config_->model(modelsFor_));
   options.maxBytes = 63;
   options.okLabel = "Usar";
+  options.kind = Keyboard::Kind::kCode;
   const AiProviderId provider = modelsFor_;
   keyboard_.open(options, [this, provider](bool accepted, const String& text) {
     if (!accepted) return;

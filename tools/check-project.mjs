@@ -16,6 +16,10 @@ const required = [
   "docs/BUILD.md",
   "docs/API_INTEGRATION.md",
   "data/cert/x509_crt_bundle.bin",
+  "data/words/pt.bin",
+  "data/words/LICENSE.md",
+  "src/text/WordPredictor.cpp",
+  "src/text/SmartEntry.cpp",
   "src/net/HttpsClient.cpp",
   "src/ai/AiService.cpp",
   "src/ai/ClaudeProvider.cpp",
@@ -105,7 +109,7 @@ for (const value of [
   "board = t_embed_ai",
   "memory_type = qio_opi",
   "ARDUINO_USB_CDC_ON_BOOT=1",
-  "board_build.embed_files = data/cert/x509_crt_bundle.bin",
+  "    data/cert/x509_crt_bundle.bin\n    data/words/pt.bin",
 ]) {
   if (!config.includes(value)) {
     throw new Error(`Build configuration does not include ${value}`);

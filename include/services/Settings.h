@@ -16,6 +16,7 @@ struct SettingsData {
   uint16_t screenTimeoutS{60};     // dim after inactivity; 0 = never
   uint16_t screenOffS{300};        // turn the screen off after inactivity; 0 = never
   bool powerSave{true};            // CPU at 80 MHz while the screen is off
+  bool gridKeyboard{false};        // write text on the grid instead of the smart keyboard
   char userName[25]{};             // for the greeting; empty = none
 };
 

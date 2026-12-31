@@ -12,7 +12,7 @@ FLAGS=(-std=gnu++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=al
 # the board must also compile under that standard, not only under the
 # tests' C++17.
 for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagReport.cpp src/lab/*.cpp \
-           src/editor/*.cpp src/terminal/CommandLine.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp \
+           src/editor/*.cpp src/text/*.cpp src/terminal/CommandLine.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp \
            src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
   g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
 done
@@ -28,6 +28,11 @@ g++ "${FLAGS[@]}" tests/host/test_editor.cpp src/editor/TextBuffer.cpp src/edito
 # Encoder: detents, chatter and bounce of a worn knob, sensitivities.
 g++ "${FLAGS[@]}" tests/host/test_input.cpp -o "$OUT/test_input"
 "$OUT/test_input"
+
+# Smart keyboard: prediction with the real word list, what each key does and
+# how much turning a sentence takes.
+g++ "${FLAGS[@]}" tests/host/test_keyboard.cpp src/text/*.cpp -o "$OUT/test_keyboard"
+"$OUT/test_keyboard"
 
 # Wi-Fi: connection attempts judged by the driver's events, reasons.
 g++ "${FLAGS[@]}" tests/host/test_wifi.cpp -o "$OUT/test_wifi"

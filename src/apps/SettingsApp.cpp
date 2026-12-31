@@ -88,7 +88,7 @@ uint16_t SettingsApp::rowCount() const {
     case Page::kDisplay:
       return 7;
     case Page::kInput:
-      return 2;
+      return 3;
     case Page::kTime:
       return 3;
     case Page::kLeds:
@@ -398,6 +398,9 @@ ListRow SettingsApp::row(uint16_t index, char* s, size_t n) {
       if (index == 0) {
         r.title = "Inverter giro do encoder";
         snprintf(s, n, "%s", cfg.invertEncoder ? "sim" : "não");
+      } else if (index == 2) {
+        r.title = "Jeito de escrever";
+        snprintf(s, n, "%s", cfg.gridKeyboard ? "grade" : "previsão");
       } else {
         r.title = "Sensibilidade";
         snprintf(s, n, "%s", cfg.encoderStep == 1 ? "alta" : cfg.encoderStep == 4 ? "baixa" : "normal");
@@ -530,6 +533,7 @@ void SettingsApp::editName() {
   options.initial = String(cfg.userName);
   options.maxBytes = sizeof(cfg.userName) - 1;
   options.okLabel = "Salvar";
+  options.kind = Keyboard::Kind::kText;
   keyboard_.open(options, [this](bool accepted, const String& text) {
     if (!accepted) return;
     String name(text);
@@ -657,6 +661,8 @@ void SettingsApp::activate(uint16_t index) {
     case Page::kInput:
       if (index == 0) {
         cfg.invertEncoder = !cfg.invertEncoder;
+      } else if (index == 2) {
+        cfg.gridKeyboard = !cfg.gridKeyboard;
       } else {
         cfg.encoderStep = cfg.encoderStep == 2 ? 4 : cfg.encoderStep == 4 ? 1 : 2;
       }
