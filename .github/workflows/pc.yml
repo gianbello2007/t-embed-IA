@@ -2,10 +2,10 @@ name: T-Embed PC (Windows)
 
 on:
   pull_request:
-    paths: ["pc/**", "tests/pc/**", "tools/tembed_receiver.py", "tools/package_pc.py", ".github/workflows/pc.yml"]
+    paths: ["pc/**", ".gitattributes", "tests/pc/**", "tools/tembed_receiver.py", "tools/package_pc.py", ".github/workflows/pc.yml"]
   push:
     branches: [main]
-    paths: ["pc/**", "tests/pc/**", "tools/tembed_receiver.py", "tools/package_pc.py", ".github/workflows/pc.yml"]
+    paths: ["pc/**", ".gitattributes", "tests/pc/**", "tools/tembed_receiver.py", "tools/package_pc.py", ".github/workflows/pc.yml"]
   workflow_dispatch:
 
 permissions:
@@ -17,8 +17,16 @@ concurrency:
 
 jobs:
   windows:
-    name: Install and use it on Windows
+    name: Install and use it on Windows (Python ${{ matrix.python }}, ${{ matrix.origem }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.13"
+            origem: download
+          - python: "3.14"
+            origem: repositorio
     env:
       PYTHONUTF8: "1"
     steps:
@@ -26,7 +34,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python }}
 
       - name: Cache the speech model
         uses: actions/cache@v4
@@ -34,13 +42,44 @@ jobs:
           path: ~/.cache/huggingface
           key: whisper-small-1
 
-      - name: Build the download and install it like a person would
+      - name: Get the installer like a person would
         shell: pwsh
         run: |
-          python tools/package_pc.py
-          Expand-Archive webflasher/tools/t-embed-pc.zip "$env:RUNNER_TEMP/baixado"
-          cmd /c "`"$env:RUNNER_TEMP\baixado\T-Embed PC\Instalar.bat`" -SemAbrir < nul"
+          if ('${{ matrix.origem }}' -eq 'download') {
+            python tools/package_pc.py
+            Expand-Archive webflasher/tools/t-embed-pc.zip "$env:RUNNER_TEMP/baixado"
+            $pasta = "$env:RUNNER_TEMP\baixado\T-Embed PC"
+          } else {
+            # The same .zip GitHub makes for "Download ZIP".
+            git archive --format=zip --prefix=t-embed-IA-main/ -o "$env:RUNNER_TEMP/repositorio.zip" HEAD
+            Expand-Archive "$env:RUNNER_TEMP/repositorio.zip" "$env:RUNNER_TEMP/t-embed-IA-main (1)"
+            $pasta = "$env:RUNNER_TEMP\t-embed-IA-main (1)\t-embed-IA-main\pc"
+          }
+          "INSTALADOR=$pasta" >> $env:GITHUB_ENV
+
+      - name: Missing files are explained and keep the installed copy
+        shell: pwsh
+        run: |
+          $so = "$env:RUNNER_TEMP\incompleto"
+          $app = "$env:LOCALAPPDATA\T-Embed PC\app"
+          New-Item -ItemType Directory -Force $so, $app | Out-Null
+          Set-Content "$app\antigo.txt" 'antigo'
+          Copy-Item "$env:INSTALADOR\Instalar.bat", "$env:INSTALADOR\instalar.ps1" $so
+          $saida = cmd /c "`"$so\Instalar.bat`" -SemAbrir < nul" | Out-String
+          Write-Host $saida
+          if ($LASTEXITCODE -eq 0 -or $saida -notmatch 't-embed-pc.zip') { exit 1 }
+          if (-not (Test-Path "$app\antigo.txt")) { exit 1 }
+          exit 0
+
+      - name: Install
+        shell: pwsh
+        run: |
+          $python = (Get-Command python.exe).Source
+          cmd /c "`"$env:INSTALADOR\Instalar.bat`" -SemAbrir -Python `"$python`" < nul"
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          $versao = & "$env:LOCALAPPDATA\T-Embed PC\venv\Scripts\python.exe" -c "import sys; print('%d.%d' % sys.version_info[:2])"
+          if ($versao -ne '${{ matrix.python }}') { Write-Host "Python $versao"; exit 1 }
+          if (Test-Path "$env:LOCALAPPDATA\T-Embed PC\app\antigo.txt") { exit 1 }
 
       - name: Unit tests
         shell: pwsh
@@ -55,11 +94,11 @@ jobs:
       - name: Update over the installed copy
         shell: pwsh
         run: |
-          cmd /c "`"$env:RUNNER_TEMP\baixado\T-Embed PC\Instalar.bat`" -SemAbrir < nul"
+          cmd /c "`"$env:INSTALADOR\Instalar.bat`" -SemAbrir < nul"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: t-embed-pc-imagens
+          name: t-embed-pc-imagens-${{ matrix.python }}
           path: ${{ runner.temp }}/imagens

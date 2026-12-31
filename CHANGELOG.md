@@ -1,5 +1,14 @@
 # Changelog
 
+## Não lançado
+
+Só o instalador do T-Embed PC mudou; não precisa gravar a placa de novo.
+
+### Corrigido
+
+- **O `Instalar.bat` parava em "Copiando o programa"** quando aberto no .zip do repositório (pasta `pc`), que não tem a pasta `app`. Agora instala dali também e, se faltarem arquivos, diz o que baixar. A cópia já instalada só sai depois que a nova está completa.
+- Acentos do instalador no .zip do repositório. O CI instala também com o Python 3.14.
+
 ## 1.1.0-rc.9 — 2026-12-31
 
 ### Corrigido

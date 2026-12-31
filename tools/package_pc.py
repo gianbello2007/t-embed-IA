@@ -10,7 +10,7 @@ OUT = ROOT / "webflasher" / "tools" / "t-embed-pc.zip"
 
 def windows_text(path: Path, bom: bool) -> bytes:
     """CRLF; e BOM onde o Windows PowerShell 5.1 e o Bloco de Notas precisam."""
-    text = path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n")
+    text = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n").replace("\n", "\r\n")
     return text.encode("utf-8-sig" if bom else "ascii")
 
 
