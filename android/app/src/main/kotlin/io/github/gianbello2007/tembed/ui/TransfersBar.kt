@@ -40,14 +40,16 @@ import io.github.gianbello2007.tembed.protocol.Transfer
 /** The files on their way, above the tabs; a touch shows them all. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TransfersBar(app: TEmbedApp) {
+fun TransfersBar(app: TEmbedApp, controlling: Boolean) {
     val items by app.transfers.items.collectAsStateWithLifecycle()
     if (items.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     val now = items.firstOrNull { !it.finished && it.state != Transfer.State.WAITING } ?: items.firstOrNull { !it.finished }
+    // The remote control only makes room for what is still moving.
+    if (controlling && now == null) return
     Surface(
         onClick = { open = true },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = (if (controlling) Modifier.navigationBarsPadding() else Modifier).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {

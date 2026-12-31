@@ -125,7 +125,7 @@ private fun Root(app: TEmbedApp, shared: List<Uri>, onSharedDone: () -> Unit) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             Column {
-                TransfersBar(app)
+                TransfersBar(app, controlling)
                 AnimatedVisibility(!controlling) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         for ((which, icon, label) in listOf(

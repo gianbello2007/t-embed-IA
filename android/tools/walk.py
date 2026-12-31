@@ -190,6 +190,9 @@ try:
     shell("settings put system user_rotation 1")
     time.sleep(3)
     shot("14-deitado")
+    shell("settings put system user_rotation 0")
+    time.sleep(3)
+    shot("15-em-pe")
     print("App OK")
 finally:
     board.kill()

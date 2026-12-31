@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.gianbello2007.tembed.protocol.BoardClient
@@ -139,13 +140,13 @@ fun ControlScreen(board: BoardClient?, picture: BoardScreen, snackbar: SnackbarH
                         BoardPicture(picture, Modifier.weight(1f, fill = false).clip(RoundedCornerShape(12.dp)))
                         if (writing) Writing(board, snackbar)
                     }
-                    Controls(board, Modifier.weight(1f).fillMaxHeight())
+                    Controls(board, wide = true, Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
                 Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     BoardPicture(picture, Modifier.fillMaxWidth().widthIn(max = 640.dp).clip(RoundedCornerShape(14.dp)))
                     AnimatedVisibility(writing) { Writing(board, snackbar) }
-                    Controls(board, Modifier.weight(1f).fillMaxWidth())
+                    Controls(board, wide = false, Modifier.weight(1f).fillMaxWidth())
                 }
             }
         }
@@ -193,7 +194,7 @@ private fun Writing(board: BoardClient, snackbar: SnackbarHostState) {
 }
 
 @Composable
-private fun Controls(board: BoardClient, modifier: Modifier) {
+private fun Controls(board: BoardClient, wide: Boolean, modifier: Modifier) {
     val view = LocalView.current
     fun press(press: Press) {
         view.performHapticFeedback(
@@ -205,13 +206,24 @@ private fun Controls(board: BoardClient, modifier: Modifier) {
         )
         board.press(press)
     }
+    if (wide) {
+        Row(
+            modifier.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End),
+        ) {
+            Pushable("Voltar", "segure: Início", 14.dp, onClick = { press(Press.BACK) }, onHold = { press(Press.BACK_HOLD) })
+            Box(Modifier.weight(1f, fill = false).sizeIn(maxWidth = 320.dp, maxHeight = 320.dp)) { Knob(::press) }
+        }
+        return
+    }
     Column(
         modifier.padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.weight(1f, fill = false).sizeIn(maxWidth = 320.dp, maxHeight = 320.dp)) { Knob(::press) }
-        Pushable("Voltar", "segure: Início", onClick = { press(Press.BACK) }, onHold = { press(Press.BACK_HOLD) })
+        Pushable("Voltar", "segure: Início", 64.dp, onClick = { press(Press.BACK) }, onHold = { press(Press.BACK_HOLD) })
     }
 }
 
@@ -225,7 +237,7 @@ private fun Knob(onPress: (Press) -> Unit) {
     var angle by remember { mutableFloatStateOf(0f) }
     var pushed by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    Box(
+    BoxWithConstraints(
         Modifier
             .aspectRatio(1f)
             .fillMaxSize()
@@ -310,31 +322,33 @@ private fun Knob(onPress: (Press) -> Unit) {
             drawCircle(if (pushed) colors.primary else colors.surfaceContainerHighest, r * CENTER)
             drawCircle(colors.outlineVariant, r * CENTER, style = Stroke(1.dp.toPx()))
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 44.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        // Halfway between the middle and the marks of the ring.
+        Row(Modifier.fillMaxWidth().padding(horizontal = maxOf(0.dp, maxWidth * 0.185f - 12.dp)), horizontalArrangement = Arrangement.SpaceBetween) {
             Icon(Icons.Left, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
             Icon(Icons.Right, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
         }
-        Hint("Clique", "segure: opções", if (pushed) colors.onPrimary else colors.onSurface)
+        Hint("Clique", if (maxWidth > 250.dp) "segure: opções" else null, if (pushed) colors.onPrimary else colors.onSurface)
     }
 }
 
 @Composable
-private fun Hint(title: String, detail: String, color: Color) {
+private fun Hint(title: String, detail: String?, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, color = color, style = MaterialTheme.typography.titleMedium)
-        Text(detail, color = color.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+        if (detail != null) {
+            Text(detail, color = color.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+        }
     }
 }
 
 @Composable
-private fun Pushable(title: String, detail: String, onClick: () -> Unit, onHold: () -> Unit) {
+private fun Pushable(title: String, detail: String, side: Dp, onClick: () -> Unit, onHold: () -> Unit) {
     val click by rememberUpdatedState(onClick)
     val hold by rememberUpdatedState(onHold)
     var pushed by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier
-            .sizeIn(minWidth = 200.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(if (pushed) colors.primary else colors.surfaceContainerHigh)
             .semantics(mergeDescendants = true) {
@@ -356,7 +370,7 @@ private fun Pushable(title: String, detail: String, onClick: () -> Unit, onHold:
                     }
                 }
             }
-            .padding(horizontal = 28.dp, vertical = 12.dp),
+            .padding(horizontal = side, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) { Hint(title, detail, if (pushed) colors.onPrimary else colors.onSurface) }
 }
