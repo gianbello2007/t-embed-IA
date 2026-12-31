@@ -251,11 +251,26 @@ Repita com o Claude e com o Gemini. Precisa de Wi-Fi, chave e MicroSD.
 | Interromper | Aperte o botão de usuário no meio de uma ação longa (cartão NFC, por exemplo) | a ação para e a conversa continua utilizável |
 | Desligar | Configurações → IA → "Agir no aparelho" desligado, e repita o primeiro teste | a IA só responde em texto e nada muda na placa |
 
+### No computador
+
+Precisa do Windows com o T-Embed PC da mesma versão aberto e do cabo USB.
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Ligar | Com o modo USB desligado, "abra o Chrome e pesquise receita de pão" | a placa pergunta se liga ao computador; "Fazer" liga e a busca abre no Chrome |
+| Sem o programa | Feche o T-Embed PC e repita | a placa pede para abri-lo; ao abrir, o pedido continua sozinho |
+| Ver a tela | Deixe uma mensagem de erro na tela e pergunte "que erro é este?" | a placa pede confirmação; a resposta fala do que está na tela. Anote o tempo |
+| Recusar | Repita e escolha "Cancelar" | nada é enviado e a IA diz que não viu a tela |
+| Texto copiado | Copie um parágrafo e peça "resuma o que eu copiei" | confirmação e resumo certo |
+| Colar | Com o Bloco de Notas na frente, "escreva aqui um e-mail pedindo mais prazo" | a placa mostra o texto inteiro; "Fazer" cola com acentos e quebras de linha |
+| Salvar | "Faça uma planilha com estes gastos e salve no computador" | arquivo novo em `Documentos\T-Embed AI`; repetir cria outro, sem trocar o primeiro |
+| Tirar o cabo | Puxe o cabo durante um pedido | a ação falha com o motivo e a conversa continua utilizável |
+
 ## Protocolo de teste físico da Fase 9
 
 | Teste | Procedimento | Critério de aprovação |
 | --- | --- | --- |
-| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.1.0-rc.6" |
+| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.1.0-rc.7" |
 | Reinício pelo sistema | Sistema → Reiniciar (apertar duas vezes) | volta ao Início; Último reinício "reinício pelo sistema" |
 | Relatório | Sistema → Salvar relatório de diagnóstico; `diag` no terminal; `diag` no console serial | arquivo em `LOGS/diagnostico-….txt` com as seções Inicialização, Memória, Tela, MicroSD, Energia, Rede e IA, Barramentos; sem senha, chave, nome de rede ou MAC |
 | Pilhas | No relatório, após usar Chat, um script e o USB | nenhuma tarefa com menos de 1024 B de pilha livre (anotar os valores) |

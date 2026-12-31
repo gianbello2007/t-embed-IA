@@ -172,6 +172,9 @@ bool ConversationStore::load(const char* id, Conversation& out) {
       assign(call.input, c["a"] | "");
       assign(call.label, c["l"] | "");
       assign(call.result, c["o"] | "");
+      assign(call.image.path, c["g"]["p"] | "");
+      assign(call.image.mime, c["g"]["m"] | "");
+      call.image.size = c["g"]["s"] | 0u;
       call.failed = (c["f"] | 0) != 0;
       call.done = (c["d"] | 0) != 0;
       message.calls.push_back(std::move(call));
@@ -240,6 +243,13 @@ bool ConversationStore::save(Conversation& conversation) {
         writeField(sink, "a", call.input);
         writeField(sink, "l", call.label);
         writeField(sink, "o", call.result);
+        if (!call.image.path.empty()) {
+          sink.write(",\"g\":{\"p\":");
+          sink.jsonString(call.image.path.data(), call.image.path.size());
+          writeField(sink, "m", call.image.mime);
+          writeNumber(sink, "s", call.image.size);
+          sink.write("}");
+        }
         if (call.failed) sink.write(",\"f\":1");
         if (call.done) sink.write(",\"d\":1");
         sink.write("}");
@@ -278,5 +288,27 @@ bool ConversationStore::remove(const char* id) {
   if (!available()) return false;
   const PString file = path(id, ".jsonl");
   Lock lock(bus_);
-  return SD.remove(file.c_str());
+  PVector<PString> images;
+  File in = SD.open(file.c_str(), FILE_READ);
+  if (in) {
+    JsonDocument filter;
+    filter["k"][0]["g"]["p"] = true;
+    JsonDocument doc(PsramJsonAllocator::instance());
+    while (in.available() > 0 &&
+           deserializeJson(doc, in, DeserializationOption::Filter(filter)) == DeserializationError::Ok) {
+      for (JsonObjectConst c : doc["k"].as<JsonArrayConst>()) {
+        const char* image = c["g"]["p"] | "";
+        const size_t folder = strlen(kImages);
+        // Only what the board saved itself, never a file of the person.
+        if (strncmp(image, kImages, folder) == 0 && image[folder] == '/' && strstr(image, "..") == nullptr) {
+          images.push_back(PString(image));
+        }
+      }
+      esp_task_wdt_reset();
+    }
+    in.close();
+  }
+  if (!SD.remove(file.c_str())) return false;
+  for (const PString& image : images) SD.remove(image.c_str());
+  return true;
 }

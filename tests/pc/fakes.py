@@ -39,6 +39,10 @@ class FakeRecognizer:
 class FakeComputer:
     def __init__(self):
         self.done = []
+        self.clipboard = "o que a pessoa copiou"
+        self.pasted = []
+        self.saved = {}
+        self.image = b"\xff\xd8" + bytes(range(256)) * 300 + b"\xff\xd9"
 
     find_app = staticmethod(find_app)
 
@@ -47,3 +51,28 @@ class FakeComputer:
 
     def run(self, action):
         self.done.append(action)
+
+    def screenshot(self):
+        return "Planilha – Excel", self.image
+
+    def windows(self):
+        return "Planilha – Excel", ["Planilha – Excel", "YouTube – Google Chrome"]
+
+    def app_names(self):
+        return ["Word", "Calculadora"]
+
+    def system(self):
+        return "Memória: 40% em uso"
+
+    def copied(self):
+        return self.clipboard
+
+    def copy(self, text):
+        self.clipboard = text
+
+    def paste(self, text):
+        self.pasted.append(text)
+
+    def save(self, name, text):
+        self.saved[name] = text
+        return "/recebidos/" + name

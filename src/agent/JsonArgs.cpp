@@ -48,9 +48,16 @@ bool JsonArgs::parse(const char* text, size_t length) {
 
 const JsonArgs::Entry* JsonArgs::find(const char* key) const {
   for (const Entry& entry : entries_) {
-    if (entry.kind != Kind::kNull && entry.key == key) return &entry;
+    if (entry.kind != Kind::kNull && entry.kind != Kind::kNested && entry.key == key) return &entry;
   }
   return nullptr;
+}
+
+bool JsonArgs::nested(const char* key) const {
+  for (const Entry& entry : entries_) {
+    if (entry.kind == Kind::kNested && entry.key == key) return true;
+  }
+  return false;
 }
 
 const char* JsonArgs::text(const char* key) const {
@@ -224,12 +231,11 @@ bool JsonArgs::object() {
     if (at_ >= end_ || *at_++ != ':') return false;
     space();
     if (at_ >= end_) return false;
-    bool keep = true;
     if (*at_ == '"') {
       if (!string(&entry.value)) return false;
     } else if (*at_ == '{' || *at_ == '[') {
       if (!skip(1)) return false;
-      keep = false;
+      entry.kind = Kind::kNested;
     } else if (literal("true")) {
       entry.kind = Kind::kBoolean;
       entry.value = "true";
@@ -242,7 +248,7 @@ bool JsonArgs::object() {
       entry.kind = Kind::kNumber;
       if (!number(&entry.value)) return false;
     }
-    if (keep) entries_.push_back(std::move(entry));
+    entries_.push_back(std::move(entry));
     space();
     if (at_ >= end_) return false;
     const char c = *at_++;

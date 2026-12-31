@@ -21,6 +21,7 @@ O caminho é o cabo USB, então nada aqui depende do Wi-Fi da placa. O computado
 | `pc/tembed_pc/phrases.py` | entende os pedidos comuns sem internet e sem chave |
 | `pc/tembed_pc/claude.py` | frases livres → plano, com a API do Claude |
 | `pc/tembed_pc/actions.py` | a lista fechada do que pode ser feito, com validação |
+| `pc/tembed_pc/tasks.py` | os pedidos da IA do Chat, com validação e o que precisa de confirmação |
 | `pc/tembed_pc/windows.py` | executa no Windows |
 
 A API do Claude não recebe áudio; por isso a transcrição é feita no computador. O modelo de voz roda no PC, nunca na placa.
@@ -33,6 +34,8 @@ A API do Claude não recebe áudio; por isso a transcrição é feita no computa
 - controla música e volume, bloqueia, suspende, desliga e reinicia.
 
 Ele não vê a tela: "clique no primeiro resultado" não funciona.
+
+O mesmo programa atende a IA do Chat, que faz mais: vê a tela, lê o texto copiado, cola e salva textos. Veja [AGENT.md](AGENT.md#funções-do-computador).
 
 ## Segurança
 
@@ -53,14 +56,20 @@ Quadros do [protocolo USB](USB.md#protocolo-versão-1), com estes tipos a mais. 
 | VOICE_STATE | `50` | PC | id (u32), etapa, passo e total (u8), tamanho da fala (u16), fala, detalhe; `seq` cresce a cada estado |
 | VOICE_ACK | `51` | placa | id; `seq` do estado recebido |
 | VOICE_REPLY | `52` | placa | id, 1 = fazer, 0 = cancelar |
+| TASK_OFFER | `14` | placa | igual ao OFFER; o conteúdo é um JSON `{"tool": …, "input": …}` de até 128 KB |
+| TASK_DATA | `53` | PC | id (u32), número do conjunto (u8), tipo (u8: 0 texto, 1 JPEG), tamanho total (u32) e um bloco de até 1.024 bytes; `seq` é o número do bloco |
+| TASK_ACK | `54` | placa | id e número do conjunto; `seq` é o próximo bloco que ela espera |
 
 Etapas: 1 reconhecendo, 2 pensando, 3 pergunta, 4 executando, 5 feito, 6 falhou, 7 cancelado. O PC repete o estado a cada 0,5 s até a confirmação e depois a cada 2 s; a placa desiste depois de 12 s de silêncio. Um "fazer" ou "cancelar" é repetido até o estado mudar.
+
+Um pedido da IA segue as mesmas etapas. O que não cabe num estado (a pergunta inteira, a resposta, a imagem da tela) vai antes dele em TASK_DATA, um bloco por vez, até 1 MB. O `HELLO` do programa leva um byte `01` no fim quando ele atende esses pedidos; com um T-Embed PC antigo a placa pede para atualizar.
 
 ## Testes
 
 - `tests/pc/test_voice.py` (em `tests/host/run.sh`): o código da placa contra o programa real, com linha ruidosa, confirmação e cancelamento.
+- `tests/pc/test_task.py` (também em `run.sh`): os pedidos da IA de ponta a ponta, com imagem de 300 KB, linha ruidosa, recusa e pedidos malformados.
 - `tests/pc/test_pc.py`: frases, validação, pedido à API com a rede simulada.
-- `.github/workflows/pc.yml`: num Windows real, instala pelo `Instalar.bat`, abre o Bloco de Notas e digita, abre o Chrome e o Edge num endereço local, reconhece uma fala em português e monta a janela.
+- `.github/workflows/pc.yml`: num Windows real, instala pelo `Instalar.bat`, abre o Bloco de Notas e digita, abre o Chrome e o Edge num endereço local, reconhece uma fala em português, monta a janela e atende os pedidos da IA (copiar, colar, ler, capturar a tela, salvar).
 
 No CI de 2026-12-30 a fala de teste levou de 1,5 a 3,5 s para virar texto.
 

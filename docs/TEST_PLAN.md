@@ -1,6 +1,6 @@
 # Plano de teste na placa
 
-Roteiro para a primeira sessão de testes da versão 1.1.0-rc.6 na LILYGO T-Embed CC1101 Plus. Ele segue a ordem que mais economiza tempo: primeiro o que impede o resto (gravar, tela, entrada, cartão), depois rede e IA, depois USB, scripts, Hardware Lab e, por fim, energia e estabilidade, que precisam da placa ligada por mais tempo.
+Roteiro para a primeira sessão de testes da versão 1.1.0-rc.7 na LILYGO T-Embed CC1101 Plus. Ele segue a ordem que mais economiza tempo: primeiro o que impede o resto (gravar, tela, entrada, cartão), depois rede e IA, depois USB, scripts, Hardware Lab e, por fim, energia e estabilidade, que precisam da placa ligada por mais tempo.
 
 Os detalhes de cada teste (procedimento e critério) estão nas tabelas por fase de [VALIDATION.md](VALIDATION.md). Este arquivo diz **o que fazer em que ordem** e **o que anotar**.
 
@@ -23,7 +23,7 @@ Os testes de rádio só recebem. Nenhum teste transmite sem você confirmar na t
 2. Ao terminar, aperte RST (ou desligue e ligue) com o MicroSD inserido.
 3. A tela deve mostrar "T-Embed AI", a versão e "Iniciando: …" trocando de etapa, depois o mascote entrando e a tela inicial. **O mascote é laranja**; se ele aparecer azul, veja a nota sobre cores abaixo.
 4. Siga a tabela da **Fase 1** em VALIDATION.md: boot, display, backlight, encoder, botões, LEDs, MicroSD.
-5. Abra **Sistema** e confira: Firmware v1.1.0-rc.6, Último reinício "ligada", Modo de segurança "não".
+5. Abra **Sistema** e confira: Firmware v1.1.0-rc.7, Último reinício "ligada", Modo de segurança "não".
 
 Se a tela ficar parada em "Iniciando: <etapa>" ou mostrar "Boot anterior parou em: <etapa>", anote a etapa: ela diz onde o boot trava.
 
@@ -68,6 +68,8 @@ Voz no PC (T-Embed PC instalado pelo `Instalar.bat` da página do Web Flasher):
 3. Clique, diga "abra o Chrome e pesquise receita de pão" e clique de novo. Anote o que a placa mostrou como fala entendida.
 4. Diga "desligue o computador": a placa pergunta, com **Cancelar** já marcado. Cancele.
 5. Puxe o cabo durante um pedido e reconecte: a tela volta a pedir o cabo e depois fica pronta.
+
+Agente no computador: tabela "No computador" em [VALIDATION.md](VALIDATION.md). Comece no Chat por "que janelas estão abertas no meu computador?" e depois "que erro é este na minha tela?".
 
 ## Rodada 5: Hardware Lab (20 min)
 

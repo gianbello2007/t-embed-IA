@@ -24,7 +24,8 @@ constexpr size_t kHeaderSize = 9;  // magic(2) type(1) seq(4) length(2)
 constexpr size_t kFrameOverhead = kHeaderSize + 4;
 constexpr size_t kMaxFrame = kMaxPayload + kFrameOverhead;
 constexpr uint16_t kBlockSize = 4096;
-constexpr size_t kMaxControlPayload = 512;  // largest frame the computer sends
+constexpr size_t kMaxControlPayload = 512;  // largest frame the computer sends, except:
+constexpr size_t kMaxTaskPayload = 1034;    // kTaskData (voice::Link)
 
 enum class Type : uint8_t {
   kHello = 0x01,     // receiver: "TEMBED-RX" + version
@@ -33,6 +34,7 @@ enum class Type : uint8_t {
   kAccept = 0x11,    // receiver: id, name it will save as
   kReject = 0x12,    // receiver: id, reason
   kVoiceOffer = 0x13,  // device: like kOffer, but a spoken command (WAV) for the PC assistant
+  kTaskOffer = 0x14,   // device: like kOffer, but a request of the AI (JSON) for the PC assistant
   kData = 0x20,      // device: seq = block index, bytes
   kAck = 0x21,       // receiver: seq = block index, id
   kNak = 0x22,       // receiver: seq = block it expects, id
@@ -42,6 +44,8 @@ enum class Type : uint8_t {
   kVoiceState = 0x50,  // assistant: see usb/VoiceLink.h
   kVoiceAck = 0x51,    // device: seq = state it received, id
   kVoiceReply = 0x52,  // device: id, 1 = do it, 0 = cancel
+  kTaskData = 0x53,    // assistant: seq = block index; see usb/VoiceLink.h
+  kTaskAck = 0x54,     // device: seq = next block it expects, id, number
 };
 
 enum class DoneStatus : uint8_t { kOk = 0, kCrcMismatch = 1, kSizeMismatch = 2, kWriteError = 3 };
@@ -61,6 +65,8 @@ uint32_t get32(const uint8_t* p);
 // magic inside the bytes already buffered, so one bad byte costs one frame.
 class Decoder {
  public:
+  // A damaged length costs what fits in it, so only kTaskData may go past
+  // `maxPayload` (up to kMaxTaskPayload).
   explicit Decoder(size_t maxPayload = kMaxPayload) : maxPayload_(maxPayload < kMaxPayload ? maxPayload : kMaxPayload) {}
   // True when a complete, valid frame is available (until the next call).
   bool feed(uint8_t byte);
@@ -123,6 +129,8 @@ class Sender {
   // The last hello came from the PC assistant (tembed_pc), which also runs
   // voice commands, and not from the plain file receiver.
   bool assistantSeen() const { return assistantSeen_; }
+  // That assistant also knows the requests of the AI (kTaskOffer).
+  bool assistantTasks() const { return assistantTasks_; }
   uint32_t bytesConfirmed() const { return confirmed_; }
   uint32_t size() const { return size_; }
   uint32_t retries() const { return retriesTotal_; }
@@ -157,6 +165,7 @@ class Sender {
   uint32_t retriesTotal_{0};
   bool receiverSeen_{false};
   bool assistantSeen_{false};
+  bool assistantTasks_{false};
   uint32_t lastHelloAt_{0};
   PString savedName_;
   char error_[64]{};

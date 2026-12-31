@@ -45,6 +45,10 @@ constexpr uint32_t kScriptMs = 5 * 60 * 1000;
 constexpr uint32_t kRadioMs = 2000;
 constexpr uint32_t kWifiMs = 20000;
 constexpr uint32_t kSearchMs = 90000;
+constexpr uint32_t kPcLinkMs = 45000;   // time to plug the cable and open the program
+constexpr uint32_t kPcAcceptMs = 10000;
+constexpr uint32_t kPcMs = 90000;
+constexpr uint32_t kMaxImageBytes = 3500 * 1024;  // the APIs take 5 MB in base64
 
 const char* const kWeekdays[] = {"domingo", "segunda-feira", "terça-feira", "quarta-feira",
                                  "quinta-feira", "sexta-feira", "sábado"};
@@ -113,6 +117,10 @@ PString Toolbox::describe(const PString& name, const PString& input) {
 void Toolbox::start(const PString& name, const PString& input) {
   if (busy()) cancel();
   result_.clear();
+  image_ = ChatAttachment();
+  label_.clear();
+  input_ = input.empty() ? PString("{}") : input;
+  usbAsked_ = pcAnswered_ = false;
   failed_ = false;
   hint_ = "";
   work_ = Work::kNone;
@@ -121,7 +129,7 @@ void Toolbox::start(const PString& name, const PString& input) {
     fail("Essa função não existe neste aparelho.");
     return;
   }
-  if (!args_.parse(input.empty() ? PString("{}") : input)) {
+  if (!args_.parse(input_)) {
     // The form the Claude documentation asks for: the text as it came.
     PString text("{\"INVALID_JSON\":\"");
     for (char c : input) {
@@ -139,7 +147,7 @@ void Toolbox::start(const PString& name, const PString& input) {
     const char* end = strchr(at + 1, '"');
     if (end == nullptr) break;
     const PString key(at + 1, static_cast<size_t>(end - at - 1));
-    if (!args_.has(key.c_str())) {
+    if (!args_.has(key.c_str()) && !(id_ == ToolId::kPcAct && args_.nested(key.c_str()))) {
       PString text("Falta o argumento ");
       text += key;
       fail(text.c_str());
@@ -183,6 +191,10 @@ void Toolbox::run() {
       limitMs_ = kWifiMs;
       hint_ = "Procurando redes…";
       break;
+    case ToolId::kPcAct:
+    case ToolId::kPcScreen:
+    case ToolId::kPcLook:
+    case ToolId::kPcWrite: startPc(); break;
     case ToolId::kRemember: remember(); break;
     case ToolId::kForget: forget(); break;
     case ToolId::kSearchWeb: {
@@ -204,14 +216,14 @@ void Toolbox::run() {
   }
 }
 
-void Toolbox::ask(const char* detail, PString&& preview, const char* previewName) {
+void Toolbox::ask(const char* detail, PString&& preview, const char* previewName, const char* title) {
   if (services_->apps->depth() >= AppManager::kMaxDepth || services_->apps->contains(&confirm_)) {
     fail("Não deu para pedir a confirmação: há telas demais abertas. Peça à pessoa para voltar ao Início.");
     return;
   }
-  char title[96];
-  describeCall(id_, args_, title, sizeof(title));
-  confirm_.ask(title, detail, std::move(preview), previewName);
+  char what[96];
+  describeCall(id_, args_, what, sizeof(what));
+  confirm_.ask(title != nullptr ? title : what, detail, std::move(preview), previewName);
   state_ = State::kAsking;
   services_->apps->push(&confirm_);
 }
@@ -228,6 +240,7 @@ void Toolbox::letGo() {
       services_->ai->cancel();
       searchDraining_ = true;
       break;
+    case Work::kPc: services_->usb->cancelVoice(); break;
     default: break;
   }
   work_ = Work::kNone;
@@ -252,14 +265,23 @@ void Toolbox::tick() {
     services_->ai->acknowledge();
   }
   if (state_ == State::kAsking) {
+    if (work_ == Work::kPc && voice::finished(services_->usb->voiceStatus().stage)) {
+      confirm_.withdraw();  // the program was closed or the cable pulled
+      state_ = State::kWorking;
+      return;
+    }
     if (confirm_.timedOut()) {
       confirm_.withdraw();
+      letGo();
       fail("A pessoa não respondeu ao pedido de confirmação: nada foi feito.");
       return;
     }
     switch (confirm_.answer()) {
       case ConfirmApp::Answer::kPending: return;
-      case ConfirmApp::Answer::kNo: fail("A pessoa recusou: nada foi feito."); return;
+      case ConfirmApp::Answer::kNo:
+        letGo();
+        fail("A pessoa recusou: nada foi feito.");
+        return;
       case ConfirmApp::Answer::kYes: break;
     }
     state_ = State::kWorking;
@@ -267,6 +289,18 @@ void Toolbox::tick() {
     if (id_ == ToolId::kRunCode) startScript();
     if (id_ == ToolId::kWriteFile) writeFile(true);
     if (id_ == ToolId::kDeleteFile) deleteFile(true);
+    if (work_ == Work::kPc) {
+      pcAnswered_ = true;
+      services_->usb->replyVoice(true);
+    } else if (usbAsked_) {
+      const char* error = nullptr;
+      if (!services_->usb->activate(error)) {
+        fail(error != nullptr ? error : "Não foi possível ligar o modo USB.");
+        return;
+      }
+      work_ = Work::kPcLink;
+      limitMs_ = kPcLinkMs;
+    }
     return;
   }
   if (state_ != State::kWorking) return;
@@ -277,6 +311,8 @@ void Toolbox::tick() {
     case Work::kRadio: tickRadio(); break;
     case Work::kWifi: tickWifi(); break;
     case Work::kSearch: tickSearch(); break;
+    case Work::kPcLink: tickPcLink(); break;
+    case Work::kPc: tickPc(); break;
   }
 }
 
@@ -592,6 +628,11 @@ void Toolbox::readFile() {
     fail("É uma pasta: use listar_arquivos.");
     return;
   }
+  const char* mime = mimeForPath(path.c_str());
+  if (mime != nullptr && strncmp(mime, "image/", 6) == 0) {
+    readImage(path, entry.size, mime);
+    return;
+  }
   const long from = args_.integer("inicio", 0);
   if (from < 0 || (from > 0 && static_cast<uint32_t>(from) >= entry.size)) {
     fail("inicio passa do fim do arquivo.");
@@ -616,6 +657,18 @@ void Toolbox::readFile() {
   }
   if (text.empty()) text = "[arquivo vazio]";
   finish(std::move(text));
+}
+
+void Toolbox::readImage(const PString& path, uint32_t size, const char* mime) {
+  if (size == 0 || size > kMaxImageBytes) {
+    fail("A imagem é grande demais para enviar: o limite é 3,5 MB.");
+    return;
+  }
+  image_.path = path;
+  image_.name.assign(paths::base(path.c_str()));
+  image_.mime.assign(mime);
+  image_.size = size;
+  finish("A imagem está junto deste resultado.");
 }
 
 void Toolbox::writeFile(bool allowed) {
@@ -885,6 +938,134 @@ void Toolbox::tickWifi() {
         network.known ? ", salva no aparelho" : "");
   }
   finish(std::move(out));
+}
+
+// ---------------------------------------------------------------- computer
+
+void Toolbox::startPc() {
+  UsbService& usb = *services_->usb;
+  if (usb.assistantConnected()) {
+    sendPc();
+    return;
+  }
+  if (!usb.active()) {
+    usbAsked_ = true;
+    ask("O Web Flasher só volta depois de reiniciar a placa", PString(), "", "Ligar a placa ao computador pelo cabo USB");
+    return;
+  }
+  work_ = Work::kPcLink;
+  limitMs_ = kPcLinkMs;
+}
+
+void Toolbox::tickPcLink() {
+  const UsbService& usb = *services_->usb;
+  if (usb.assistantConnected()) {
+    sendPc();
+    return;
+  }
+  hint_ = usb.mounted() ? "Abra o programa T-Embed PC" : "Conecte o cabo USB ao computador";
+  if (millis() - startedAt_ <= limitMs_) return;
+  fail(usb.mounted() ? "O programa T-Embed PC não está aberto no computador. A pessoa o baixa na página do Web Flasher "
+                       "e deixa aberto."
+                     : "O computador não está ligado: falta o cabo USB de dados.");
+}
+
+void Toolbox::sendPc() {
+  UsbService& usb = *services_->usb;
+  if (usb.commandActive()) {
+    fail("O computador ainda está atendendo outro pedido. Tente de novo em instantes.");
+    return;
+  }
+  PString request("{\"tool\":\"");
+  request += toolSpec(id_).name;
+  request += "\",\"input\":";
+  request += input_;
+  request += '}';
+  const char* error = nullptr;
+  if (!usb.startTask(request, error)) {
+    PString why("Não deu para falar com o computador: ");
+    why += error != nullptr ? error : "erro no USB";
+    fail(why.c_str());
+    return;
+  }
+  work_ = Work::kPc;
+  startedAt_ = millis();
+  limitMs_ = kPcMs;
+  hint_ = "Falando com o computador…";
+}
+
+void Toolbox::tickPc() {
+  UsbService& usb = *services_->usb;
+  const UsbService::SendStatus sent = usb.sendStatus();
+  const voice::Status now = usb.voiceStatus();
+  if (sent.state == xfer::Sender::State::kFailed || sent.state == xfer::Sender::State::kCancelled) {
+    PString why("O computador não recebeu o pedido: ");
+    why += sent.error;
+    fail(why.c_str());
+    return;
+  }
+  const uint32_t waited = millis() - startedAt_;
+  if (waited > (usb.sending() ? kPcAcceptMs : limitMs_)) {
+    letGo();
+    fail("O computador demorou demais para responder. O pedido pode ter sido feito só em parte.");
+    return;
+  }
+  switch (now.stage) {
+    case voice::Stage::kConfirm: {
+      if (pcAnswered_) return;
+      voice::DataKind kind;
+      PString question;
+      if (!usb.takeData(kind, question) || kind != voice::DataKind::kText) question.clear();
+      const bool reads = id_ == ToolId::kPcScreen || id_ == ToolId::kPcLook;
+      ask(reads ? "O que estiver lá vai para a IA" : "No computador", std::move(question), "Ver tudo", now.detail);
+      if (state_ == State::kDone) usb.cancelVoice();  // no room for the question
+      return;
+    }
+    case voice::Stage::kRunning:
+      snprintf(hintText_, sizeof(hintText_), "%.90s", now.detail);
+      hint_ = hintText_;
+      return;
+    case voice::Stage::kDone:
+      label_.assign(now.heard);
+      finishPc(now.detail);
+      return;
+    case voice::Stage::kFailed: fail(now.detail); return;
+    case voice::Stage::kCancelled: fail("O pedido foi cancelado: nada mais foi feito no computador."); return;
+    default: return;
+  }
+}
+
+void Toolbox::finishPc(const char* detail) {
+  voice::DataKind kind;
+  PString data;
+  if (!services_->usb->takeData(kind, data)) {
+    finish(detail);
+    return;
+  }
+  if (kind == voice::DataKind::kText) {
+    finish(std::move(data));
+    return;
+  }
+  char id[32];
+  ConversationStore::newId(id, sizeof(id));
+  PString path(ConversationStore::kImages);
+  if (!services_->storage->isMounted() ||
+      (!services_->files->exists(path.c_str()) && !services_->files->makeDirectory(path.c_str()))) {
+    fail("Sem MicroSD não há onde guardar a imagem da tela.");
+    return;
+  }
+  path += '/';
+  path += id;
+  path += ".jpg";
+  if (!services_->files->writeText(path.c_str(), data.data(), data.size())) {
+    fail("Falha ao gravar a imagem da tela no MicroSD.");
+    return;
+  }
+  image_.path = path;
+  image_.name.assign("tela.jpg");
+  image_.mime.assign("image/jpeg");
+  image_.size = data.size();
+  finish(detail);
 }
 
 // ----------------------------------------------------------- memory and web

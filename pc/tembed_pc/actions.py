@@ -90,6 +90,10 @@ TYPES = ("abrir_app", "abrir_site", "abrir_primeiro_resultado", "pesquisar", "ab
          "midia", "volume", "energia")
 
 
+class ActionError(Exception):
+    """O computador não conseguiu; mensagem pronta para mostrar."""
+
+
 class InvalidAction(ValueError):
     """A ação não existe ou tem um campo que não passa na validação."""
 

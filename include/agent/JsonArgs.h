@@ -9,7 +9,8 @@
 // purpose: a call cut short or malformed must not run with half its
 // arguments, so parse() fails unless the whole text is one valid object.
 // Text, numbers and booleans of the object are kept; nested objects and
-// arrays are checked and skipped (no tool uses them).
+// arrays are checked and left out: only nested() tells that they came (the
+// tool that has one sends the whole text to the computer).
 namespace agent {
 
 class JsonArgs {
@@ -18,6 +19,7 @@ class JsonArgs {
   bool parse(const PString& text) { return parse(text.data(), text.size()); }
 
   bool has(const char* key) const { return find(key) != nullptr; }
+  bool nested(const char* key) const;  // an object or an array
   // The value as text ("" when missing); numbers and booleans as written.
   const char* text(const char* key) const;
   // A number, also when the model wrote it as text ("15").
@@ -26,7 +28,7 @@ class JsonArgs {
   bool boolean(const char* key, bool fallback) const;
 
  private:
-  enum class Kind : uint8_t { kText, kNumber, kBoolean, kNull };
+  enum class Kind : uint8_t { kText, kNumber, kBoolean, kNull, kNested };
   struct Entry {
     PString key;
     PString value;

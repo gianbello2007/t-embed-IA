@@ -132,7 +132,7 @@ size_t writeAssistantContent(BodySink& sink, const ChatMessage& m, size_t index,
   return written;
 }
 
-void writeResults(BodySink& sink, const ChatMessage& m, size_t index) {
+void writeResults(BodySink& sink, const ChatMessage& m, size_t index, const AiRequestSettings& settings) {
   for (size_t i = 0; i < m.calls.size(); ++i) {
     const ToolCall& call = m.calls[i];
     if (i > 0) sink.write(",");
@@ -140,7 +140,15 @@ void writeResults(BodySink& sink, const ChatMessage& m, size_t index) {
     writeCallId(sink, m, index, i);
     if (call.failed || !call.done) sink.write(",\"is_error\":true");
     sink.write(",\"content\":");
-    sink.jsonString(toolResult(call));
+    if (const ChatAttachment* image = toolImage(call, settings)) {
+      sink.write("[");
+      writeText(sink, PString(toolResult(call)));
+      sink.write(",");
+      writeSource(sink, *image, "image");
+      sink.write("]");
+    } else {
+      sink.jsonString(toolResult(call));
+    }
     sink.write("}");
   }
 }
@@ -237,7 +245,7 @@ void ClaudeProvider::writeChat(BodySink& sink, const Conversation& conversation,
     inTurn += writeAssistantContent(sink, m, index, inTurn == 0, settings);
     if (!m.calls.empty() && settings.tools) {
       turn(ChatRole::kUser);
-      writeResults(sink, m, index);
+      writeResults(sink, m, index, settings);
       inTurn += m.calls.size();
     }
   }

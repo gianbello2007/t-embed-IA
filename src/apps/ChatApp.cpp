@@ -524,6 +524,8 @@ void ChatApp::serviceActions() {
   PVector<ToolCall>& calls = conversation_.messages.back().calls;
   calls[call_].result = toolbox.result();
   calls[call_].failed = toolbox.failed();
+  calls[call_].image = toolbox.image();
+  if (!toolbox.label().empty()) calls[call_].label = toolbox.label();
   calls[call_].done = true;
   invalidate();
   if (++call_ < calls.size()) {
@@ -885,7 +887,9 @@ void ChatApp::drawFooter(Gfx& gfx) {
       snprintf(status, sizeof(status), "%s · %lu s", acting_ ? "agindo…" : AiService::stateLabel(ai_->state()),
                static_cast<unsigned long>((millis() - turnStartedAt_) / 1000));
     }
-    gfx.text(status, kSideMargin, kAreaBottom + 9, Font::kSmall, hint[0] != '\0' ? theme::kText : theme::kTextMuted);
+    constexpr int16_t kCancelWidth = 100;  // "botão: cancelar" and a gap
+    gfx.textFit(status, kSideMargin, kAreaBottom + 9, theme::kWidth - 2 * kSideMargin - kCancelWidth, Font::kSmall,
+                hint[0] != '\0' ? theme::kText : theme::kTextMuted);
     gfx.hint("botão: cancelar", kAreaBottom + 8, TR_DATUM, theme::kWidth - kSideMargin);
     return;
   }

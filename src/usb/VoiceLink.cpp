@@ -7,6 +7,7 @@ namespace voice {
 
 namespace {
 constexpr size_t kHead = 9;  // id, stage, step, total, heard length
+constexpr size_t kDataHead = 10;  // id, number, kind, total
 
 // Copies UTF-8 without cutting a character in half.
 void copyText(char* out, size_t size, const uint8_t* text, size_t length) {
@@ -33,13 +34,58 @@ void Link::open(uint32_t id) {
   heardAt_ = io_->now();
   open_ = true;
   replying_ = false;
+  PString().swap(data_);
+  total_ = blocks_ = 0;
+  number_ = -1;
 }
 
 void Link::close() {
   open_ = false;
   replying_ = false;
   status_ = Status();
+  PString().swap(data_);
+  total_ = blocks_ = 0;
   ++version_;
+}
+
+bool Link::takeData(DataKind& kind, PString& out) {
+  if (total_ == 0 || data_.size() != total_) return false;
+  kind = kind_;
+  out.swap(data_);
+  PString().swap(data_);
+  total_ = 0;
+  return true;
+}
+
+void Link::onData(uint32_t seq, const uint8_t* payload, size_t length) {
+  if (length < kDataHead) return;
+  const uint32_t id = xfer::get32(payload);
+  const int number = payload[4];
+  const uint32_t total = xfer::get32(payload + 6);
+  uint32_t next = UINT32_MAX;  // nothing more, thanks
+  if (open_ && id == status_.id && !finished(status_.stage) && payload[5] <= static_cast<uint8_t>(DataKind::kJpeg) &&
+      total > 0 && total <= kMaxData) {
+    heardAt_ = io_->now();
+    if (number != number_ && seq == 0) {
+      number_ = number;
+      kind_ = static_cast<DataKind>(payload[5]);
+      total_ = total;
+      blocks_ = 0;
+      PString().swap(data_);
+      data_.reserve(total);
+    }
+    if (number == number_) {
+      const size_t bytes = length - kDataHead;
+      if (seq == blocks_ && total == total_ && bytes > 0 && data_.size() + bytes <= total_) {
+        data_.append(reinterpret_cast<const char*>(payload + kDataHead), bytes);
+        ++blocks_;
+      }
+      next = blocks_;
+    } else {
+      next = 0;  // the first block was lost
+    }
+  }
+  sender_->sendFrame(xfer::Type::kTaskAck, next, payload, 5);
 }
 
 void Link::reply(bool accept) {
@@ -59,6 +105,10 @@ void Link::sendReply() {
 }
 
 void Link::onFrame(xfer::Type type, uint32_t seq, const uint8_t* payload, size_t length) {
+  if (type == xfer::Type::kTaskData) {
+    onData(seq, payload, length);
+    return;
+  }
   if (type != xfer::Type::kVoiceState || length < kHead) return;
   const uint32_t id = xfer::get32(payload);
   const size_t heardLength = xfer::get16(payload + 7);

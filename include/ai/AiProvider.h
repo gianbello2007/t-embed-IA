@@ -117,6 +117,9 @@ class PStringSink : public BodySink {
 
 // What the model is told about `call`: its result, or why there is none.
 const char* toolResult(const ToolCall& call);
+// The picture that goes with it, or nullptr.  Left out of the retry after an
+// error, since an old model may refuse pictures there.
+const ChatAttachment* toolImage(const ToolCall& call, const AiRequestSettings& settings);
 // What the functions did, in words, for a request without functions.
 PString callsAsText(const ChatMessage& message);
 // "g1.example.com" of a web address, without "www.".

@@ -2,4 +2,5 @@ anthropic>=2.25,<3
 faster-whisper==1.2.1
 keyring>=25.7,<26
 numpy>=2.0,<3
+pillow>=12,<14
 pyserial==3.5

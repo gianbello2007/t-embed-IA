@@ -4,6 +4,7 @@
 
 #include "agent/JsonArgs.h"
 #include "agent/ToolSpecs.h"
+#include "ai/Conversation.h"
 #include "apps/ConfirmApp.h"
 #include "core/Psram.h"
 #include "core/Services.h"
@@ -14,8 +15,10 @@
 // time limit, with a text that tells the AI what happened.
 //
 // What cannot be undone (running code, changing or deleting a file) waits
-// for the person on ConfirmApp.  There is no function that transmits by
-// radio or infrared, reads keys and passwords or changes the network.
+// for the person on ConfirmApp.  On the computer it is the T-Embed PC program
+// that checks each request and says which ones need that.  There is no
+// function that transmits by radio or infrared, reads keys and passwords or
+// changes the network.
 namespace agent {
 
 class Toolbox {
@@ -32,6 +35,9 @@ class Toolbox {
   bool asking() const { return state_ == State::kAsking; }
   const PString& result() const { return result_; }
   bool failed() const { return failed_; }
+  const ChatAttachment& image() const { return image_; }  // goes with the result
+  // What it turned out to be, when describe() could not know; or "".
+  const PString& label() const { return label_; }
   // What the person has to do meanwhile ("Aproxime o cartão"), or "".
   const char* hint() const { return state_ == State::kWorking ? hint_ : ""; }
   // The AI finished its answer: opens the app that it asked for.
@@ -45,12 +51,12 @@ class Toolbox {
 
  private:
   enum class State : uint8_t { kIdle, kAsking, kWorking, kDone };
-  enum class Work : uint8_t { kNone, kScript, kNfc, kRadio, kWifi, kSearch };
+  enum class Work : uint8_t { kNone, kScript, kNfc, kRadio, kWifi, kSearch, kPcLink, kPc };
 
   void finish(const char* text);  // success
   void fail(const char* text);
   void finish(PString&& text);
-  void ask(const char* detail, PString&& preview, const char* previewName);
+  void ask(const char* detail, PString&& preview, const char* previewName, const char* title = nullptr);
   void run();        // the call in id_/args_, already allowed
   void letGo();      // stops what the call holds
 
@@ -77,6 +83,12 @@ class Toolbox {
   void remember();
   void forget();
   void tickSearch();
+  void startPc();
+  void sendPc();
+  void tickPcLink();
+  void tickPc();
+  void finishPc(const char* detail);
+  void readImage(const PString& path, uint32_t size, const char* mime);
   bool loadNotes(PString& out);
 
   Services* services_{nullptr};
@@ -84,10 +96,14 @@ class Toolbox {
   State state_{State::kIdle};
   Work work_{Work::kNone};
   ToolId id_{ToolId::kStatus};
+  PString input_;  // as it came, for the computer
   JsonArgs args_;
   PString result_;
   bool failed_{false};
+  ChatAttachment image_;
+  PString label_;
   const char* hint_{""};
+  char hintText_[96]{};  // for the ones that change
   uint32_t startedAt_{0};
   uint32_t limitMs_{0};
 
@@ -104,6 +120,8 @@ class Toolbox {
   float lowest_{0};
   uint32_t lastSample_{0};
   uint32_t scanBefore_{0};
+  bool usbAsked_{false};    // the question on screen is about the USB mode
+  bool pcAnswered_{false};  // the person allowed what the computer asked
   bool searchDraining_{false};  // cancelled, but the AI task has not ended yet
 };
 

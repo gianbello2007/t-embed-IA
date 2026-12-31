@@ -54,7 +54,15 @@ void writeCalls(BodySink& sink, const ChatMessage& m, bool first) {
   }
 }
 
-void writeResults(BodySink& sink, const ChatMessage& m) {
+void writeInline(BodySink& sink, const ChatAttachment& a) {
+  sink.write("{\"inlineData\":{\"mimeType\":");
+  sink.jsonString(a.mime.data(), a.mime.size());
+  sink.write(",\"data\":\"");
+  sink.base64File(a.path.c_str(), a.size);
+  sink.write("\"}}");
+}
+
+void writeResults(BodySink& sink, const ChatMessage& m, const AiRequestSettings& settings) {
   for (size_t i = 0; i < m.calls.size(); ++i) {
     const ToolCall& call = m.calls[i];
     if (i > 0) sink.write(",");
@@ -63,7 +71,13 @@ void writeResults(BodySink& sink, const ChatMessage& m) {
     writeCallId(sink, m, call);
     sink.write(call.failed || !call.done ? ",\"response\":{\"error\":" : ",\"response\":{\"result\":");
     sink.jsonString(toolResult(call));
-    sink.write("}}}");
+    sink.write("}");
+    if (const ChatAttachment* image = toolImage(call, settings)) {
+      sink.write(",\"parts\":[");
+      writeInline(sink, *image);
+      sink.write("]");
+    }
+    sink.write("}}");
   }
 }
 
@@ -76,11 +90,7 @@ size_t writeParts(BodySink& sink, const ChatMessage& m, bool first) {
     for (const ChatAttachment& a : m.attachments) {
       separator();
       if (geminiInline(a.mime)) {
-        sink.write("{\"inlineData\":{\"mimeType\":");
-        sink.jsonString(a.mime.data(), a.mime.size());
-        sink.write(",\"data\":\"");
-        sink.base64File(a.path.c_str(), a.size);
-        sink.write("\"}}");
+        writeInline(sink, a);
       } else if (a.isText()) {
         PString header("Arquivo anexado: ");
         header += a.name;
@@ -204,7 +214,7 @@ void GeminiProvider::writeChat(BodySink& sink, const Conversation& conversation,
     }
     if (!m.calls.empty() && settings.tools) {
       turn(ChatRole::kUser);
-      writeResults(sink, m);
+      writeResults(sink, m, settings);
       inTurn += m.calls.size();
     }
   }

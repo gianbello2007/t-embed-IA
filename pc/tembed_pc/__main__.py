@@ -60,13 +60,13 @@ def main(argv=None) -> int:
             cached[identity] = Claude(*identity)
         return cached[identity]
 
-    computer = Computer()
+    received = os.path.join(os.path.expanduser("~"), "Documents", "T-Embed AI")
+    computer = Computer(received)
     window = Window(settings, minimized=args.minimizado)
     helper = core.Assistant(recognizer, computer, planner, (SpeechError, ClaudeError, ActionError), window.notify)
     helper.ask = window.ask
     window.on_typed = helper.typed
 
-    received = os.path.join(os.path.expanduser("~"), "Documents", "T-Embed AI")
     voices = tempfile.mkdtemp(prefix="tembed-voz-")
     stop = threading.Event()
 

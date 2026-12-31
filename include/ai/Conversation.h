@@ -23,6 +23,7 @@ struct ToolCall {
   PString input;   // JSON object, as the model wrote it
   PString label;   // for the person: "Lembrete: tirar o bolo"
   PString result;  // sent back to the model
+  ChatAttachment image;  // goes with the result; none when the path is empty
   bool done{false};
   bool failed{false};
 };
@@ -79,6 +80,8 @@ struct ConversationSummary {
 class ConversationStore {
  public:
   static constexpr const char* kDirectory = "/T-EMBED-AI/CHATS";
+  // Pictures that came with the result of a call; deleted with their chat.
+  static constexpr const char* kImages = "/T-EMBED-AI/CHATS/IMAGENS";
 
   void begin(Storage& storage, SpiBus& bus);
   bool available() const;

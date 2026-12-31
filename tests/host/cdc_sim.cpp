@@ -14,6 +14,10 @@
 // --voice MODE     sends each FILE as a voice command and follows it like the
 //                  board does; MODE answers its question: yes, no, or cancel
 //                  (cancels as soon as the speech is being recognised)
+// --task           with --voice: each FILE is a request of the AI instead; the
+//                  data that comes back is printed before the state it is for:
+//                    DATA <kind> <bytes> <crc32>
+//                  and saved as FILE.<n>
 // Results go to stderr, one tab-separated line per file:
 //   RESULT <name> <state> <saved> <retries> <error>
 // and, for voice commands, one line per state shown on the board:
@@ -41,6 +45,7 @@ struct Options {
   long corruptIn{0};
   long cancelAfter{-1};
   std::string voice;
+  bool task{false};
   std::vector<std::string> files;
 };
 
@@ -107,8 +112,10 @@ const char* stateName(xfer::Sender::State state) {
 }
 
 // Follows one voice command to its end, as UsbService and PcVoiceApp do.
-void followVoice(xfer::Sender& sender, voice::Link& link, PipeIo& io, const std::string& mode) {
+void followVoice(xfer::Sender& sender, voice::Link& link, PipeIo& io, const std::string& mode,
+                 const std::string& path) {
   uint32_t shown = 0;
+  int received = 0;
   const uint32_t began = io.now();
   while (!io.closed && io.now() - began < 30000) {
     pollfd p{0, POLLIN, 0};
@@ -119,6 +126,17 @@ void followVoice(xfer::Sender& sender, voice::Link& link, PipeIo& io, const std:
     shown = link.version();
     const voice::Status& s = link.status();
     if (s.stage == voice::Stage::kNone) continue;
+    voice::DataKind kind;
+    PString data;
+    if (link.takeData(kind, data)) {
+      fprintf(stderr, "DATA\t%d\t%zu\t%08x\n", static_cast<int>(kind), data.size(),
+              static_cast<unsigned>(xfer::crc32(reinterpret_cast<const uint8_t*>(data.data()), data.size())));
+      FILE* out = fopen((path + "." + std::to_string(++received)).c_str(), "wb");
+      if (out != nullptr) {
+        fwrite(data.data(), 1, data.size(), out);
+        fclose(out);
+      }
+    }
     fprintf(stderr, "VOICE\t%d\t%u/%u\t%s\t%s\n", static_cast<int>(s.stage), s.step, s.total, s.heard, s.detail);
     if (s.stage == voice::Stage::kConfirm) link.reply(mode == "yes");
     if (s.stage == voice::Stage::kTranscribing && mode == "cancel") link.reply(false);
@@ -151,6 +169,8 @@ int main(int argc, char** argv) {
       options.cancelAfter = value();
     } else if (arg == "--voice" && i + 1 < argc) {
       options.voice = argv[++i];
+    } else if (arg == "--task") {
+      options.task = true;
     } else {
       options.files.push_back(arg);
     }
@@ -184,7 +204,9 @@ int main(int argc, char** argv) {
     ++id;
     if (!options.voice.empty()) link.open(id);
     sender.start(name.c_str(), static_cast<uint32_t>(size), id,
-                 options.voice.empty() ? xfer::Type::kOffer : xfer::Type::kVoiceOffer);
+                 options.voice.empty() ? xfer::Type::kOffer
+                 : options.task        ? xfer::Type::kTaskOffer
+                                       : xfer::Type::kVoiceOffer);
     const uint32_t began = io.now();
     while (sender.active() && !io.closed) {
       pollfd p{0, POLLIN, 0};
@@ -204,8 +226,8 @@ int main(int argc, char** argv) {
             sender.error()[0] ? sender.error() : "");
     if (sender.state() != xfer::Sender::State::kDone) ++failures;
     if (!options.voice.empty() && sender.state() == xfer::Sender::State::kDone) {
-      if (!sender.assistantSeen()) ++failures;
-      followVoice(sender, link, io, options.voice);
+      if (!sender.assistantSeen() || (options.task && !sender.assistantTasks())) ++failures;
+      followVoice(sender, link, io, options.voice, path);
     }
     if (io.closed) break;
   }

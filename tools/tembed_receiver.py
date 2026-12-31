@@ -180,6 +180,7 @@ class Receiver:
     """Receiver state machine; `transport` has read(timeout) and write(data)."""
 
     HELLO_NAME = b"TEMBED-RX"  # the PC assistant (pc/tembed_pc) says TEMBED-PC
+    HELLO_EXTRA = b""          # and which requests it knows
 
     def __init__(self, transport, folder: str, overwrite: bool = False, log=print, progress=True) -> None:
         self.transport = transport
@@ -207,7 +208,7 @@ class Receiver:
     def step(self, timeout: float = 0.05) -> None:
         now = time.monotonic()
         if self.transfer is None and now - self.last_hello >= HELLO_INTERVAL:
-            self.send(HELLO, 0, self.HELLO_NAME + bytes([PROTOCOL_VERSION]))
+            self.send(HELLO, 0, self.HELLO_NAME + bytes([PROTOCOL_VERSION]) + self.HELLO_EXTRA)
             self.last_hello = now
         data = self.transport.read(timeout)
         if data:

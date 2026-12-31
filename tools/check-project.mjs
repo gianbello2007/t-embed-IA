@@ -49,6 +49,8 @@ const required = [
   "tests/host/test_voice_live.cpp",
   "tests/host/test_live.py",
   "pc/tembed_pc/actions.py",
+  "pc/tembed_pc/tasks.py",
+  "tests/pc/test_task.py",
   "pc/Instalar.bat",
   "tools/package_pc.py",
   "docs/PC_VOICE.md",

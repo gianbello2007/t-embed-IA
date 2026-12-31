@@ -22,6 +22,7 @@ bool cardReady = true;
 bool usbActive = false;
 std::vector<Conversation> chats;
 std::vector<std::string> scriptOutput;
+std::string pcRequest;
 }  // namespace sim
 
 uint32_t millis() { return sim::now; }
@@ -436,7 +437,33 @@ bool UsbService::startVoice(uint8_t*, size_t, const char*&) {
   status_.state = xfer::Sender::State::kSending;
   return true;
 }
-void UsbService::cancelVoice() {}
+void UsbService::cancelVoice() {
+  if (voiceStatus_.stage != voice::Stage::kNone) voiceStatus_.stage = voice::Stage::kCancelled;
+}
+bool UsbService::startTask(const PString& json, const char*& error) {
+  if (!assistantTasks_) {
+    error = "atualize o T-Embed PC no computador";
+    return false;
+  }
+  sim::pcRequest.assign(json.data(), json.size());
+  status_ = SendStatus();
+  status_.state = xfer::Sender::State::kDone;
+  voiceStatus_ = voice::Status();
+  voiceStatus_.stage = voice::Stage::kThinking;
+  voiceReply_ = 0;
+  return true;
+}
+bool UsbService::sending() const { return status_.state == xfer::Sender::State::kSending; }
+bool UsbService::commandActive() const {
+  return voiceStatus_.stage != voice::Stage::kNone && !voice::finished(voiceStatus_.stage);
+}
+bool UsbService::takeData(voice::DataKind& kind, PString& out) {
+  if (voiceData_.empty()) return false;
+  kind = voiceDataKind_;
+  out.swap(voiceData_);
+  voiceData_.clear();
+  return true;
+}
 voice::Status UsbService::voiceStatus() const { return voiceStatus_; }
 UsbService::SendStatus UsbService::sendStatus() const { return status_; }
 

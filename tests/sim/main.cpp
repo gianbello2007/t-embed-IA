@@ -184,7 +184,7 @@ ChatMessage message(ChatRole role, const char* text) {
 void setUp(const char* card) {
   d = new Device();
   SD.root = card;
-  for (const char* folder : {"/T-EMBED-AI/CONFIG", "/T-EMBED-AI/TEMP"}) SD.mkdir(folder);
+  for (const char* folder : {"/T-EMBED-AI/CONFIG", "/T-EMBED-AI/CHATS", "/T-EMBED-AI/TEMP"}) SD.mkdir(folder);
   d->files.begin(d->storage, d->spi);
   Services& s = d->services;
   s.health = &d->health;
@@ -769,6 +769,94 @@ void walkAgent() {
   home();
 }
 
+// The T-Embed PC program answers: `stage`, with data when there is any.
+void pcSays(voice::Stage stage, const char* heard, const char* detail, const char* data = "",
+            voice::DataKind kind = voice::DataKind::kText) {
+  voice::Status& s = d->usb.voiceStatus_;
+  s.stage = stage;
+  snprintf(s.heard, sizeof(s.heard), "%s", heard);
+  snprintf(s.detail, sizeof(s.detail), "%s", detail);
+  d->usb.voiceData_.assign(data);
+  d->usb.voiceDataKind_ = kind;
+}
+
+void walkAgentPc() {
+  // From nothing: asks to turn the USB on, waits for the program, goes on.
+  d->usb.active_ = d->usb.helloSeen_ = d->usb.assistantSeen_ = d->usb.assistantTasks_ = false;
+  d->usb.voiceStatus_ = voice::Status();
+  openApp(0);
+  click();
+  d->chat.newConversation();
+  d->chat.send("Abra o Chrome e pesquise receita de pão");
+  aiAnswers("", {{"agir_no_computador", R"({"acoes":[{"tipo":"pesquisar","texto":"receita de pão","navegador":"chrome"}]})"}});
+  run(700);
+  shot("b0-agente-pc-ligar");
+  turn(1);
+  click(400);
+  expect(d->usb.active_ && d->chat.acting_, "agente no PC: ligar o USB");
+  shot("b1-agente-pc-programa");
+  d->usb.helloSeen_ = d->usb.assistantSeen_ = d->usb.assistantTasks_ = true;
+  run(100);
+  expect(sim::pcRequest == R"({"tool":"agir_no_computador","input":{"acoes":[{"tipo":"pesquisar","texto":"receita de pão","navegador":"chrome"}]}})",
+         "agente no PC: pedido");
+  pcSays(voice::Stage::kRunning, "", "Pesquisar “receita de pão” no Google no Chrome");
+  run(300);
+  shot("b2-agente-pc-fazendo");
+  pcSays(voice::Stage::kDone, "Pesquisar “receita de pão” no Google no Chrome", "Pesquisar…",
+         "Feito no computador: Pesquisar “receita de pão” no Google no Chrome");
+  run(100);
+  expect(says(lastCall(), "Feito no computador") && !lastCall().failed && lastCall().label.find("receita") != PString::npos,
+         "agente no PC: resultado");
+  aiAnswers("Pronto, a busca está aberta no Chrome.", {});
+  run(400);
+  shot("b3-agente-pc-pronto");
+
+  // The program asks; the picture goes with the result.
+  d->chat.send("O que é esse erro na minha tela?");
+  aiAnswers("Vou olhar a sua tela.", {{"ver_tela_do_computador", "{}"}});
+  run(100);
+  pcSays(voice::Stage::kConfirm, "", "Ver a tela do computador",
+         "A imagem da tela principal do computador vai para a IA, com tudo o que estiver aparecendo nela.");
+  run(700);
+  shot("b4-agente-pc-tela");
+  expect(d->apps.top()->name() == std::string("Confirmar"), "agente no PC: deveria perguntar");
+  turn(2);
+  click(300);
+  expect(d->usb.voiceReply_ == 1 && d->chat.acting_, "agente no PC: resposta à pergunta");
+  pcSays(voice::Stage::kDone, "Ver a tela do computador", "Imagem da tela do computador.", "\xff\xd8jpeg",
+         voice::DataKind::kJpeg);
+  run(200);
+  const ToolCall seen = lastCall();
+  expect(!seen.failed && seen.image.mime == "image/jpeg" && seen.image.size == 6 && SD.exists(seen.image.path.c_str()),
+         "agente no PC: imagem");
+  aiAnswers("O Excel avisa que a fórmula aponta para ela mesma. Troque o intervalo **A1:A10** por **A1:A9**.", {});
+  run(500);
+  shot("b5-agente-pc-resposta");
+
+  // No means no; a program that goes away closes the question.
+  runTool("agir_no_computador", R"({"acoes":[{"tipo":"energia","alvo":"desligar"}]})");
+  pcSays(voice::Stage::kConfirm, "", "Desligar o computador em 30 segundos", "1. Desligar o computador em 30 segundos");
+  run(700);
+  click(300);
+  expect(lastCall().failed && says(lastCall(), "recusou") && d->usb.voiceStatus_.stage == voice::Stage::kCancelled,
+         "agente no PC: recusar");
+  aiAnswers("Tudo bem.", {});
+  runTool("ver_tela_do_computador", "{}");
+  pcSays(voice::Stage::kConfirm, "", "Ver a tela do computador", "?");
+  run(700);
+  pcSays(voice::Stage::kFailed, "", "O programa do computador parou de responder.");
+  run(600);
+  expect(d->apps.top() == &d->chat && lastCall().failed && says(lastCall(), "parou"), "agente no PC: programa fechado");
+  aiAnswers("O programa fechou.", {});
+  d->usb.assistantTasks_ = false;
+  ToolCall call = runTool("consultar_computador", R"({"o_que":"janelas"})");
+  expect(call.failed && says(call, "atualize"), "agente no PC: programa antigo");
+  d->usb.helloSeen_ = d->usb.assistantSeen_ = false;
+  call = runTool("consultar_computador", R"({"o_que":"janelas"})", 46000);
+  expect(call.failed && says(call, "T-Embed PC"), "agente no PC: programa fechado");
+  home();
+}
+
 void walkTerminal() {
   openApp(4);
   shot("30-terminal");
@@ -1113,6 +1201,7 @@ int main(int argc, char** argv) {
   walkScripts();
   walkUsb();
   walkPcVoice();
+  walkAgentPc();
   walkLab();
   walkSystem();
   measure();

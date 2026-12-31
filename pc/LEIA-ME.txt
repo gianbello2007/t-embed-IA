@@ -8,6 +8,12 @@ T-Embed PC
 4. Na placa: conecte o cabo USB, abra Início > Voz no PC e clique para ligar
    ao computador. Clique de novo para falar e outra vez para enviar.
 
+A IA do Chat da placa também usa este programa: com ele aberto e o cabo ligado,
+peça "que erro é este na minha tela?" ou "cole aqui um e-mail pedindo prazo".
+Ela só vê a tela ou o texto copiado depois de você escolher "Fazer" na placa.
+
+Para atualizar: baixe o .zip novo e abra o Instalar.bat outra vez.
+
 A chave da API do Claude é opcional: sem ela funcionam os pedidos comuns
 (abrir programas e sites, pesquisar, volume, música, janelas); com ela, frases
 livres também.

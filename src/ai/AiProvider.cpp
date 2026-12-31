@@ -43,6 +43,10 @@ const char* toolResult(const ToolCall& call) {
   return call.result.empty() ? "Feito." : call.result.c_str();
 }
 
+const ChatAttachment* toolImage(const ToolCall& call, const AiRequestSettings& settings) {
+  return call.done && !call.failed && !settings.compat && !call.image.path.empty() ? &call.image : nullptr;
+}
+
 PString callsAsText(const ChatMessage& message) {
   PString out("[Ações no aparelho:");
   for (const ToolCall& call : message.calls) {

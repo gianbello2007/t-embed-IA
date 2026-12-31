@@ -1,10 +1,13 @@
 """Checks the request bodies printed by test_providers against the rules of
 the Messages API and of generateContent.  Usage: test_providers.py <program>"""
+import base64
 import json
 import subprocess
 import sys
+import tempfile
 
-lines = subprocess.run([sys.argv[1]], check=True, capture_output=True, text=True).stdout.splitlines()
+with tempfile.TemporaryDirectory() as card:
+    lines = subprocess.run([sys.argv[1], card], check=True, capture_output=True, text=True).stdout.splitlines()
 bodies = dict(line.split("\t", 1) for line in lines)
 assert len(bodies) > 25, len(bodies)
 
@@ -21,7 +24,12 @@ def check_claude(name, body):
         results = [b for b in blocks if b["type"] == "tool_result"]
         assert blocks[: len(results)] == results, "resultados vêm antes do texto"
         assert [r["tool_use_id"] for r in results] == pending, "um resultado para cada chamada, na ordem"
-        assert all(r["content"].strip() for r in results)
+        for r in results:
+            if isinstance(r["content"], str):
+                assert r["content"].strip()
+            else:
+                assert [b["type"] for b in r["content"]] == ["text", "image"] and r["content"][0]["text"].strip()
+                assert "imagem" in name and "compat" not in name and "is_error" not in r
         pending = [b["id"] for b in blocks if b["type"] == "tool_use"]
         for b in blocks:
             if b["type"] == "text":
@@ -82,6 +90,14 @@ assert [b["type"] for b in quoted] == ["server_tool_use", "web_search_tool_resul
 assert quoted[2]["text"] == "Foi 2 a 1." and quoted[2]["citations"][0]["url"].endswith("/a")
 signed = json.loads(bodies["gemini-funcoes-completo"])["contents"][1]["parts"]
 assert signed[1]["thoughtSignature"] == "U0lH" and "thoughtSignature" not in signed[2]
+PICTURE = base64.b64encode(b"\xff\xd8\xff\xe0tela").decode()
+shown = json.loads(bodies["imagem-para-claude-completo"])["messages"][2]["content"]
+assert shown[0]["content"][1]["source"] == {"type": "base64", "media_type": "image/jpeg", "data": PICTURE}
+assert shown[1]["is_error"] is True and isinstance(shown[1]["content"], str)
+assert PICTURE not in bodies["imagem-para-claude-compat"] and PICTURE not in bodies["gemini-imagem-compat"]
+shown = json.loads(bodies["gemini-imagem-completo"])["contents"][2]["parts"]
+assert shown[0]["functionResponse"]["parts"] == [{"inlineData": {"mimeType": "image/jpeg", "data": PICTURE}}]
+assert "parts" not in shown[1]["functionResponse"]
 nested = json.loads(bodies["gemini-pesquisa"])
 assert nested["tools"] == [{"googleSearch": {}}]
 print(f"provider tests OK ({len(bodies)} requests)")

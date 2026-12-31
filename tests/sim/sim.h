@@ -34,4 +34,5 @@ extern bool cardReady;      // MicroSD inserted
 extern bool usbActive;
 extern std::vector<Conversation> chats;  // on the "card"
 extern std::vector<std::string> scriptOutput;
+extern std::string pcRequest;  // what the AI last asked of the computer
 }  // namespace sim

@@ -41,7 +41,6 @@ jobs:
           Expand-Archive webflasher/tools/t-embed-pc.zip "$env:RUNNER_TEMP/baixado"
           cmd /c "`"$env:RUNNER_TEMP\baixado\T-Embed PC\Instalar.bat`" -SemAbrir < nul"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          & "$env:LOCALAPPDATA\T-Embed PC\venv\Scripts\python.exe" -m pip install --quiet pillow
 
       - name: Unit tests
         shell: pwsh

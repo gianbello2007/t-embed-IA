@@ -80,7 +80,8 @@ bool Decoder::scan() {
     drop(start);
     if (used_ < kHeaderSize) return false;
     const size_t length = get16(frame_ + 7);
-    if (length > maxPayload_) {
+    const size_t limit = type() == Type::kTaskData && maxPayload_ < kMaxTaskPayload ? kMaxTaskPayload : maxPayload_;
+    if (length > limit) {
       ++bad_;
       drop(1);
       continue;
@@ -240,6 +241,7 @@ void Sender::handle(Type type, uint32_t seq, const uint8_t* payload, size_t leng
       receiverSeen_ = true;
       lastHelloAt_ = io_->now();
       assistantSeen_ = length >= 9 && memcmp(payload, "TEMBED-PC", 9) == 0;
+      assistantTasks_ = assistantSeen_ && length >= 11 && payload[10] >= 1;
       uint8_t ack[3 + 48];
       ack[0] = kVersion;
       put16(ack + 1, kBlockSize);

@@ -63,6 +63,8 @@ python3 tests/host/test_transfer.py "$OUT/cdc_sim"
 # The same for voice commands, against the real PC assistant (pc/tembed_pc)
 # with a fake speech recogniser and a fake computer.
 python3 tests/pc/test_voice.py "$OUT/cdc_sim"
+# And for what the AI of the board asks of the computer.
+python3 tests/pc/test_task.py "$OUT/cdc_sim"
 
 # Spoken conversation: queues, base64, streaming JSON, WebSocket frames and a
 # whole session; then the same code over a socket against a real WebSocket

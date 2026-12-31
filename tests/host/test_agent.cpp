@@ -30,6 +30,7 @@ static void testArgs() {
   CHECK(a.integer("falta", 7) == 7);
   CHECK(a.boolean("ok", false));
   CHECK(!a.has("nada") && !a.has("lista") && !a.has("o"));
+  CHECK(a.nested("lista") && a.nested("o") && !a.nested("texto") && !a.nested("nada"));
   CHECK(!a.number("ok", n));
   CHECK(a.parse("{}") && !a.has("texto"));
   // Anything that is not one whole object is refused, at every cut.

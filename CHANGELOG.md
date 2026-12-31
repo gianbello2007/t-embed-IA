@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.1.0-rc.7 — 2026-12-31
+
+O agente chega ao computador: pelo cabo USB, a IA do Chat vê a tela, usa programas e entrega textos no Windows. Testado no simulador e, no CI, num Windows real; ainda não na placa nem com chaves reais. **Exige atualizar o T-Embed PC** (baixe o `t-embed-pc.zip` de novo e abra o `Instalar.bat`).
+
+### Adicionado
+
+- **Agir no computador.** No Chat, o Claude e o Gemini abrem programas, sites e pastas, pesquisam, digitam, usam atalhos e controlam música, volume e energia, até 8 ações por pedido.
+- **Ver a tela.** "Que erro é este?": a IA recebe uma imagem da tela do computador, depois de um "Fazer" na placa.
+- **Ler e escrever.** Ela lê o último texto copiado (com confirmação), deixa um texto pronto para colar, cola na janela da frente (com o texto inteiro para ler antes) ou salva um arquivo de texto novo em `Documentos\T-Embed AI`. Também consulta janelas abertas, programas e estado do sistema.
+- A IA abre imagens do MicroSD com `ler_arquivo`.
+- Se o modo USB estiver desligado, a placa pergunta e liga; se o programa estiver fechado, ela espera.
+- Testes: `tests/pc/test_task.py` (placa e programa de ponta a ponta, com linha ruidosa), pedidos com imagem aos dois provedores, os pedidos da IA num Windows real e as telas novas no simulador.
+
+### Segurança
+
+- O T-Embed PC confere cada pedido contra uma lista fechada e decide o que precisa de confirmação: ver a tela, ler o texto copiado, colar, Enter, fechar janela, desligar e abrir endereços com parâmetros ou longos. A IA não roda comandos nem lê, altera ou apaga arquivos do computador.
+- Textos que o gerenciador de senhas marcou como secretos não são lidos.
+
+### Alterado
+
+- O texto do rodapé do Chat não passa mais por baixo de "botão cancelar".
+- T-Embed PC 1.1.0, que agora instala o Pillow (imagem da tela).
+- Versão 1.1.0-rc.7.
+
 ## 1.1.0-rc.6 — 2026-12-31
 
 O T-Embed vira um agente: no Chat, o Claude e o Gemini deixam de só responder e passam a agir na placa. Testado no simulador e nos testes; ainda não na placa nem com chaves reais.

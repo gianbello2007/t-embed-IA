@@ -10,11 +10,13 @@ import time
 from dataclasses import dataclass, field
 
 from . import link as wire
-from . import phrases
+from . import phrases, tasks
+from .actions import InvalidAction
 
 log = logging.getLogger("tembed_pc")
 
 CONFIRM_LIMIT = 60.0
+TASK_CONFIRM_LIMIT = 125.0  # a placa desiste antes, em 2 minutos
 
 
 class Problem(Exception):
@@ -26,6 +28,8 @@ class Command:
     id: int
     path: str = ""                 # WAV da placa; vazio quando veio digitado
     text: str = ""
+    task: bool = False             # pedido da IA da placa; path é o JSON
+    deliver: object = None         # (tipo, dados)
     report: object = None          # (stage, heard, detail, step, total)
     cancelled: threading.Event = field(default_factory=threading.Event)
     answered: threading.Event = field(default_factory=threading.Event)
@@ -56,6 +60,16 @@ class Assistant:
                 self.link.report(voice_id, stage, heard, detail, step, total)
         self._submit(Command(voice_id, path=path, report=report))
 
+    def task(self, task_id: int, path: str) -> None:
+        def report(stage, heard="", detail="", step=0, total=0):
+            if self.link is not None:
+                self.link.report(task_id, stage, heard, detail, step, total)
+
+        def deliver(kind, data):
+            if self.link is not None:
+                self.link.deliver(task_id, kind, data)
+        self._submit(Command(task_id, path=path, task=True, report=report, deliver=deliver))
+
     def typed(self, text: str) -> None:
         """Um pedido escrito na janela, para testar sem a placa."""
         self._submit(Command(0, text=text, report=lambda *args, **kwargs: None))
@@ -67,6 +81,8 @@ class Assistant:
             return
         if not accept:
             command.cancelled.set()
+            if self.link is not None:
+                self.link.drop(command_id)
         command.answered.set()
 
     def _submit(self, command: Command) -> None:
@@ -75,7 +91,7 @@ class Assistant:
                 previous.cancelled.set()
                 previous.answered.set()
             self._commands[command.id] = command
-        command.report(wire.TRANSCRIBING)
+        command.report(wire.THINKING if command.task else wire.TRANSCRIBING)
         self._queue.put(command)
 
     # ------------------------------------------------------------ execução
@@ -100,7 +116,10 @@ class Assistant:
             if command is None:
                 return
             try:
-                self._run(command)
+                if command.task:
+                    self._run_task(command)
+                else:
+                    self._run(command)
             finally:
                 with self._lock:
                     if self._commands.get(command.id) is command:
@@ -142,6 +161,44 @@ class Assistant:
         except Exception:
             log.exception("pedido")
             self._finish(command, wire.FAILED, heard, "Algo deu errado no computador. Veja o registro do T-Embed PC.")
+
+    def _run_task(self, command: Command) -> None:
+        label = "Pedido da IA da placa"
+        try:
+            self._check(command)
+            with open(command.path, "rb") as handle:
+                task = tasks.read(handle.read())
+            label = task.label
+            self.notify("heard", text=f"IA da placa: {label}")
+            if task.question:
+                command.answered.clear()
+                command.deliver(wire.TEXT, tasks.cut(task.question, tasks.MAX_WRITTEN * 4).encode("utf-8"))
+                command.report(wire.CONFIRM, "", label)
+                if not command.answered.wait(TASK_CONFIRM_LIMIT):
+                    raise _Cancelled
+                self._check(command)
+
+            def step(what, index, total):
+                self._check(command)
+                command.report(wire.RUNNING, "", what, index, total)
+            command.report(wire.RUNNING, "", label, 1, 1)
+            answer = task.run(self.computer, step)
+            self._check(command)
+            if answer.image:
+                command.deliver(wire.JPEG, answer.image)
+                self._finish(command, wire.DONE, label, answer.text)
+                return
+            command.deliver(wire.TEXT, answer.text.encode("utf-8"))
+            self._finish(command, wire.DONE, label, answer.detail)
+        except _Cancelled:
+            self._finish(command, wire.CANCELLED, label, "Cancelado.")
+        except InvalidAction as error:
+            self._finish(command, wire.FAILED, label, f"Pedido recusado: {error}.")
+        except self.known_errors as error:
+            self._finish(command, wire.FAILED, label, str(error))
+        except Exception:
+            log.exception("pedido da placa")
+            self._finish(command, wire.FAILED, label, "Algo deu errado no computador. Veja o registro do T-Embed PC.")
 
     def _finish(self, command: Command, stage: int, heard: str, detail: str) -> None:
         command.report(stage, heard, detail)
@@ -224,7 +281,7 @@ def serve(assistant: Assistant, folder: str, voice_folder: str, stop: threading.
             stop.wait(1.5)
             continue
         link = wire.Link(transport, folder, voice_folder, assistant.voice, assistant.reply,
-                         on_file=lambda path: notify("file", path=path), log=log.info)
+                         on_file=lambda path: notify("file", path=path), on_task=assistant.task, log=log.info)
         assistant.link = link
         try:
             while not stop.is_set():

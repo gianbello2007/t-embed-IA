@@ -97,7 +97,14 @@ void variants(const char* name, const AiProvider& provider, const Conversation& 
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  CHECK(argc == 2);  // a folder that stands for the MicroSD
+  SD.root = argv[1];
+  {
+    FILE* file = fopen((SD.root + "/tela.jpg").c_str(), "wb");
+    CHECK(file != nullptr && fwrite("\xFF\xD8\xFF\xE0tela", 1, 8, file) == 8);
+    fclose(file);
+  }
   ClaudeProvider claude;
   GeminiProvider gemini;
   AiRequestSettings forClaude;
@@ -201,6 +208,16 @@ int main() {
   resolve(other.messages.back());
   variants("gemini-funcoes", gemini, other, forGemini);
   variants("gemini-para-claude", claude, other, forClaude);
+
+  // A result with a picture (the computer's screen); a failed one has none.
+  for (ToolCall& call : other.messages.back().calls) {
+    call.image.path = "/tela.jpg";
+    call.image.name = "tela.jpg";
+    call.image.mime = "image/jpeg";
+    call.image.size = 8;
+  }
+  variants("gemini-imagem", gemini, other, forGemini);
+  variants("imagem-para-claude", claude, other, forClaude);
 
   // The nested search of Gemini.
   Conversation query;
