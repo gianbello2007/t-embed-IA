@@ -1,0 +1,4 @@
+# Arquivos que o Windows abre direto do .zip do repositório.
+pc/Instalar.bat text eol=crlf
+pc/instalar.ps1 text eol=crlf
+pc/LEIA-ME.txt text eol=crlf
