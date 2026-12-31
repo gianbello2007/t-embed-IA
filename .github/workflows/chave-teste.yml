@@ -16,7 +16,7 @@ jobs:
           $PSVersionTable.PSVersion.ToString()
           # The same way the person runs it, so the accents and the parsing count.
           $source = irm "https://raw.githubusercontent.com/gianbello2007/t-embed-IA/$env:REF/android/tools/criar-chave.ps1"
-          if ($source -notmatch 'já está copiado') { throw 'accents' }
+          if ($source -notmatch "j$([char]0xE1) est$([char]0xE1) copiado") { throw 'accents' }
           iex $source
           $key = New-TEmbedKey
           [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\k.p12", [Convert]::FromBase64String($key.File))

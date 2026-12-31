@@ -49,6 +49,10 @@ A placa compara a tela com a última que o celular recebeu e manda só o que mud
 - Apagar uma pasta apaga também o que está dentro dela; o aplicativo pergunta antes.
 - Nomes de arquivos seguem as regras do cartão (sem `\ : * ? " < > |`).
 
+## Assinatura do APK
+
+O Android só atualiza um app quando a versão nova tem a mesma assinatura. A chave fica nos segredos `TEMBED_KEYSTORE_BASE64` e `TEMBED_KEYSTORE_PASSWORD` do repositório. Para criá-la, rode `android/tools/criar-chave.ps1` uma vez no Windows PowerShell: ele gera a chave e copia cada valor para você colar na página do GitHub, sem gravar nada em disco. Trocar ou apagar os segredos obriga quem já instalou a desinstalar o app uma vez. Sem eles (em um fork, por exemplo), o APK sai com a chave de depuração, que muda a cada compilação.
+
 ## Testes
 
 - `tests/host/test_phone.cpp`: o compactador da tela e uma sessão inteira (arquivos, continuação, pedidos estragados).
