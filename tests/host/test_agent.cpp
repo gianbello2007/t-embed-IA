@@ -245,6 +245,8 @@ int main(int argc, char** argv) {
     if (which == "claude") claudeTools(out, true);
     if (which == "claude-sem-busca") claudeTools(out, false);
     if (which == "gemini") geminiTools(out, true);
+    if (which == "voz") liveTools(out, true);
+    if (which == "voz-sem-busca") liveTools(out, false);
     if (which == "gemini-sem-busca") geminiTools(out, false);
     printf("%s\n", out.c_str());
     return 0;

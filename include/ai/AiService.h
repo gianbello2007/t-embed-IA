@@ -42,7 +42,8 @@ class AiService {
   // Spoken conversation with Gemini.  Runs until cancel() or a failure; the
   // interface exchanges sound and transcripts through live() and speech().
   // `resume` continues the last conversation when Gemini still remembers it.
-  bool startTalk(const PString& system, bool resume);
+  // `tools`: Gemini may ask for the functions of agent/ToolSpecs.h.
+  bool startTalk(const PString& system, bool resume, bool tools);
   // Reads `text` aloud: the sound arrives in speech() while the job runs.
   bool startSpeech(const PString& text);
   void cancel();

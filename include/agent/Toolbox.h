@@ -40,6 +40,8 @@ class Toolbox {
   const PString& label() const { return label_; }
   // What the person has to do meanwhile ("Aproxime o cartão"), or "".
   const char* hint() const { return state_ == State::kWorking ? hint_ : ""; }
+  // An app waits for turnEnded().
+  bool opening() const { return opening_ != nullptr; }
   // The AI finished its answer: opens the app that it asked for.
   void turnEnded();
 

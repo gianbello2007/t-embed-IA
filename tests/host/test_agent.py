@@ -54,6 +54,8 @@ names = [function["name"] for function in functions]
 assert len(names) == len(set(names))
 assert names == [tool["name"] for tool in own] + ["pesquisar_na_web"]
 assert [f["name"] for f in declared("gemini-sem-busca")[0]["functionDeclarations"]] == names[:-1]
+assert declared("voz") == declared("gemini-sem-busca") + [{"googleSearch": {}}]
+assert declared("voz-sem-busca") == declared("gemini-sem-busca")
 
 # What goes to the computer is what the program there understands.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "pc"))

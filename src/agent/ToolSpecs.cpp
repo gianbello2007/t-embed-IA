@@ -184,7 +184,8 @@ void claudeTools(PString& out, bool webSearch) {
   out += ']';
 }
 
-void geminiTools(PString& out, bool webSearch) {
+namespace {
+void declarations(PString& out, bool webSearch) {
   out += "[{\"functionDeclarations\":[";
   bool first = true;
   for (const ToolSpec& spec : kSpecs) {
@@ -198,7 +199,18 @@ void geminiTools(PString& out, bool webSearch) {
     }
     out += '}';
   }
-  out += "]}]";
+  out += "]}";
+}
+}  // namespace
+
+void geminiTools(PString& out, bool webSearch) {
+  declarations(out, webSearch);
+  out += ']';
+}
+
+void liveTools(PString& out, bool webSearch) {
+  declarations(out, false);
+  out += webSearch ? ",{\"googleSearch\":{}}]" : "]";
 }
 
 void describeCall(ToolId id, const JsonArgs& args, char* out, size_t size) {

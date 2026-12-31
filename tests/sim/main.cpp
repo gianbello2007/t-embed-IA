@@ -566,6 +566,83 @@ void walkTalk() {
   run(300);
   expect(!d->talk.closing_ && d->ai.state() == AiService::State::kIdle, "bate-papo: não encerrou ao sair");
 
+  // Gemini acts: a word before, two functions, the answer after.
+  openApp(1);
+  click(300);
+  expect(d->ai.settings_.tools && (d->ai.settings_.system.find("<contexto>") != PString::npos), "bate-papo: sem as funções");
+  live.ready_ = true;
+  run(400);
+  const auto geminiCalls = [&live](std::vector<std::pair<const char*, const char*>> calls) {
+    live.calls_.clear();
+    for (const auto& c : calls) {
+      voice::LiveCall call;
+      call.id = "id";
+      call.name = c.first;
+      call.input = c.second;
+      live.calls_.push_back(call);
+    }
+    live.callsWaiting_ = true;
+    live.closeTurn();
+  };
+  live.heard_ = "Acenda os LEDs de azul e apague o arquivo antigo.";
+  geminiSays("Já vou, só confirme na tela.", 1200);
+  geminiCalls({{"leds", R"({"efeito":"girar","cor":"#0000FF","segundos":20})"},
+               {"apagar_arquivo", R"({"caminho":"/T-EMBED-AI/DOCUMENTS/feira.md"})"}});
+  run(400);
+  expect(d->speaker.playing() && !d->signals.lit(), "bate-papo: a ação deveria esperar a fala terminar");
+  for (int i = 0; i < 40 && d->apps.top() == &d->talk; ++i) run(100);
+  expect(d->signals.lit() && d->apps.top() != &d->talk, "bate-papo: deveria acender os LEDs e pedir confirmação");
+  expect(!d->mic.streaming(), "bate-papo: microfone aberto durante a ação");
+  run(700);
+  shot("29-bate-papo-confirmar");
+  click(300);  // Cancelar
+  expect(d->apps.top() == &d->talk && live.outbox_.size() == 1, "bate-papo: deveria responder ao Gemini");
+  if (!live.outbox_.empty()) {
+    expect((live.outbox_[0].find("leds") != PString::npos) && (live.outbox_[0].find("recusou") != PString::npos), "bate-papo: resultados");
+  }
+  expect(d->talk.turn_ == TalkApp::Turn::kWaiting, "bate-papo: deveria esperar a resposta");
+  shot("29-bate-papo-depois-da-acao");
+  geminiSays("Os LEDs estão azuis. O arquivo ficou onde estava.", 1500);
+  live.closeTurn();
+  run(3500);
+  expect(d->mic.streaming(), "bate-papo: deveria voltar a ouvir depois de agir");
+  {
+    const auto& messages = d->talk.conversation_.messages;
+    expect(messages.size() == 3 && messages[1].calls.size() == 2 && messages[1].calls[0].done &&
+               messages[1].calls[1].failed && messages[2].calls.empty() && messages[1].text == "Já vou, só confirme na tela.",
+           "bate-papo: a conversa com ações ficou errada");
+  }
+  // Something that takes time, stopped with the button.
+  live.heard_ = "Que cartão é este?";
+  geminiCalls({{"ler_nfc", "{}"}});
+  run(300);
+  expect(d->talk.turn_ == TalkApp::Turn::kActing, "bate-papo: deveria estar agindo");
+  shot("29-bate-papo-agindo");
+  back();
+  run(200);
+  expect(d->talk.stage_ == TalkApp::Stage::kTalking && d->talk.turn_ == TalkApp::Turn::kWaiting &&
+             live.outbox_.size() == 2 && (live.outbox_[1].find("Cancelado") != PString::npos),
+         "bate-papo: o botão deveria cancelar só a ação");
+  // Opening an app ends the conversation once Gemini has spoken.
+  geminiCalls({{"abrir_app", R"({"app":"lembretes"})"}});
+  run(300);
+  geminiSays("Aqui estão os seus lembretes.", 800);
+  live.closeTurn();
+  run(3000);
+  expect(d->apps.top() != &d->talk && d->talk.stage_ == TalkApp::Stage::kEnded && !d->mic.streaming(),
+         "bate-papo: deveria abrir o app");
+  // Leaving in the middle of an action.
+  back();
+  click(300);
+  live.ready_ = true;
+  run(400);
+  geminiCalls({{"ler_nfc", "{}"}});
+  run(300);
+  home();
+  run(300);
+  expect(!d->toolbox.busy() && d->ai.state() == AiService::State::kIdle, "bate-papo: a ação ficou rodando");
+  d->signals.stopLeds();
+
   // The chat reads a dictated question's answer aloud.
   openApp(0);
   click();

@@ -1,6 +1,6 @@
 # Agente: a IA que age no aparelho e no computador
 
-No Chat, o Claude e o Gemini recebem uma lista fechada de funções da placa e do computador ligado a ela. Quando um pedido pode ser atendido com uma delas, a IA a usa, lê o resultado e continua, até terminar ou chegar a 15 rodadas. Cada ação aparece na conversa. O modelo roda sempre no provedor; o que roda na placa e no computador são as funções.
+No Chat (Claude ou Gemini) e no Bate-papo falado (Gemini), a IA recebe uma lista fechada de funções da placa e do computador ligado a ela. Quando um pedido pode ser atendido com uma delas, a IA a usa, lê o resultado e continua, até terminar ou chegar a 15 rodadas. Cada ação aparece na conversa. O modelo roda sempre no provedor; o que roda na placa e no computador são as funções.
 
 ![Agente no Chat: ações, confirmação, cartão NFC e lembrete](images/agente.png)
 
@@ -49,6 +49,18 @@ Exemplos: "abra o Chrome e pesquise receita de pão", "que erro é este na minha
 - A IA não clica. Ela vê a tela, mas age pelas ações da lista.
 - A imagem da tela fica com a conversa no MicroSD (`/T-EMBED-AI/CHATS/IMAGENS`) e é apagada junto com ela.
 
+## Por voz
+
+No Bate-papo valem as mesmas funções e as mesmas confirmações: "acenda os LEDs de azul", "me lembre de beber água em uma hora", "abra o YouTube no computador", "que erro é este na minha tela?".
+
+- O Gemini fica em silêncio e o microfone fechado enquanto uma função roda. A tela mostra o que está sendo feito, e o botão de usuário cancela só a ação; a conversa continua.
+- A confirmação é na tela da placa, com o encoder. Dizer "sim" em voz alta não confirma nada.
+- "Abra o terminal" encerra a conversa depois da resposta e abre o app.
+- As ações ficam na transcrição guardada no Chat.
+- A pesquisa na web é a do próprio Gemini. Se a conta não a tiver, ou se o modelo recusar as funções, a conversa segue sem elas.
+
+![Bate-papo com ações: confirmar, ler um cartão e pensar](images/agente-voz.png)
+
 ## Regras de segurança
 
 - Quem decide o que precisa de confirmação é o firmware (`Toolbox`) ou, no computador, o T-Embed PC, nunca a IA. O pedido aparece na tela da placa; sem resposta em 2 minutos, nada é feito.
@@ -75,7 +87,7 @@ Ficam na NVS e continuam depois de desligar a placa. A hora precisa estar certa 
 
 ## Desligar
 
-Configurações → IA → "Agir no aparelho" desliga todas as funções e o contexto. "Pesquisar na web" desliga só a pesquisa.
+Configurações → IA → "Agir no aparelho" desliga todas as funções e o contexto, no Chat e no Bate-papo. "Pesquisar na web" desliga só a pesquisa.
 
 ## Acrescentar uma função
 

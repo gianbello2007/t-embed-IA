@@ -97,6 +97,9 @@ O app Bate-papo abre um WebSocket com `wss://generativelanguage.googleapis.com/w
 
 A Live API só existe para o Gemini: a API do Claude não recebe nem devolve áudio. Para ouvir o Claude, dite a pergunta no Chat.
 
+- **Funções** (com "Agir no aparelho" ligado): `setup.tools` leva as mesmas `functionDeclarations` do Chat, sem `pesquisar_na_web`, e `googleSearch` quando "Pesquisar na web" está ligado. O servidor pede com `toolCall`, a placa responde com `toolResponse`, e o modelo só volta a falar depois disso (as chamadas são síncronas). Uma imagem vai antes do resultado, como um quadro em `realtimeInput.video`. `toolCallCancellation` ou uma conexão nova anulam o pedido. O fim anunciado da conexão (`goAway`) espera o resultado sair.
+- Se o servidor recusar a sessão, a placa tenta de novo sem a pesquisa e depois sem as funções.
+
 ## Leitura em voz alta
 
 `POST /v1beta/models/<modelo>:streamGenerateContent?alt=sse` com `responseModalities: ["AUDIO"]` e a voz escolhida. Modelos, em ordem: `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts`, `gemini-3.1-flash-tts-preview`; o próximo é tentado em 404, 429 (cota) e erros 5xx. Antes de enviar, o Markdown vira texto corrido, blocos de código viram "O código está na tela" e o texto é cortado em 1800 bytes, no fim de uma frase. A cota gratuita de TTS é pequena (usuários relatam 10 pedidos por dia por modelo); o Bate-papo não usa TTS.
@@ -164,7 +167,7 @@ Uma observação digitada depois do caminho (`fix a.py faltou import`) é acresc
 - Somente o texto confirmado pelo usuário, o histórico da conversa aberta e os anexos escolhidos explicitamente; no editor, o arquivo aberto, e só quando o usuário pede uma alteração; no terminal, o arquivo, o trecho de log ou a lista de nomes indicados no comando.
 - Áudio somente depois de o usuário iniciar e parar a gravação. No Bate-papo, o microfone é transmitido continuamente ao Google do clique de começar até encerrar (menos enquanto a placa fala); o anel de LEDs fica aceso o tempo todo.
 - Na leitura em voz alta, o texto da resposta vai ao Google, mesmo quando quem respondeu foi o Claude.
-- Com "Agir no aparelho" ligado, o Chat também envia, entre `<contexto>` e `</contexto>`, o nome configurado, a hora, o estado do aparelho e a memória, e o resultado de cada função que a IA usou. Isso inclui o texto dos arquivos que ela ler para atender ao pedido e os nomes das redes ao redor, se ela as procurar. Cada ação aparece na conversa. Desligue em Configurações → IA → "Agir no aparelho".
+- Com "Agir no aparelho" ligado, o Chat e o Bate-papo também enviam, entre `<contexto>` e `</contexto>`, o nome configurado, a hora, o estado do aparelho e a memória, e o resultado de cada função que a IA usou. Isso inclui o texto dos arquivos que ela ler para atender ao pedido e os nomes das redes ao redor, se ela as procurar. Cada ação aparece na conversa. Desligue em Configurações → IA → "Agir no aparelho".
 - Com o computador ligado à placa, a IA pode receber os títulos das janelas abertas, os nomes dos programas e o estado do sistema. A imagem da tela e o texto copiado só vão depois de um "Fazer" na placa, uma vez para cada pedido, e seguem no histórico da conversa a cada nova mensagem dela. As imagens do MicroSD que a IA abrir com `ler_arquivo` também são enviadas.
 - Nada é enviado por causa da simples presença de um arquivo no MicroSD.
 - O que é enviado fica sujeito às políticas de retenção do provedor escolhido.

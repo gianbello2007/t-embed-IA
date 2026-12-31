@@ -273,7 +273,7 @@ void AiService::releaseAudio() {
   micMemory_ = nullptr;
 }
 
-bool AiService::startTalk(const PString& system, bool resume) {
+bool AiService::startTalk(const PString& system, bool resume, bool tools) {
   if (!prepare(Job::kTalk, AiProviderId::kGemini)) {
     if (!config_->hasKey(AiProviderId::kGemini) && wifi_->connected()) {
       reply_.error.assign("O bate-papo usa a voz do Gemini: configure a chave do Google em Configurações → IA.");
@@ -282,6 +282,8 @@ bool AiService::startTalk(const PString& system, bool resume) {
   }
   if (!reserveAudio(true)) return false;
   settings_.system = system;
+  settings_.tools = tools;
+  settings_.webSearch = tools && config_->prefs().webSearch;
   live_.begin(micMemory_, kMicBytes, resume);
   cancel_ = false;
   startedAt_ = millis();
@@ -576,6 +578,8 @@ void AiService::runTalk() {
   uint32_t turns = 0;
   HttpTransport link(http_);
   while (true) {
+    live.tools.clear();
+    if (settings_.tools) agent::liveTools(live.tools, settings_.webSearch);
     live.model = GeminiProvider::kLiveModels[model];
     settings_.model.assign(live.model);
     state_ = State::kConnecting;
@@ -605,6 +609,18 @@ void AiService::runTalk() {
     }
     if (open && !live_.everReady() && resuming) {
       live_.forget();  // too old to continue: start afresh
+      continue;
+    }
+    // The search needs a paid plan and a model may refuse the functions: the
+    // conversation matters more, so it goes on without them.
+    if (open && live_.refused() && (settings_.webSearch || (settings_.tools && !live_.everReady())) &&
+        (!live_.everReady() || live_.canResume())) {
+      if (settings_.webSearch) {
+        settings_.webSearch = false;
+      } else {
+        settings_.tools = false;
+      }
+      Serial.println(settings_.tools ? "Bate-papo: sem a pesquisa" : "Bate-papo: sem as funções");
       continue;
     }
     // A connection lasts about 10 minutes; the conversation goes on in the

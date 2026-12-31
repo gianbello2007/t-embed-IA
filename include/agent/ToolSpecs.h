@@ -56,6 +56,9 @@ bool findTool(const char* name, ToolId& id);
 void claudeTools(PString& out, bool webSearch);
 // The "tools" array of generateContent; kSearchWeb only with `webSearch`.
 void geminiTools(PString& out, bool webSearch);
+// The same for the Live API, where Google's own search works beside the
+// functions.
+void liveTools(PString& out, bool webSearch);
 
 // How the assistant should act; goes after the style instructions.
 extern const char kAgentPrompt[];

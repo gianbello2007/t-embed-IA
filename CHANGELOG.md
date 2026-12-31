@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.0-rc.8 — 2026-12-31
+
+O agente ganha voz: no Bate-papo, é só pedir e o Gemini faz, na placa e no computador. Testado no simulador e contra um servidor WebSocket de teste; ainda não na placa nem com uma chave real.
+
+### Adicionado
+
+- **Bate-papo com ações.** As mesmas funções do Chat, com as mesmas confirmações na tela: LEDs, sons, lembretes, arquivos, programas, NFC, memória e o computador, inclusive ver a tela dele. O botão cancela só a ação, e a conversa continua.
+- O Bate-papo conhece a memória do aparelho e pesquisa na web, quando a conta do Gemini permite.
+- As ações feitas por voz ficam na conversa guardada no Chat.
+- Testes: chamadas, cancelamento, imagem e troca de conexão em `test_voice_live.cpp` e `test_live.py`; conversa com ações no simulador.
+
+### Alterado
+
+- Se o Gemini recusar a sessão, a placa tenta de novo sem a pesquisa e depois sem as funções, em vez de encerrar.
+- Com "Agir no aparelho" ligado, o Bate-papo envia ao Google o mesmo contexto e os mesmos resultados que o Chat.
+- Versão 1.1.0-rc.8.
+
 ## 1.1.0-rc.7 — 2026-12-31
 
 O agente chega ao computador: pelo cabo USB, a IA do Chat vê a tela, usa programas e entrega textos no Windows. Testado no simulador e, no CI, num Windows real; ainda não na placa nem com chaves reais. **Exige atualizar o T-Embed PC** (baixe o `t-embed-pc.zip` de novo e abra o `Instalar.bat`).

@@ -103,17 +103,46 @@ void JsonStream::reset() {
   hexLeft_ = 0;
   surrogate_ = 0;
   literalLength_ = 0;
+  raw_ = nullptr;
+  rawDepth_ = 0;
+  rawString_ = rawEscape_ = false;
 }
 
 void JsonStream::feed(const char* text, size_t length) {
   size_t i = 0;
   while (i < length) {
-    if (state_ == State::kKey || state_ == State::kString) {
+    if (rawDepth_ > 0) {
+      i += copyRaw(text + i, length - i);
+    } else if (state_ == State::kKey || state_ == State::kString) {
       i += string(text + i, length - i);
     } else {
       structure(text[i++]);
     }
   }
+}
+
+// Copies an object up to its closing brace; returns how many bytes it took.
+size_t JsonStream::copyRaw(const char* text, size_t length) {
+  size_t n = 0;
+  while (n < length && rawDepth_ > 0) {
+    const char c = text[n++];
+    if (rawEscape_) {
+      rawEscape_ = false;
+    } else if (rawString_) {
+      if (c == '\\') rawEscape_ = true;
+      if (c == '"') rawString_ = false;
+    } else if (c == '"') {
+      rawString_ = true;
+    } else if (c == '{' || c == '[') {
+      ++rawDepth_;
+    } else if (c == '}' || c == ']') {
+      --rawDepth_;
+    }
+  }
+  const size_t room = raw_->size() < rawLimit_ ? rawLimit_ - raw_->size() : 0;
+  raw_->append(text, n < room ? n : room);
+  if (rawDepth_ == 0) raw_ = nullptr;
+  return n;
 }
 
 void JsonStream::push(bool array) {
@@ -151,6 +180,11 @@ void JsonStream::structure(char c) {
   switch (c) {
     case '{':
       if (overflow_ == 0) handler_.onObject(path_);
+      if (raw_ != nullptr) {
+        raw_->assign("{");
+        rawDepth_ = 1;
+        return;
+      }
       push(false);
       expectKey_ = true;
       return;

@@ -94,6 +94,7 @@ System::tick (sem bloqueio):
 - O `ChatApp` conduz a volta: manda o pedido com as funções, recebe as chamadas, entrega uma por vez à `Toolbox`, devolve os resultados e pede a continuação, até a IA terminar ou chegar a 15 rodadas.
 - A `Toolbox` roda no laço principal, sem bloquear: cada função termina na hora ou avança a cada `tick` (script, NFC, rádio, busca de redes, pesquisa). Só ela decide o que precisa de confirmação; a resposta da IA nunca pula essa etapa.
 - As funções do computador vão pelo cabo: a `Toolbox` manda o pedido com `UsbService::startTask`, o `VoiceLink` acompanha o andamento, junta os dados que voltam (texto ou JPEG) e mostra a pergunta do T-Embed PC, que é quem executa e decide o que confirmar.
+- No Bate-papo, quem conduz é a `TalkApp`: a `LiveSession` copia os argumentos como vieram, entrega as chamadas ao laço principal e manda os resultados na tarefa de rede. Um número por conexão impede que um resultado antigo vá para uma sessão nova.
 - `ReminderService` guarda os lembretes na NVS e o `AlertApp` abre sozinho na hora marcada, mesmo com a tela desligada.
 - Funções, limites e segurança em [AGENT.md](AGENT.md).
 
@@ -216,4 +217,4 @@ Tema escuro quente (`include/ui/Theme.h`): fundo quase preto, texto creme, um s�
 
 ## Próximo marco
 
-As fases 0 a 9 estão completas no código (1.1.0-rc.7). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.
+As fases 0 a 9 estão completas no código (1.1.0-rc.8). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.

@@ -311,7 +311,7 @@ bool AiService::reserveAudio(bool) {
 void AiService::releaseAudio() {
   if (!busy()) speech_.attach(nullptr, 0);
 }
-bool AiService::startTalk(const PString&, bool resume) {
+bool AiService::startTalk(const PString& system, bool resume, bool tools) {
   static uint8_t memory[1 << 16];
   if (!config_->hasKey(AiProviderId::kGemini)) {
     reply_.error = "Configure a chave do Google em Configurações → IA.";
@@ -323,6 +323,8 @@ bool AiService::startTalk(const PString&, bool resume) {
   state_ = State::kStreaming;
   job_ = Job::kTalk;
   settings_.model = "gemini-3.8-live";
+  settings_.system = system;
+  settings_.tools = tools;
   return true;
 }
 bool AiService::startSpeech(const PString&) {

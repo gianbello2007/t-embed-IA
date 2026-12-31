@@ -17,7 +17,7 @@ SOURCES="src/ui/*.cpp src/apps/*.cpp src/apps/lab/*.cpp src/editor/*.cpp src/tex
          src/core/AppManager.cpp src/core/PowerPolicy.cpp src/core/HealthPolicy.cpp src/services/FileOps.cpp
          src/services/Settings.cpp src/services/Paths.cpp src/services/TimeService.cpp src/ai/AiConfig.cpp
          src/ai/CodeBlocks.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp src/voice/*.cpp src/agent/*.cpp src/services/ReminderService.cpp
-         src/script/ScriptSandbox.cpp
+         src/script/ScriptSandbox.cpp src/net/BodySink.cpp
          tests/sim/fakes.cpp tests/sim/main.cpp"
 # Objects are kept between runs; a changed header rebuilds everything.
 NEWEST=$(find include tests/sim/stubs tests/sim/sim.h -type f -printf '%T@\n' | sort -n | tail -1)

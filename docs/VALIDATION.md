@@ -266,11 +266,21 @@ Precisa do Windows com o T-Embed PC da mesma versão aberto e do cabo USB.
 | Salvar | "Faça uma planilha com estes gastos e salve no computador" | arquivo novo em `Documentos\T-Embed AI`; repetir cria outro, sem trocar o primeiro |
 | Tirar o cabo | Puxe o cabo durante um pedido | a ação falha com o motivo e a conversa continua utilizável |
 
+### No Bate-papo
+
+| Teste | Procedimento | Critério de aprovação |
+| --- | --- | --- |
+| Ação simples | "Acenda os LEDs de azul por dez segundos" | os LEDs acendem e o Gemini conta que fez, em voz alta |
+| Confirmação | "Apague o arquivo tal" e escolha "Cancelar" | a pergunta aparece na tela; o arquivo fica e ele diz que não apagou |
+| Cancelar | "Que cartão é este?" e aperte o botão sem aproximar nada | só a ação para; ele responde e volta a ouvir |
+| Computador | Com o T-Embed PC aberto, "abra o YouTube no computador" e "que erro é este na minha tela?" | a página abre; ele descreve o que está na tela |
+| Sem plano pago | Conta gratuita do Gemini, com "Pesquisar na web" ligado | a conversa funciona mesmo assim |
+
 ## Protocolo de teste físico da Fase 9
 
 | Teste | Procedimento | Critério de aprovação |
 | --- | --- | --- |
-| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.1.0-rc.7" |
+| Boot normal | Desligue e ligue | Sistema → Último reinício "ligada", Modo de segurança "não"; `LOGS/system.log` ganha uma linha "início v1.1.0-rc.8" |
 | Reinício pelo sistema | Sistema → Reiniciar (apertar duas vezes) | volta ao Início; Último reinício "reinício pelo sistema" |
 | Relatório | Sistema → Salvar relatório de diagnóstico; `diag` no terminal; `diag` no console serial | arquivo em `LOGS/diagnostico-….txt` com as seções Inicialização, Memória, Tela, MicroSD, Energia, Rede e IA, Barramentos; sem senha, chave, nome de rede ou MAC |
 | Pilhas | No relatório, após usar Chat, um script e o USB | nenhuma tarefa com menos de 1024 B de pilha livre (anotar os valores) |
