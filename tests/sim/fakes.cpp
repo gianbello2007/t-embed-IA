@@ -331,6 +331,13 @@ bool AiService::startSpeech(const PString&) {
   job_ = Job::kSpeak;
   return true;
 }
+bool AiService::startSearch(const PString&) {
+  reply_.clear();
+  state_ = State::kWaiting;
+  job_ = Job::kSearch;
+  startedAt_ = millis();
+  return true;
+}
 bool AiService::startModelList(AiProviderId) {
   state_ = State::kWaiting;
   return true;
@@ -352,7 +359,7 @@ const char* AiService::stateLabel(State) { return "pensando…"; }
   size_t Class::chatHeaders(HttpHeader*, const char*, const AiRequestSettings&) const { return 0; }           \
   void Class::writeChat(BodySink&, const Conversation&, const AiRequestSettings&) const {}                    \
   void Class::beginStream(const AiRequestSettings&) {}                                                        \
-  bool Class::onEvent(const String&, const String&, AiReply&, const DeltaFn&) { return true; }                \
+  bool Class::onEvent(const PString&, const PString&, AiReply&, const DeltaFn&) { return true; }              \
   void Class::endStream(AiReply&) {}                                                                          \
   bool Class::describeError(int, const String&, const AiRequestSettings&, AiReply&) const { return false; }   \
   String Class::modelsPath(const String&) const { return String(); }                                          \

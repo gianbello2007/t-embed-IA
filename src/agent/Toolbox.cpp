@@ -24,6 +24,7 @@
 #include "hardware/Pn532.h"
 #include "hardware/Rgb.h"
 #include "hardware/Storage.h"
+#include "lab/RadioMath.h"
 #include "script/ScriptRunner.h"
 #include "script/ScriptSandbox.h"
 #include "services/FileOps.h"
@@ -169,8 +170,7 @@ void Toolbox::run() {
         fail("O código veio vazio.");
         break;
       }
-      const bool js = strcmp(args_.text("linguagem"), "javascript") == 0;
-      ask(js ? "Programa em JavaScript, no aparelho" : "Programa em Python, no aparelho",
+      ask("Roda dentro do aparelho, sem internet",
           PString(args_.text("codigo")), "Ver código");
       break;
     }

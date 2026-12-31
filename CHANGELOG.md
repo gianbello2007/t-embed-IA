@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0-rc.6 — 2026-12-31
+
+O T-Embed vira um agente: no Chat, o Claude e o Gemini deixam de só responder e passam a agir na placa. Testado no simulador e nos testes; ainda não na placa nem com chaves reais.
+
+### Adicionado
+
+- **Funções do aparelho no Chat.** A IA acende os LEDs com efeitos, toca sinais e melodias, muda brilho e volume, abre apps, cria timers e lembretes, lista, lê, grava e apaga arquivos do MicroSD, escreve e roda programas em Python e JavaScript, identifica cartões NFC, mede o nível de rádio (só recepção), procura redes Wi-Fi e consulta bateria, espaço e hora. Ela encadeia até 15 rodadas de ações em um pedido, e cada ação aparece na conversa. Lista completa em `docs/AGENT.md`.
+- **Confirmação na placa** para rodar código (com o código para ler antes), mudar um arquivo que já existe e apagar. Sem resposta em 2 minutos, nada é feito.
+- **Lembretes.** App novo no Início e alarme que abre sozinho na hora, com som, LEDs e "Mais 5 min", mesmo com a tela desligada. Ficam guardados ao desligar a placa.
+- **Memória.** "Lembre que…" guarda um fato no MicroSD (`CONFIG/memoria.txt`), que passa a valer nas próximas conversas; "esqueça…" apaga.
+- **Pesquisa na web** com fontes, no Claude e no Gemini. É cobrada pelo provedor: US$ 10 por 1.000 pesquisas no Claude; no Gemini, exige o plano pago da API.
+- Configurações → IA: "Agir no aparelho" e "Pesquisar na web", ligados de fábrica.
+- Testes: `tests/host/test_agent.cpp` e `test_agent.py` (argumentos, funções, melodias, lembretes, memória, pastas permitidas), `tests/host/providers.sh` (pedidos e respostas em fluxo dos dois provedores, no CI) e as telas novas no simulador.
+
+### Alterado
+
+- Com "Agir no aparelho" ligado, o Chat envia ao provedor o nome configurado, a hora, o estado do aparelho, a memória e o resultado de cada função usada.
+- Uma linha da resposta em fluxo pode ter até 1 MB, por causa dos resultados de pesquisa.
+- Versão 1.1.0-rc.6.
+
 ## 1.1.0-rc.5 — 2026-12-31
 
 Conversar por voz: o aplicativo "Bate-papo" ouve, responde em voz alta e volta a ouvir, e o Chat lê em voz alta a resposta do que foi ditado. Testado no simulador e contra um servidor WebSocket de teste; ainda não na placa nem com uma chave real.

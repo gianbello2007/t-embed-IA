@@ -70,6 +70,16 @@ Corpo enviado:
 - Partes com `thought: true` são ignoradas; o texto vem de `candidates[0].content.parts[].text`. `finishReason`, `promptFeedback.blockReason`, `usageMetadata` e `modelVersion` aparecem no cabeçalho ou no aviso da mensagem.
 - **Anexos**: imagens, PDF e áudio (`wav`, `mp3`) como `inlineData`; arquivos de texto como parte de texto com o nome do arquivo.
 
+## Funções do aparelho
+
+No Chat, os dois provedores recebem a lista de funções da placa ([AGENT.md](AGENT.md)). Terminal e Editor não a recebem.
+
+- **Claude**: `tools` com `eager_input_streaming` em cada função, mais `web_search_20250305` (até 4 pesquisas por resposta) quando "Pesquisar na web" está ligado. As funções só rodam com `stop_reason: "tool_use"`; os resultados vão todos juntos na mensagem seguinte, em blocos `tool_result`. Argumentos que não formam um JSON válido voltam como erro, sem rodar nada. `pause_turn` continua a resposta sem mensagem nova. Os blocos da resposta (raciocínio, chamadas, pesquisas e citações) são reenviados como vieram.
+- **Gemini**: `functionDeclarations`, `functionCall` e `functionResponse`, com a `thoughtSignature` devolvida sem alteração. A pesquisa é uma função do aparelho (`pesquisar_na_web`) que faz outro pedido com `googleSearch`, porque nem todo modelo aceita a pesquisa junto com as funções.
+- **Modo compatível**: se o provedor recusar o pedido, a segunda tentativa vai sem a pesquisa e, no histórico, sem o raciocínio; as chamadas de função continuam.
+- Sistema e lista de funções não mudam durante a conversa. Hora, bateria e memória, que mudam, vão na mensagem da pessoa, entre `<contexto>` e `</contexto>`.
+- **Preço da pesquisa** (consultado em 31/12/2026): a Anthropic cobra US$ 10 por 1.000 pesquisas, mais os tokens. No Google, a pesquisa não está no plano gratuito da API; no pago, há 5.000 por mês sem custo e depois US$ 14 por 1.000.
+
 ## Voz
 
 O microfone PDM (SPM1423, dados no GPIO42 e clock no GPIO39) grava em 16 kHz, 16 bits, mono, até 30 s, num buffer da PSRAM. Ao parar, o áudio é normalizado e enviado como WAV `inlineData` ao Gemini com o pedido "transcreva fielmente". O modelo usado é `gemini-3.5-flash-lite`; se a conta não o tiver (404), o pedido é repetido com o modelo de chat do Gemini. O texto transcrito volta para o campo de mensagem, e o usuário revisa antes de enviar. **A transcrição exige a chave do Google**, mesmo quando o chat usa o Claude.
@@ -153,5 +163,6 @@ Uma observação digitada depois do caminho (`fix a.py faltou import`) é acresc
 - Somente o texto confirmado pelo usuário, o histórico da conversa aberta e os anexos escolhidos explicitamente; no editor, o arquivo aberto, e só quando o usuário pede uma alteração; no terminal, o arquivo, o trecho de log ou a lista de nomes indicados no comando.
 - Áudio somente depois de o usuário iniciar e parar a gravação. No Bate-papo, o microfone é transmitido continuamente ao Google do clique de começar até encerrar (menos enquanto a placa fala); o anel de LEDs fica aceso o tempo todo.
 - Na leitura em voz alta, o texto da resposta vai ao Google, mesmo quando quem respondeu foi o Claude.
+- Com "Agir no aparelho" ligado, o Chat também envia, entre `<contexto>` e `</contexto>`, o nome configurado, a hora, o estado do aparelho e a memória, e o resultado de cada função que a IA usou. Isso inclui o texto dos arquivos que ela ler para atender ao pedido e os nomes das redes ao redor, se ela as procurar. Cada ação aparece na conversa. Desligue em Configurações → IA → "Agir no aparelho".
 - Nada é enviado por causa da simples presença de um arquivo no MicroSD.
 - O que é enviado fica sujeito às políticas de retenção do provedor escolhido.

@@ -1,6 +1,6 @@
 # Plano de teste na placa
 
-Roteiro para a primeira sessão de testes da versão 1.1.0-rc.5 na LILYGO T-Embed CC1101 Plus. Ele segue a ordem que mais economiza tempo: primeiro o que impede o resto (gravar, tela, entrada, cartão), depois rede e IA, depois USB, scripts, Hardware Lab e, por fim, energia e estabilidade, que precisam da placa ligada por mais tempo.
+Roteiro para a primeira sessão de testes da versão 1.1.0-rc.6 na LILYGO T-Embed CC1101 Plus. Ele segue a ordem que mais economiza tempo: primeiro o que impede o resto (gravar, tela, entrada, cartão), depois rede e IA, depois USB, scripts, Hardware Lab e, por fim, energia e estabilidade, que precisam da placa ligada por mais tempo.
 
 Os detalhes de cada teste (procedimento e critério) estão nas tabelas por fase de [VALIDATION.md](VALIDATION.md). Este arquivo diz **o que fazer em que ordem** e **o que anotar**.
 
@@ -23,7 +23,7 @@ Os testes de rádio só recebem. Nenhum teste transmite sem você confirmar na t
 2. Ao terminar, aperte RST (ou desligue e ligue) com o MicroSD inserido.
 3. A tela deve mostrar "T-Embed AI", a versão e "Iniciando: …" trocando de etapa, depois o mascote entrando e a tela inicial. **O mascote é laranja**; se ele aparecer azul, veja a nota sobre cores abaixo.
 4. Siga a tabela da **Fase 1** em VALIDATION.md: boot, display, backlight, encoder, botões, LEDs, MicroSD.
-5. Abra **Sistema** e confira: Firmware v1.1.0-rc.5, Último reinício "ligada", Modo de segurança "não".
+5. Abra **Sistema** e confira: Firmware v1.1.0-rc.6, Último reinício "ligada", Modo de segurança "não".
 
 Se a tela ficar parada em "Iniciando: <etapa>" ou mostrar "Boot anterior parou em: <etapa>", anote a etapa: ela diz onde o boot trava.
 
@@ -47,6 +47,7 @@ Se aparecerem pontos, riscos ou linhas deslocadas na tela: Configurações → T
 6. Anote o tempo até a primeira palavra da resposta.
 7. **Bate-papo** (precisa da chave do Google): Início → Bate-papo, gire para escolher a voz, clique e fale. Confira: a resposta sai pelo alto-falante sem falhas nem estalos; a placa volta a ouvir sozinha; clique interrompe; girar muda o volume; a conversa aparece no Chat. Anote o tempo entre parar de falar e ouvir a resposta. Se ela cortar a sua fala no meio ou demorar a perceber que você terminou, anote.
 8. No Chat com o Claude, segure → **Ditar por voz**, envie e ouça a resposta. Depois segure → **Ouvir a resposta**.
+9. **Agente** (com o Claude e depois com o Gemini): tabela "Agente no Chat" em [VALIDATION.md](VALIDATION.md). Comece por "acenda os LEDs de azul e me avise em 1 minuto" e anote se a resposta chegou, se os LEDs mudaram e se o aviso tocou com a tela desligada.
 
 ## Rodada 3: arquivos, editor e terminal (15 min)
 

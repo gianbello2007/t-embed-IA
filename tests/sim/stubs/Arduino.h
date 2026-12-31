@@ -49,6 +49,7 @@ class String {
   char operator[](unsigned int i) const { return charAt(i); }
   char& operator[](unsigned int i) { return s_[i]; }
   void reserve(unsigned int n) { s_.reserve(n); }
+  bool concat(const char* text) { return concat(text, static_cast<unsigned int>(strlen(text))); }
   bool concat(const char* text, unsigned int n) {
     s_.append(text, n);
     return true;
@@ -114,6 +115,11 @@ class Stream {
   virtual int available() = 0;
   virtual int read() = 0;
   virtual int peek() = 0;
+  size_t readBytes(char* out, size_t size) {
+    size_t n = 0;
+    for (int c; n < size && (c = read()) >= 0;) out[n++] = static_cast<char>(c);
+    return n;
+  }
   virtual size_t write(uint8_t) = 0;
   virtual void flush() {}
 };

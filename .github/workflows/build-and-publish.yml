@@ -97,6 +97,9 @@ jobs:
       - name: Build firmware and the display and Wi-Fi test images
         run: pio run -e t_embed_ai -e display_test -e wifi_test
 
+      - name: Test the AI requests and streams (Claude and Gemini, tools and web search)
+        run: bash tests/host/providers.sh .pio/libdeps/t_embed_ai/ArduinoJson/src
+
       - name: Image headers (flash mode, size, SHA-256 of each image)
         continue-on-error: true
         shell: bash
@@ -139,7 +142,7 @@ jobs:
       - name: Determine release version
         id: version
         shell: bash
-        run: echo "value=1.1.0-rc.5+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "value=1.1.0-rc.6+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Create Web Flasher release package
         shell: bash
