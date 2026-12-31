@@ -18,6 +18,30 @@ Conversar por voz: o aplicativo "Bate-papo" ouve, responde em voz alta e volta a
 - `HttpsClient` abre WebSocket; as requisições comuns não mudaram.
 - Versão 1.1.0-rc.5.
 
+## 1.1.0-rc.4 — 2026-12-31
+
+Escrever com o encoder ficou cerca de cinco vezes mais curto: o teclado prevê a próxima letra e completa palavras em português. Conferido no simulador e nos testes; ainda não na placa.
+
+### Adicionado
+
+- **Teclado com previsão** para mensagens, perguntas, nomes e buscas. Depois de cada letra, as mais prováveis ficam ao lado do ponto de partida; girar para a esquerda chega às palavras inteiras. Entre palavras, as 14 iniciais mais comuns aparecem sempre no mesmo lugar. Em 12 frases de teste, de 9,9 para 1,9 passos do encoder por letra e de 1,0 para 0,7 clique, para quem gira sempre pelo lado mais curto (`tests/host/test_keyboard.cpp`).
+- **Acentos, espaços e maiúsculas automáticos** nas frases: "voce" vira "você" no espaço, a palavra aceita já vem com espaço e a pontuação encosta nela. O botão de usuário desfaz a palavra ou o acento.
+- O campo de texto mostra duas linhas.
+- **Menu do teclado** (segurar o encoder): enviar, acentos e símbolos, maiúsculas, nova linha, mover o cursor girando, apagar a palavra e o jeito de escrever.
+- Configurações → Encoder e botões → "Jeito de escrever": previsão ou grade.
+- Lista de 24 mil palavras do português na flash (`data/words/pt.bin`, 247 KB), gerada do wordfreq por `tools/gen_words.py`, sob CC BY-SA 4.0. Funciona sem internet, e nada do que se escreve é guardado ou enviado para prever.
+
+### Alterado
+
+- **Senhas, comandos e código** usam uma grade em dois passos: escolha a linha, clique, escolha a tecla, clique. Os números têm uma linha própria, junto das letras.
+- Segurar o encoder no teclado abre o menu; antes trocava de categoria. As categorias ficam na primeira linha da grade.
+- Versão 1.1.0-rc.4.
+
+### Corrigido
+
+- **Cliques perdidos ao escrever rápido.** Todo aperto até 150 ms depois de um passo era tratado como empurrão e ignorado. Agora só até 80 ms (os empurrões medidos vêm de 30 a 45 ms depois do passo); de 80 a 150 ms vale como clique, desde que o encoder não gire mais antes de soltar.
+- O título do teclado ao pedir mudança num bloco de código do terminal apontava para um texto que já não existia na memória.
+
 ## 1.1.0-rc.3 — 2026-12-30
 
 Chat e Ditado sem o erro "falha na conexão segura … X509 - A…": o pacote de certificados ganhou a raiz que o Google ainda usa, e o erro de conexão aparece em português, curto.

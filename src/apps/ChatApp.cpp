@@ -339,6 +339,7 @@ void ChatApp::compose(const PString& initial, bool dictated) {
   options.multiline = true;
   options.maxBytes = 4000;
   options.okLabel = "Enviar";
+  options.kind = Keyboard::Kind::kText;
   keyboard_.open(options, [this, dictated](bool accepted, const String& text) {
     if (!accepted) return;
     PString message(text.c_str());
@@ -892,6 +893,7 @@ void ChatApp::attachFile() {
 void ChatApp::renameConversation() {
   Keyboard::Options options;
   options.prompt = "Nome da conversa";
+  options.kind = Keyboard::Kind::kText;
   options.initial = String(conversation_.title.c_str());
   options.maxBytes = 60;
   keyboard_.open(options, [this](bool accepted, const String& text) {

@@ -242,6 +242,7 @@ void TerminalApp::openPrompt(bool question) {
   options.multiline = question;
   options.maxBytes = question ? 2000 : 400;
   options.okLabel = question ? "Enviar" : "Executar";
+  options.kind = question ? Keyboard::Kind::kText : Keyboard::Kind::kCode;
   keyboard_.open(options, [this, question](bool accepted, const String& text) {
     if (accepted) submit(text, question);
   });
@@ -800,6 +801,7 @@ void TerminalApp::askChange(size_t number) {
   options.multiline = true;
   options.maxBytes = 1500;
   options.okLabel = "Pedir";
+  options.kind = Keyboard::Kind::kText;
   keyboard_.open(options, [this, number](bool accepted, const String& text) {
     if (!accepted || text.length() == 0) return;
     char line[24];

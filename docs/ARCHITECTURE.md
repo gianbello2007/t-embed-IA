@@ -22,7 +22,8 @@ src/
   usb/        KeyLayout (texto → teclas HID por layout), TransferProtocol (quadros, CRC, envio stop-and-wait), UsbService (troca de PHY, tarefas de digitação e de envio)
   script/     ScriptApi (interface C dos motores), PythonEngine (MicroPython), JsEngine (QuickJS-ng), ScriptSandbox (caminhos permitidos), ScriptRunner (tarefa do script e host)
   editor/     TextBuffer (documento por linhas sobre o MicroSD), Syntax (destaque), LineDiff (diferenças linha a linha)
-  ui/         tema, Canvas (desenho em memória, sem hardware), Gfx (letras, ícones, componentes, envio só do que mudou), Mascot (mascote em pixels), ListView, teclado virtual, RichText (Markdown e TeX), FilePicker, Sheet (folha de ações e cartão de progresso)
+  text/       previsão de letras e palavras em português e texto em edição (lógica pura)
+  ui/         tema, Canvas (desenho em memória, sem hardware), Gfx (letras, ícones, componentes, envio só do que mudou), Mascot (mascote em pixels), ListView, Keyboard (previsão e grade), RichText (Markdown e TeX), FilePicker, Sheet (folha de ações e cartão de progresso)
   apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, Scripts (+ ScriptRunApp), USB (+ HidTypeApp, CdcSendApp), Hardware Lab (apps/lab: 11 telas de teste), Sistema, Configurações
   main.cpp    ponto de entrada Arduino mínimo
 include/      contratos públicos dos módulos
@@ -42,7 +43,7 @@ boot
   -> cada etapa abaixo é marcada antes de rodar (System::step: RTC, serial e "Iniciando: <etapa>" na tela)
   -> apps na PSRAM
   -> Settings: carrega brilho, cores, encoder, fuso, LEDs, tempos de tela e economia de energia da NVS (tembed-cfg); opções do painel (inversão, ordem RGB/BGR)
-  -> Input: encoder decodificado em interrupção (tabela de quadratura, passo com um detente inteiro contado de onde o botão parou, resto descartado após 200 ms parado, 6 ms de assentamento; hardware/EncoderLogic.h); tarefa "entrada" a cada 2 ms entrega os eventos numa fila: botões com clique e toque longo, aperto do encoder até 150 ms depois de um passo ignorado, passos ignorados com o encoder apertado e até 30 ms depois de soltar
+  -> Input: encoder decodificado em interrupção (tabela de quadratura, passo com um detente inteiro contado de onde o botão parou, resto descartado após 200 ms parado, 6 ms de assentamento; hardware/EncoderLogic.h); tarefa "entrada" a cada 2 ms entrega os eventos numa fila: botões com clique e toque longo, aperto do encoder até 80 ms depois de um passo ignorado (de 80 a 150 ms vale como clique se o botão não girar mais), passos ignorados com o encoder apertado e até 30 ms depois de soltar
   -> RGB
   -> MicroSD no mesmo SPIClass do display + diretórios /T-EMBED-AI
   -> FileOps::recover: conclui uma troca de arquivo interrompida (diário), recupera conversas .tmp, limpa TEMP (pulado no modo de segurança)
@@ -153,7 +154,12 @@ System::tick (sem bloqueio):
 
 ### Teclado virtual
 
-App empilhável que devolve o texto por callback. Categorias `abc`, `àé`, `123`, `</>`, `∑` e `TeX`, com Shift; linha de funções (⇧, espaço, ⌫, ←, →, ↵, OK). Encoder gira com aceleração, clique digita, toque longo troca de categoria; botão de usuário apaga e, com toque longo, cancela. Modo senha mostra apenas pontos.
+App empilhável que devolve o texto por callback (`ui/Keyboard`). `Options::kind` diz o que se escreve: `kText` (frases), `kPlain` (nomes e buscas) ou `kCode` (comandos, código, IDs; senhas também). Tem duas formas:
+
+- **Previsão** (`kText`, `kPlain`). As teclas formam um anel. No meio de uma palavra o giro começa na letra mais provável: à direita, as outras 6 prováveis; à esquerda, até 3 palavras inteiras. Entre palavras aparecem as 14 iniciais mais comuns, em ordem alfabética e sempre no mesmo lugar, com o início no meio. As 42 teclas fixas (a–z, 0–9, pontuação) completam o anel. Em `kText` a primeira letra da frase sai maiúscula, a palavra aceita ganha um espaço, a pontuação toma o lugar dele e "nao" vira "não" no fim da palavra; o botão de usuário desfaz.
+- **Grade** (`kCode`, senhas, acentos e símbolos). Escolhe-se a linha e depois a tecla. Categorias `abc`, `àé`, `123`, `</>`, `mat` e `TeX`, uma linha de números e uma de funções. Modo senha mostra apenas pontos.
+
+Segurar o encoder abre o menu, com enviar primeiro. A lógica fica em `text/SmartEntry` (texto, cursor, anel) e `text/WordPredictor` (busca na lista de palavras), sem Arduino e testadas no computador. A lista, `data/words/pt.bin`, tem 24 mil palavras ordenadas sem acento, com a frequência de cada uma e um modelo de letras para o que não está nela; ocupa 247 KB da flash e é lida de lá. Nada do que se escreve é guardado ou enviado para prever. Gerada por `tools/gen_words.py`.
 
 ## Concorrência
 

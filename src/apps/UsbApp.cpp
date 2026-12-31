@@ -155,6 +155,7 @@ void UsbApp::activateRow(Row row) {
       options.multiline = true;
       options.maxBytes = 2000;
       options.okLabel = "Revisar";
+      options.kind = Keyboard::Kind::kText;
       keyboard_.open(options, [this](bool accepted, const String& text) {
         if (accepted && text.length() > 0) typeText(text.c_str(), text.length(), "texto digitado na placa");
       });

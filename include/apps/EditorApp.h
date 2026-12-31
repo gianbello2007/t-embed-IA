@@ -127,6 +127,7 @@ class EditorApp : public App {
   void runAction(int action);
   void openMainMenu();
   void openLineMenu();
+  Keyboard::Kind lineKind() const;
   void editLine(size_t index);
   void insertLine(size_t index);
   void moveCursor(int32_t delta);
