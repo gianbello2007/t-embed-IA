@@ -19,7 +19,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 /** Keeps the app alive while a file is on its way, with its progress. */
@@ -48,7 +47,7 @@ class TransferService : Service() {
             return START_NOT_STICKY
         }
         scope.launch {
-            transfers.items.conflate().collect { items ->
+            transfers.items.collect { items ->
                 if (items.all { it.finished }) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()

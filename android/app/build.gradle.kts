@@ -21,7 +21,6 @@ android {
         targetSdk = 36
         versionCode = providers.environmentVariable("TEMBED_VERSION_CODE").orElse("1").get().toInt()
         versionName = "1.0.0"
-        resourceConfigurations += "pt-rBR"
     }
 
     signingConfigs {
@@ -34,6 +33,8 @@ android {
             }
         }
     }
+
+    androidResources { localeFilters += "pt-rBR" }
 
     buildTypes {
         debug { applicationIdSuffix = ".teste" }

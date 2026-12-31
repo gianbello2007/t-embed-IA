@@ -46,10 +46,10 @@ fun TransfersBar(app: TEmbedApp) {
     var open by remember { mutableStateOf(false) }
     val now = items.firstOrNull { !it.finished && it.state != Transfer.State.WAITING } ?: items.firstOrNull { !it.finished }
     Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        onClick = { open = true },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        onClick = { open = true },
     ) {
         if (now != null) {
             Item(now, more = items.count { !it.finished } - 1) {
