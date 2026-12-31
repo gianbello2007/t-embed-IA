@@ -230,6 +230,35 @@ static void testNudgeWhileTurning() {
   CHECK(knob.total == 2);
 }
 
+static void testQuickClickAfterTurn() {
+  // Writing fast: turn, and click 100 ms after the step.  It is refused at
+  // first, and is a click because the knob stays put until it is let go.
+  Knob knob;
+  knob.feed({1, 0});
+  knob.rest(100);
+  CHECK(!knob.press());
+  CHECK(knob.guard.stillClick());
+  knob.rest(60);
+  CHECK(knob.guard.stillClick());
+  knob.release();
+  CHECK(knob.total == 1);
+  // The same press while the knob goes on turning is a nudge.
+  knob.rest(300);
+  knob.feed({2, 3});
+  knob.rest(100);
+  CHECK(!knob.press());
+  knob.feed({1, 0});
+  knob.rest(20);
+  CHECK(!knob.guard.stillClick());
+  knob.release();
+  CHECK(knob.total == 3);
+  // 40 ms after a step there is no doubt, and an old doubt does not linger.
+  knob.rest(20);
+  CHECK(!knob.press());
+  CHECK(!knob.guard.stillClick());
+  knob.release();
+}
+
 static void testDeliberateClickAfterTurn() {
   // Deliberate clicks come 285 ms or more after the last step.
   Knob knob;
@@ -361,6 +390,7 @@ int main() {
   testLowSensitivity();
   testInvalidSensitivityAndClockWrap();
   testNudgeWhileTurning();
+  testQuickClickAfterTurn();
   testDeliberateClickAfterTurn();
   testPushMovesTheContacts();
   testStepSettlingWhenPressed();

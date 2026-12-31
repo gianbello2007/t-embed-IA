@@ -24,6 +24,8 @@
 //     steps of difference on, all but the last are reported at once.
 //  3. PushGuard: the knob is also the main button.  A press right after a
 //     step is the knob being pushed sideways while turning: no click.  A
+//     little later it may be someone writing fast, so it is a click unless
+//     the knob goes on turning before it is let go.  A
 //     deliberate press moves the contacts: no step while it is held, nor
 //     right after it is let go.
 //
@@ -38,6 +40,8 @@ constexpr uint32_t kRestMs = 200;
 // A press this soon after a step is a nudge while turning.  Measured on the
 // T-Embed: nudges come 30 to 45 ms after the last step, deliberate clicks
 // 285 ms or more.
+constexpr uint32_t kNudgeMs = 80;
+// From kNudgeMs to here the press is in doubt: a click if no step follows.
 constexpr uint32_t kTurnGuardMs = 150;
 // Steps completed this soon after a deliberate press is let go (the shaft
 // springing back), or in the last moments before the release was read, are
@@ -129,15 +133,21 @@ class PushGuard {
  public:
   // The knob's button closed (debounced) at nowMs.  Returns false for a
   // nudge while turning: that press gives no click and no long press, and
-  // turning keeps counting.
+  // turning keeps counting.  When in doubt it also returns false and
+  // stillClick() tells, until the release, whether it became a click.
   bool press(uint32_t nowMs) {
+    doubt_ = false;
     if (stepped_ && nowMs - lastStepMs_ < kTurnGuardMs) {
       held_ = false;
+      doubt_ = nowMs - lastStepMs_ >= kNudgeMs;
       return false;
     }
     held_ = true;
     return true;
   }
+
+  // For a press refused in press(): the knob has not turned since.
+  bool stillClick() const { return doubt_; }
 
   void release(uint32_t nowMs) {
     if (!held_) return;
@@ -155,12 +165,14 @@ class PushGuard {
     // Unsigned offset: a window that survives millis() wrapping.
     if (released_ && stepMs - quietFrom_ < kReleaseLeadMs + kReleaseGraceMs) return 0;
     stepped_ = true;
+    doubt_ = false;
     lastStepMs_ = stepMs;
     return steps;
   }
 
  private:
   bool held_{false};      // a deliberate press is down
+  bool doubt_{false};     // a press soon after a step that may be a click
   bool stepped_{false};   // lastStepMs_ is valid
   bool released_{false};  // quietFrom_ is valid
   uint32_t lastStepMs_{0};

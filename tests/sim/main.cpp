@@ -23,6 +23,7 @@
 #include "services/Settings.h"
 #include "services/TimeService.h"
 #include "sim.h"
+#include "ui/Keyboard.h"
 #include "ui/Gfx.h"
 
 namespace {
@@ -273,6 +274,47 @@ void openApp(int index) {
   click();
 }
 
+// Writes on the smart keyboard like someone would: takes the word when it is
+// offered, otherwise turns to the letter by the shorter way.
+void write(const std::string& text) {
+  const auto topKeyboard = [] { return static_cast<Keyboard*>(d->apps.top()); };
+  const auto reach = [&](const std::function<bool(const SmartEntry::Item&)>& wanted) {
+    Keyboard& k = *topKeyboard();
+    const int size = k.entry_.ringSize();
+    for (int i = 0; i < size; ++i) {
+      if (!wanted(k.entry_.ringItem(static_cast<uint8_t>(i)))) continue;
+      const int right = (i - k.selected_ + size) % size;
+      turn(right <= size - right ? right : right - size, 120);
+      if (k.selected_ != i) {
+        printf("FALHA: o giro parou em %d, não em %d\n", k.selected_, i);
+        ++failures;
+      }
+      click(160);
+      return true;
+    }
+    return false;
+  };
+  for (size_t i = 0; i < text.size();) {
+    size_t end = i;
+    while (end < text.size() && strchr(" .,?", text[end]) == nullptr) ++end;
+    const std::string word = text.substr(i, end - i);
+    bool taken = false;
+    for (size_t at = 0; at < word.size() && !taken;) {
+      taken = word.size() > 2 && end < text.size() && reach([&](const SmartEntry::Item& item) {
+        return item.word && word == topKeyboard()->entry_.word(item.index);
+      });
+      if (taken) break;
+      const char key = WordPredictor::fold(utf8::decode(word.data(), word.size(), at));
+      reach([&](const SmartEntry::Item& item) { return !item.word && item.key == key; });
+    }
+    i = end;
+    if (i >= text.size()) break;
+    const char sign = text[i++];
+    if (sign == ' ' && (taken || topKeyboard()->entry_.text().back() == ' ')) continue;
+    reach([&](const SmartEntry::Item& item) { return !item.word && item.key == sign; });
+  }
+}
+
 void walkHome() {
   startFilm("film-boot");
   run(400);
@@ -306,10 +348,38 @@ void walkChat() {
   shot("11-chat-novo");
   click();
   shot("12-teclado");
-  turn(4);
-  shot("13-teclado");
+  startFilm("film-escrever");
+  write("Como funciona um foguete de água?");
+  stopFilm();
+  shot("12-teclado-frase");
+  write(" Me expl");
+  shot("12-teclado-palavras");
+  turn(-1);
+  shot("12-teclado-palavra-escolhida");
+  click();
+  shot("12-teclado-depois");
+  write("ca porque a agua empurra a garrafa para cima e quanto tempo o fog");
+  shot("12-teclado-texto-longo");
+  turn(12);
+  shot("12-teclado-letra-rara");
   hold();
+  shot("13-teclado-menu");
+  turn(1);
+  click();
   shot("13-teclado-simbolos");
+  click();
+  turn(1);
+  shot("13-teclado-tipo");
+  click();
+  click();
+  shot("13-teclado-grade");
+  back();
+  hold();
+  turn(4);
+  click();
+  turn(-6);
+  shot("13-teclado-cursor");
+  click();
   home();
 
   Conversation c;
@@ -737,6 +807,19 @@ void walkSystem() {
   openApp(10);
   click();
   shot("94-wifi");
+  turn(3);
+  click();
+  shot("94-senha");
+  turn(-1);
+  click();
+  shot("94-senha-tecla");
+  for (int i = 0; i < 5; ++i) {
+    click();
+    turn(2);
+    click();
+  }
+  shot("94-senha-digitada");
+  home();
   back();
   turn(1);
   click();

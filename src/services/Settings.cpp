@@ -39,6 +39,7 @@ void Settings::begin() {
   data_.screenTimeoutS = prefs.getUShort("dim", data_.screenTimeoutS);
   data_.screenOffS = prefs.getUShort("off", data_.screenOffS);
   data_.powerSave = prefs.getBool("eco", data_.powerSave);
+  data_.gridKeyboard = prefs.getBool("kbgrid", data_.gridKeyboard);
   prefs.getString("name", data_.userName, sizeof(data_.userName));
   prefs.end();
 }
@@ -63,6 +64,7 @@ bool Settings::save() {
   prefs.putUShort("dim", data_.screenTimeoutS);
   prefs.putUShort("off", data_.screenOffS);
   prefs.putBool("eco", data_.powerSave);
+  prefs.putBool("kbgrid", data_.gridKeyboard);
   prefs.putString("name", data_.userName);
   prefs.end();
   return true;

@@ -20,7 +20,7 @@ Imagens geradas pelo simulador (`bash tests/sim/run.sh`), que roda o mesmo códi
 | Descoberta PN532 / BQ27220 / BQ25896 | Implementada por I2C; não altera o carregador |
 | Bateria (BQ27220 + status do BQ25896) | Telemetria somente leitura; tela própria |
 | Wi-Fi | Redes salvas na NVS, busca, reconexão automática; configuração na própria placa, pelo Web Flasher ou console USB; diagnóstico com o motivo de cada falha e uma dica (Configurações → Wi-Fi → Diagnóstico, `wifi diag`) |
-| Interface | Visual inspirado no Claude (terracota, títulos em serifa, mascote em pixels), só o que mudou vai para a tela, SPI a 80 MHz; Início com saudação e fileira de apps, teclado virtual, Configurações, Sistema |
+| Interface | Visual inspirado no Claude (terracota, títulos em serifa, mascote em pixels), só o que mudou vai para a tela, SPI a 80 MHz; Início com saudação e fileira de apps, teclado que prevê letras e palavras em português, Configurações, Sistema |
 | Relógio | NTP com fuso configurável |
 | Chat com IA (Fase 3) | Claude e Gemini em streaming, Markdown e TeX, anexos, histórico JSONL no MicroSD, troca de provedor e modelo |
 | Voz | **Bate-papo**: conversa falada com o Gemini (ouve, responde pelo alto-falante e volta a ouvir), com legenda e transcrição guardada no Chat. Ditado no Chat com transcrição pelo Gemini, e a resposta lida em voz alta |
@@ -91,9 +91,11 @@ A chave nunca é exibida de volta. Ela fica na NVS, que não é criptografada: u
 | --- | --- |
 | Girar o encoder | mover a seleção / rolar |
 | Clicar o encoder | abrir / confirmar |
-| Segurar o encoder | ação secundária (no teclado: próxima categoria) |
+| Segurar o encoder | ação secundária (no teclado: menu com enviar, acentos e símbolos, maiúsculas, nova linha, cursor) |
 | Clicar o botão de usuário | voltar (no teclado: apagar) |
 | Segurar o botão de usuário | voltar ao Início (no teclado: cancelar) |
+
+Para escrever: girar para a **direita** passa pelas letras mais prováveis; girar para a **esquerda**, pelas palavras sugeridas. Não precisa pôr acentos: "voce" vira "você" no espaço. O botão de usuário apaga e, logo depois de uma palavra aceita ou de um acento posto, desfaz. Senhas, comandos e código usam uma grade: escolha a linha, clique, escolha a tecla, clique. Quem preferir a grade para tudo troca em Configurações → Encoder e botões → Jeito de escrever.
 
 Para conectar ao Wi-Fi na própria placa: Configurações → Wi-Fi → Buscar redes → escolha a rede → digite a senha no teclado → OK.
 
@@ -142,6 +144,6 @@ No Editor, gire para mover a linha atual, clique para editá-la no teclado e seg
 
 ## Licença
 
-MIT. Consulte [LICENSE](LICENSE).
+MIT. Consulte [LICENSE](LICENSE). A lista de palavras do teclado (`data/words/pt.bin`) vem do wordfreq e fica sob [CC BY-SA 4.0](data/words/LICENSE.md).
 
 Projeto pessoal, não oficial e sem vínculo com a Anthropic. "Claude" e o mascote do Claude Code pertencem à Anthropic; o visual é uma homenagem.
