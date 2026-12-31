@@ -1190,6 +1190,7 @@ int serve(int port, const char* ip) {
   strcpy(d->settings.data().userName, "Gi");
   const char* why = "";
   d->phone.turnOn(why);
+  run(3000);  // the greeting: a press would only skip it
   printf("Servindo na porta %d\n", port);
   fflush(stdout);
   timespec start;
