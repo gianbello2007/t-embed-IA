@@ -13,7 +13,7 @@ cp -r tests/sim/card "$BUILD/card"
 FLAGS="-std=gnu++11 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Wno-format \
 -Wno-sign-compare -fno-access-control -DT_EMBED_AI_VERSION=\\\"simulador\\\" \
 -Itests/sim/stubs -Itests/sim -Iinclude"
-SOURCES="src/ui/*.cpp src/apps/*.cpp src/apps/lab/*.cpp src/editor/*.cpp src/terminal/*.cpp src/lab/*.cpp
+SOURCES="src/ui/*.cpp src/apps/*.cpp src/apps/lab/*.cpp src/editor/*.cpp src/text/*.cpp src/terminal/*.cpp src/lab/*.cpp
          src/core/AppManager.cpp src/core/PowerPolicy.cpp src/core/HealthPolicy.cpp src/services/FileOps.cpp
          src/services/Settings.cpp src/services/Paths.cpp src/services/TimeService.cpp src/ai/AiConfig.cpp
          src/ai/CodeBlocks.cpp src/usb/KeyLayout.cpp src/usb/TransferProtocol.cpp src/usb/VoiceLink.cpp src/script/ScriptSandbox.cpp
@@ -26,6 +26,9 @@ for source in $SOURCES; do
   object="$BUILD/obj/$(echo "$source" | tr / _).o"
   if [ "$source" -nt "$object" ]; then echo "$source $object"; fi
 done | xargs -r -P "$(nproc)" -L1 sh -c "g++ $FLAGS -c \$0 -o \$1"
+# The word list, under the names the firmware's build gives it.
+printf '.section .rodata\n.global _binary_data_words_pt_bin_start\n.global _binary_data_words_pt_bin_end\n_binary_data_words_pt_bin_start:\n.incbin "data/words/pt.bin"\n_binary_data_words_pt_bin_end:\n.section .note.GNU-stack,"",@progbits\n' > "$BUILD/words.s"
+gcc -c "$BUILD/words.s" -o "$BUILD/obj/words.o"
 g++ -fsanitize=address,undefined -Wl,--wrap=time "$BUILD"/obj/*.o -o "$BUILD/sim"
 # Characters used in the texts of the screens (not in comments).
 python3 - > "$BUILD/caracteres.txt" <<'PY'

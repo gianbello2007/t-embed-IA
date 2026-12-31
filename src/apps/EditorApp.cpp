@@ -512,6 +512,12 @@ void EditorApp::ensureVisible() {
   while (top_ < cursor_ && static_cast<int16_t>(cursor_ - top_) + cursorRows > visible) ++top_;
 }
 
+// Notes are written with predictions; code, key by key.
+Keyboard::Kind EditorApp::lineKind() const {
+  return lang_ == syntax::Lang::kPlain || lang_ == syntax::Lang::kMarkdown ? Keyboard::Kind::kText
+                                                                          : Keyboard::Kind::kCode;
+}
+
 void EditorApp::editLine(size_t index) {
   if (buffer_.lineLength(index) > kLineEditMax) {
     toast("Linha longa demais para editar aqui", theme::kWarning);
@@ -521,6 +527,7 @@ void EditorApp::editLine(size_t index) {
   buffer_.line(index, text);
   Keyboard::Options options;
   options.prompt = "Editar linha";
+  options.kind = lineKind();
   options.initial = String(text.c_str());
   options.multiline = true;
   options.maxBytes = kLineEditMax;
@@ -538,6 +545,7 @@ void EditorApp::editLine(size_t index) {
 void EditorApp::insertLine(size_t index) {
   Keyboard::Options options;
   options.prompt = "Nova linha";
+  options.kind = lineKind();
   options.multiline = true;
   options.maxBytes = kLineEditMax;
   keyboard_.open(options, [this, index](bool accepted, const String& value) {
@@ -711,6 +719,8 @@ void EditorApp::runAction(int action) {
       Keyboard::Options options;
       options.prompt = "Ir para a linha";
       options.maxBytes = 8;
+      options.kind = Keyboard::Kind::kCode;
+      options.digits = true;
       keyboard_.open(options, [this](bool accepted, const String& text) {
         if (!accepted) return;
         const long target = text.toInt();
@@ -1070,6 +1080,7 @@ void EditorApp::askAi() {
   options.multiline = true;
   options.maxBytes = 1500;
   options.okLabel = "Pedir";
+  options.kind = Keyboard::Kind::kText;
   keyboard_.open(options, [this](bool accepted, const String& text) {
     if (!accepted || text.length() == 0) return;
     aiInstruction_.assign(text.c_str());

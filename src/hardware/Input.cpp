@@ -89,10 +89,12 @@ void Input::pollButton(Button& button, uint32_t now, encoder::PushGuard* guard) 
       button.ignored = guard != nullptr && !guard->press(now);
     } else {
       if (guard != nullptr) guard->release(now);
-      if (!button.longFired && !button.ignored) emit(button.click);
+      const bool nudge = button.ignored && !guard->stillClick();
+      if (!button.longFired && !nudge) emit(button.click);
     }
   }
-  if (button.pressed && !button.longFired && !button.ignored && now - button.pressedAt >= kLongPressMs) {
+  const bool nudge = button.ignored && !guard->stillClick();
+  if (button.pressed && !button.longFired && !nudge && now - button.pressedAt >= kLongPressMs) {
     button.longFired = true;
     emit(button.longPress);
   }

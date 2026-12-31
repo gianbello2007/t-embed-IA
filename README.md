@@ -2,7 +2,7 @@
 
 Firmware modular para transformar a LILYGO T-Embed CC1101 Plus em um assistente de produtividade portátil. A inteligência artificial é sempre remota: este firmware nunca tenta executar um modelo de linguagem no ESP32-S3.
 
-A imagem atual (v1.1.0-rc.3, com as fases 0 a 9 completas no código e **ainda não testada na placa**) traz chat com **Claude** e **Gemini** por API (respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo), um **terminal com IA** (comandos próprios do firmware e blocos de código que viram arquivos no MicroSD), um **gerenciador de arquivos**, um **editor de texto e código** com destaque de sintaxe e alterações propostas pela IA, revisadas linha a linha antes de aplicar, e o **USB**: a placa digita textos e códigos no computador como um teclado (ABNT2, US e US internacional, sempre com prévia e confirmação) e envia arquivos do MicroSD para um programa receptor em Python, **scripts Python e JavaScript** executados no próprio aparelho (MicroPython e QuickJS, com confirmação antes de rodar, permissões por pasta, tempo e memória limitados e botão de parar) e o **Hardware Lab**, um banco de testes de cada parte da placa (display, encoder, LEDs, microfone, alto-falante, NFC, CC1101, nRF24, infravermelho, bateria e MicroSD) que nunca transmite por rádio. A Fase 9 acrescentou proteção contra falhas (registro de cada reinício, modo de segurança depois de três falhas seguidas, watchdog do laço principal, log do sistema no MicroSD e relatório de diagnóstico) e economia de energia (tela que escurece e desliga, CPU a 80 MHz com a tela desligada, CC1101 dormindo). Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
+A imagem atual (v1.1.0-rc.4, com as fases 0 a 9 completas no código e **ainda não testada na placa**) traz chat com **Claude** e **Gemini** por API (respostas em streaming, Markdown e matemática na tela, anexos do MicroSD, ditado por voz e histórico salvo), um **terminal com IA** (comandos próprios do firmware e blocos de código que viram arquivos no MicroSD), um **gerenciador de arquivos**, um **editor de texto e código** com destaque de sintaxe e alterações propostas pela IA, revisadas linha a linha antes de aplicar, e o **USB**: a placa digita textos e códigos no computador como um teclado (ABNT2, US e US internacional, sempre com prévia e confirmação) e envia arquivos do MicroSD para um programa receptor em Python, **scripts Python e JavaScript** executados no próprio aparelho (MicroPython e QuickJS, com confirmação antes de rodar, permissões por pasta, tempo e memória limitados e botão de parar) e o **Hardware Lab**, um banco de testes de cada parte da placa (display, encoder, LEDs, microfone, alto-falante, NFC, CC1101, nRF24, infravermelho, bateria e MicroSD) que nunca transmite por rádio. A Fase 9 acrescentou proteção contra falhas (registro de cada reinício, modo de segurança depois de três falhas seguidas, watchdog do laço principal, log do sistema no MicroSD e relatório de diagnóstico) e economia de energia (tela que escurece e desliga, CPU a 80 MHz com a tela desligada, CC1101 dormindo). Por baixo estão a interface da Fase 2 (apps, transições animadas, fontes suaves, teclado virtual) e a base da Fase 1 (display, encoder, MicroSD, bateria, Wi-Fi e console USB). Recursos não implementados não aparecem como funcionais.
 
 ![Telas da interface: Início, chat, voz, terminal, arquivos, editor, revisão da IA, USB e Hardware Lab](docs/images/interface.png)
 
@@ -20,7 +20,7 @@ Imagens geradas pelo simulador (`bash tests/sim/run.sh`), que roda o mesmo códi
 | Descoberta PN532 / BQ27220 / BQ25896 | Implementada por I2C; não altera o carregador |
 | Bateria (BQ27220 + status do BQ25896) | Telemetria somente leitura; tela própria |
 | Wi-Fi | Redes salvas na NVS, busca, reconexão automática; configuração na própria placa, pelo Web Flasher ou console USB; diagnóstico com o motivo de cada falha e uma dica (Configurações → Wi-Fi → Diagnóstico, `wifi diag`) |
-| Interface | Visual inspirado no Claude (terracota, títulos em serifa, mascote em pixels), só o que mudou vai para a tela, SPI a 80 MHz; Início com saudação e fileira de apps, teclado virtual, Configurações, Sistema |
+| Interface | Visual inspirado no Claude (terracota, títulos em serifa, mascote em pixels), só o que mudou vai para a tela, SPI a 80 MHz; Início com saudação e fileira de apps, teclado que prevê letras e palavras em português, Configurações, Sistema |
 | Relógio | NTP com fuso configurável |
 | Chat com IA (Fase 3) | Claude e Gemini em streaming, Markdown e TeX, anexos, histórico JSONL no MicroSD, troca de provedor e modelo |
 | Voz | Ditado pelo microfone PDM com transcrição pelo Gemini |
@@ -91,9 +91,11 @@ A chave nunca é exibida de volta. Ela fica na NVS, que não é criptografada: u
 | --- | --- |
 | Girar o encoder | mover a seleção / rolar |
 | Clicar o encoder | abrir / confirmar |
-| Segurar o encoder | ação secundária (no teclado: próxima categoria) |
+| Segurar o encoder | ação secundária (no teclado: menu com enviar, acentos e símbolos, maiúsculas, nova linha, cursor) |
 | Clicar o botão de usuário | voltar (no teclado: apagar) |
 | Segurar o botão de usuário | voltar ao Início (no teclado: cancelar) |
+
+Para escrever: girar para a **direita** passa pelas letras mais prováveis; girar para a **esquerda**, pelas palavras sugeridas. Não precisa pôr acentos: "voce" vira "você" no espaço. O botão de usuário apaga e, logo depois de uma palavra aceita ou de um acento posto, desfaz. Senhas, comandos e código usam uma grade: escolha a linha, clique, escolha a tecla, clique. Quem preferir a grade para tudo troca em Configurações → Encoder e botões → Jeito de escrever.
 
 Para conectar ao Wi-Fi na própria placa: Configurações → Wi-Fi → Buscar redes → escolha a rede → digite a senha no teclado → OK.
 
@@ -142,6 +144,6 @@ No Editor, gire para mover a linha atual, clique para editá-la no teclado e seg
 
 ## Licença
 
-MIT. Consulte [LICENSE](LICENSE).
+MIT. Consulte [LICENSE](LICENSE). A lista de palavras do teclado (`data/words/pt.bin`) vem do wordfreq e fica sob [CC BY-SA 4.0](data/words/LICENSE.md).
 
 Projeto pessoal, não oficial e sem vínculo com a Anthropic. "Claude" e o mascote do Claude Code pertencem à Anthropic; o visual é uma homenagem.
