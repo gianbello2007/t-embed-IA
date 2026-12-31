@@ -15,15 +15,32 @@ struct ChatAttachment {
   bool isText() const { return mime.compare(0, 5, "text/") == 0; }
 };
 
+// A function of the board that the AI asked for in a reply (agent/Toolbox.h
+// carries it out) and what came of it.
+struct ToolCall {
+  PString id;      // the provider's, answered with the result
+  PString name;
+  PString input;   // JSON object, as the model wrote it
+  PString label;   // for the person: "Lembrete: tirar o bolo"
+  PString result;  // sent back to the model
+  bool done{false};
+  bool failed{false};
+};
+
 enum class ChatRole : uint8_t { kUser, kAssistant };
 
 struct ChatMessage {
   ChatRole role{ChatRole::kUser};
   PString text;
   PVector<ChatAttachment> attachments;
-  // Claude: the reply's content blocks as a JSON array, replayed verbatim on
-  // the next requests (thinking blocks must come back unchanged).
+  // User: facts the board adds for the AI (time, memory); sent, never shown.
+  // Kept as sent, because the history must not change between requests.
+  PString context;
+  // The reply as the API wrote it, a JSON array replayed verbatim on the next
+  // requests: Claude's content blocks (thinking must come back unchanged) or
+  // Gemini's parts (thought signatures, the same).
   PString blocks;
+  PVector<ToolCall> calls;  // assistant: their results follow this message
   PString provider;  // assistant: "claude" / "gemini"
   PString model;     // assistant: model that answered
   PString notice;    // assistant: why the reply is incomplete (shown, never sent)

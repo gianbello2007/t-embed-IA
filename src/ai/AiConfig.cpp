@@ -67,6 +67,8 @@ void AiConfig::begin() {
     if (prefs_.voice >= kVoiceCount) prefs_.voice = 0;
     prefs_.volume = min<uint8_t>(100, prefs.getUChar("volume", prefs_.volume));
     prefs_.speakDictated = prefs.getBool("speak", prefs_.speakDictated);
+    prefs_.actions = prefs.getBool("actions", prefs_.actions);
+    prefs_.webSearch = prefs.getBool("websearch", prefs_.webSearch);
     prefs.end();
   }
 
@@ -91,6 +93,8 @@ bool AiConfig::save() {
   prefs.putUChar("voice", prefs_.voice);
   prefs.putUChar("volume", prefs_.volume);
   prefs.putBool("speak", prefs_.speakDictated);
+  prefs.putBool("actions", prefs_.actions);
+  prefs.putBool("websearch", prefs_.webSearch);
   prefs.end();
   return true;
 }

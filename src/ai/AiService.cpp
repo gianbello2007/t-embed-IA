@@ -2,6 +2,7 @@
 
 #include <esp_random.h>
 
+#include "agent/ToolSpecs.h"
 #include "ai/AiConfig.h"
 #include "core/Psram.h"
 #include "hardware/SpiBus.h"
@@ -13,6 +14,9 @@ namespace {
 constexpr uint32_t kChatIdleTimeoutMs = 120000;   // long thinking pauses
 constexpr uint32_t kShortIdleTimeoutMs = 45000;   // model lists, transcription
 constexpr uint32_t kTaskStack = 16384;
+// One line of a stream: the results of a web search and the arguments of a
+// function (a whole file, from Gemini) come in a single one.
+constexpr size_t kMaxStreamLine = 1024 * 1024;
 // Practical cap for one chat request.  Both APIs accept far more (Claude
 // 128 MB, Gemini 100 MB), but uploading over the ESP32 Wi-Fi gets slow, so
 // the oldest messages stop being sent beyond this size.
@@ -31,6 +35,10 @@ const char kSystemDetailed[] =
     "quando for útil, organizando a resposta em seções curtas. Use Markdown simples (títulos "
     "curtos, listas, **negrito**, `código` e blocos ```), sem tabelas largas e sem emojis. "
     "Para matemática, use notação simples ou LaTeX entre $...$.";
+
+const char kSystemSearch[] =
+    "Pesquise na web e responda à consulta em português, só com o que encontrou: fatos, números e datas, em até 200 "
+    "palavras, sem introdução. Diga de quando é a informação. Se não encontrar, diga isso.";
 
 // Sound buffers (powers of two): 43 s of speech, less when memory is short,
 // and 4 s of microphone for when the network stalls.
@@ -181,6 +189,9 @@ bool AiService::startChat(const Conversation& conversation, const char* system) 
     settings_.system.assign(system);
   } else {
     systemPrompt(settings_.system);
+    settings_.tools = prefs.actions;
+    settings_.webSearch = prefs.actions && prefs.webSearch;
+    if (settings_.tools) settings_.system += agent::kAgentPrompt;
   }
   conversation_ = &conversation;
   cancel_ = false;
@@ -199,6 +210,22 @@ bool AiService::startTranscription(const uint8_t* wav, size_t length) {
   }
   wav_ = wav;
   wavLength_ = length;
+  cancel_ = false;
+  startedAt_ = millis();
+  state_ = State::kConnecting;
+  xTaskNotifyGive(task_);
+  return true;
+}
+
+bool AiService::startSearch(const PString& query) {
+  if (!prepare(Job::kSearch, AiProviderId::kGemini)) return false;
+  settings_.system.assign(kSystemSearch);
+  settings_.webSearch = true;
+  searchChat_.clear();
+  ChatMessage question;
+  question.text = query;
+  searchChat_.messages.push_back(std::move(question));
+  conversation_ = &searchChat_;
   cancel_ = false;
   startedAt_ = millis();
   state_ = State::kConnecting;
@@ -322,6 +349,7 @@ void AiService::run() {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     switch (job_) {
       case Job::kChat:
+      case Job::kSearch:
         runChat();
         break;
       case Job::kTranscribe:
@@ -390,32 +418,31 @@ void AiService::runChat() {
 
     state_ = State::kWaiting;
     p.beginStream(settings_);
-    String line;
-    String event;
-    String data;
+    PString line;
+    PString event;
+    PString data;
     bool fatal = false;
-    while (http_.readLine(line)) {
-      if (line.length() == 0) {
-        if (data.length() > 0 || event.length() > 0) {
+    while (http_.readLine(line, kMaxStreamLine)) {
+      if (line.empty()) {
+        if (!data.empty() || !event.empty()) {
           if (!p.onEvent(event, data, reply_, delta)) {
             fatal = true;
             break;
           }
         }
-        event = "";
-        data = "";
+        event.clear();
+        data.clear();
         continue;
       }
       if (line[0] == ':') continue;  // comment / keep-alive
-      if (line.startsWith("event:")) {
-        event = line.substring(6);
-        event.trim();
-      } else if (line.startsWith("data:")) {
-        if (data.length() > 0) data += '\n';
-        data += line.c_str() + (line.length() > 5 && line[5] == ' ' ? 6 : 5);
+      if (line.compare(0, 6, "event:") == 0) {
+        event.assign(line, line.size() > 6 && line[6] == ' ' ? 7 : 6, PString::npos);
+      } else if (line.compare(0, 5, "data:") == 0) {
+        if (!data.empty()) data += '\n';
+        data.append(line, line.size() > 5 && line[5] == ' ' ? 6 : 5, PString::npos);
       }
     }
-    if (!fatal && data.length() > 0) fatal = !p.onEvent(event, data, reply_, delta);
+    if (!fatal && !data.empty()) fatal = !p.onEvent(event, data, reply_, delta);
     p.endStream(reply_);
     if (!fatal && http_.error().length() > 0 && !cancel_.load()) {
       reply_.error.assign("Conexão interrompida: ");

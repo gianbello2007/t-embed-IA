@@ -6,6 +6,8 @@
 #include <atomic>
 #include <functional>
 
+#include "core/Psram.h"
+
 class SpiBus;
 
 // Destination of a request body.  Bodies are produced twice: once with
@@ -103,7 +105,7 @@ class HttpsClient {
   // body, -1 on error, timeout or cancel.
   int read(uint8_t* buffer, size_t size);
   // One line without CR/LF.  False at the end of the body or on error.
-  bool readLine(String& line, size_t maxLength = 16384);
+  bool readLine(PString& line, size_t maxLength);
   // Up to maxBytes of the remaining body (error responses, small JSON).
   String readAll(size_t maxBytes);
   void close();

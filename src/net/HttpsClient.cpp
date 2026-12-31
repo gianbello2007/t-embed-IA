@@ -654,18 +654,18 @@ int HttpsClient::bodyByte() {
   return bodyBuffer_[bodyStart_++];
 }
 
-bool HttpsClient::readLine(String& line, size_t maxLength) {
-  line = "";
+bool HttpsClient::readLine(PString& line, size_t maxLength) {
+  line.clear();
   bool any = false;
   while (true) {
     const int c = bodyByte();
     if (c < 0) return any;
     any = true;
     if (c == '\n') {
-      if (line.length() > 0 && line[line.length() - 1] == '\r') line.remove(line.length() - 1);
+      if (!line.empty() && line.back() == '\r') line.pop_back();
       return true;
     }
-    if (line.length() < maxLength) line += static_cast<char>(c);
+    if (line.size() < maxLength) line += static_cast<char>(c);
   }
 }
 

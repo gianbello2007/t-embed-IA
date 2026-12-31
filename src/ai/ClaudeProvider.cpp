@@ -1,5 +1,6 @@
 #include "ai/ClaudeProvider.h"
 
+#include "agent/ToolSpecs.h"
 #include "core/JsonAlloc.h"
 
 namespace {
@@ -23,6 +24,12 @@ void writeSource(BodySink& sink, const ChatAttachment& a, const char* type) {
   sink.write(",\"data\":\"");
   sink.base64File(a.path.c_str(), a.size);
   sink.write("\"}}");
+}
+
+void writeText(BodySink& sink, const PString& text) {
+  sink.write("{\"type\":\"text\",\"text\":");
+  sink.jsonString(text.data(), text.size());
+  sink.write("}");
 }
 
 // Writes the content blocks of one user message; returns how many it wrote.
@@ -50,30 +57,92 @@ size_t writeUserContent(BodySink& sink, const ChatMessage& m, bool first) {
     }
     ++written;
   }
-  if (!m.text.empty()) {
+  for (const PString* text : {&m.context, &m.text}) {
+    if (text->empty()) continue;
     separator();
-    sink.write("{\"type\":\"text\",\"text\":");
-    sink.jsonString(m.text.data(), m.text.size());
-    sink.write("}");
+    writeText(sink, *text);
     ++written;
   }
   return written;
 }
 
-size_t writeAssistantContent(BodySink& sink, const ChatMessage& m, bool first, bool compat) {
-  const bool replay = !compat && m.provider == "claude" && m.blocks.size() > 2 &&
+// The id that ties a call to its result.  Calls made by Gemini get one that
+// the Messages API accepts.
+void writeCallId(BodySink& sink, const ChatMessage& m, size_t message, size_t call) {
+  if (m.provider == "claude" && !m.calls[call].id.empty()) {
+    sink.jsonString(m.calls[call].id.data(), m.calls[call].id.size());
+    return;
+  }
+  char id[40];
+  snprintf(id, sizeof(id), "\"call_%u_%u\"", static_cast<unsigned>(message), static_cast<unsigned>(call));
+  sink.write(id);
+}
+
+// The arguments of a call, which must be sent back as an object even when
+// the model wrote broken JSON.
+void writeInput(BodySink& sink, const PString& input) {
+  agent::JsonArgs args;
+  if (input.empty()) {
+    sink.write("{}");
+  } else if (args.parse(input)) {
+    sink.write(input.data(), input.size());
+  } else {
+    sink.write("{\"INVALID_JSON\":");
+    sink.jsonString(input.data(), input.size());
+    sink.write("}");
+  }
+}
+
+size_t writeAssistantContent(BodySink& sink, const ChatMessage& m, size_t index, bool first,
+                             const AiRequestSettings& settings) {
+  // Without the functions in the request the API refuses their calls: what
+  // was done then goes as text.
+  const bool asText = !m.calls.empty() && !settings.tools;
+  const bool replay = !settings.compat && !asText && m.provider == "claude" && m.blocks.size() > 2 &&
                       m.blocks.front() == '[' && m.blocks.back() == ']';
   if (replay) {
     if (!first) sink.write(",");
     sink.write(m.blocks.data() + 1, m.blocks.size() - 2);
     return 1;
   }
-  if (m.text.empty()) return 0;
-  if (!first) sink.write(",");
-  sink.write("{\"type\":\"text\",\"text\":");
-  sink.jsonString(m.text.data(), m.text.size());
-  sink.write("}");
-  return 1;
+  size_t written = 0;
+  auto separator = [&]() {
+    if (!first || written > 0) sink.write(",");
+    ++written;
+  };
+  if (!m.text.empty()) {
+    separator();
+    writeText(sink, m.text);
+  }
+  if (asText) {
+    separator();
+    writeText(sink, callsAsText(m));
+    return written;
+  }
+  for (size_t i = 0; i < m.calls.size(); ++i) {
+    separator();
+    sink.write("{\"type\":\"tool_use\",\"id\":");
+    writeCallId(sink, m, index, i);
+    sink.write(",\"name\":");
+    sink.jsonString(m.calls[i].name.data(), m.calls[i].name.size());
+    sink.write(",\"input\":");
+    writeInput(sink, m.calls[i].input);
+    sink.write("}");
+  }
+  return written;
+}
+
+void writeResults(BodySink& sink, const ChatMessage& m, size_t index) {
+  for (size_t i = 0; i < m.calls.size(); ++i) {
+    const ToolCall& call = m.calls[i];
+    if (i > 0) sink.write(",");
+    sink.write("{\"type\":\"tool_result\",\"tool_use_id\":");
+    writeCallId(sink, m, index, i);
+    if (call.failed || !call.done) sink.write(",\"is_error\":true");
+    sink.write(",\"content\":");
+    sink.jsonString(toolResult(call));
+    sink.write("}");
+  }
 }
 
 void copy(PString& target, const char* value) {
@@ -129,28 +198,48 @@ void ClaudeProvider::writeChat(BodySink& sink, const Conversation& conversation,
   if (settings.fallback && !settings.compat && supportsFallback(settings.model.c_str())) {
     sink.write(",\"fallbacks\":\"default\"");
   }
+  if (settings.tools) {
+    PString tools;
+    agent::claudeTools(tools, settings.webSearch && !settings.compat);
+    sink.write(",\"tools\":");
+    sink.write(tools.data(), tools.size());
+    // Each step of a task sends the history again: let the API cache it.
+    if (!settings.compat) sink.write(",\"cache_control\":{\"type\":\"ephemeral\"}");
+  }
   sink.write(",\"messages\":[");
   bool open = false;
   bool firstTurn = true;
   ChatRole last = ChatRole::kUser;
   size_t inTurn = 0;
+  auto turn = [&](ChatRole role) {
+    if (open && role == last) return;
+    if (open) sink.write("]}");
+    sink.write(firstTurn ? "" : ",");
+    sink.write(role == ChatRole::kUser ? "{\"role\":\"user\",\"content\":[" : "{\"role\":\"assistant\",\"content\":[");
+    open = true;
+    firstTurn = false;
+    last = role;
+    inTurn = 0;
+  };
   for (size_t index = settings.firstMessage; index < conversation.messages.size(); ++index) {
     const ChatMessage& m = conversation.messages[index];
     if (m.excluded) continue;
     if (m.role == ChatRole::kUser && m.text.empty() && m.attachments.empty()) continue;
-    if (m.role == ChatRole::kAssistant && m.text.empty() && m.blocks.empty()) continue;
-    if (!open || m.role != last) {
-      if (open) sink.write("]}");
-      sink.write(firstTurn ? "" : ",");
-      sink.write(m.role == ChatRole::kUser ? "{\"role\":\"user\",\"content\":["
-                                           : "{\"role\":\"assistant\",\"content\":[");
-      open = true;
-      firstTurn = false;
-      last = m.role;
-      inTurn = 0;
+    if (m.role == ChatRole::kAssistant && m.text.empty() && m.calls.empty() &&
+        (m.blocks.empty() || settings.compat || m.provider != "claude")) {
+      continue;
     }
-    inTurn += m.role == ChatRole::kUser ? writeUserContent(sink, m, inTurn == 0)
-                                        : writeAssistantContent(sink, m, inTurn == 0, settings.compat);
+    turn(m.role);
+    if (m.role == ChatRole::kUser) {
+      inTurn += writeUserContent(sink, m, inTurn == 0);
+      continue;
+    }
+    inTurn += writeAssistantContent(sink, m, index, inTurn == 0, settings);
+    if (!m.calls.empty() && settings.tools) {
+      turn(ChatRole::kUser);
+      writeResults(sink, m, index);
+      inTurn += m.calls.size();
+    }
   }
   if (open) sink.write("]}");
   sink.write("]}");
@@ -158,14 +247,15 @@ void ClaudeProvider::writeChat(BodySink& sink, const Conversation& conversation,
 
 void ClaudeProvider::beginStream(const AiRequestSettings& settings) {
   blocks_.clear();
+  sources_.clear();
   requested_ = settings.model;
 }
 
-bool ClaudeProvider::onEvent(const String& event, const String& data, AiReply& reply,
+bool ClaudeProvider::onEvent(const PString& event, const PString& data, AiReply& reply,
                              const DeltaFn& delta) {
-  if (data.length() == 0 || event == "ping") return true;
+  if (data.empty() || event == "ping") return true;
   JsonDocument doc(PsramJsonAllocator::instance());
-  if (deserializeJson(doc, data) != DeserializationError::Ok) return true;
+  if (deserializeJson(doc, data.data(), data.size()) != DeserializationError::Ok) return true;
   const char* type = doc["type"] | "";
 
   if (strcmp(type, "content_block_delta") == 0) {
@@ -184,6 +274,13 @@ bool ClaudeProvider::onEvent(const String& event, const String& data, AiReply& r
       block.text.append(d["thinking"] | "");
     } else if (strcmp(kind, "signature_delta") == 0) {
       block.signature.append(d["signature"] | "");
+    } else if (strcmp(kind, "input_json_delta") == 0) {
+      block.input.append(d["partial_json"] | "");
+    } else if (strcmp(kind, "citations_delta") == 0) {
+      if (!block.citations.empty()) block.citations += ',';
+      PStringWriter writer(block.citations);
+      serializeJson(d["citation"], writer);
+      sources_.push_back(hostOf(d["citation"]["url"] | ""));
     }
     return true;
   }
@@ -193,7 +290,7 @@ bool ClaudeProvider::onEvent(const String& event, const String& data, AiReply& r
     if (index > 64) return true;
     if (blocks_.size() <= index) blocks_.resize(index + 1);
     Block& block = blocks_[index];
-    JsonObjectConst content = doc["content_block"];
+    JsonObject content = doc["content_block"];
     const char* kind = content["type"] | "";
     if (strcmp(kind, "text") == 0) {
       block.kind = Kind::kText;
@@ -206,8 +303,20 @@ bool ClaudeProvider::onEvent(const String& event, const String& data, AiReply& r
       block.kind = Kind::kThinking;
       copy(block.text, content["thinking"] | "");
       copy(block.signature, content["signature"] | "");
+    } else if (strcmp(kind, "tool_use") == 0 || strcmp(kind, "server_tool_use") == 0) {
+      // The input comes next, in pieces.
+      block.kind = kind[0] == 't' ? Kind::kCall : Kind::kServerCall;
+      copy(block.id, content["id"] | "");
+      copy(block.name, content["name"] | "");
+      if (content["input"].as<JsonObjectConst>().size() > 0) {
+        PStringWriter input(block.input);
+        serializeJson(content["input"], input);
+      }
+      content.remove("input");
+      PStringWriter writer(block.raw);
+      serializeJson(content, writer);
     } else {
-      // redacted_thinking, fallback and anything newer: keep verbatim.
+      // redacted_thinking, results of a web search, fallback and anything newer: keep verbatim.
       block.kind = Kind::kRaw;
       block.fallback = strcmp(kind, "fallback") == 0;
       PStringWriter writer(block.raw);
@@ -287,15 +396,34 @@ void ClaudeProvider::endStream(AiReply& reply) {
         (block.kind == Kind::kRaw && block.raw.find("\"redacted_thinking\"") != PString::npos);
     if (thinkingLike && static_cast<int>(i) < lastFallback) continue;
     if (block.kind == Kind::kText && block.text.empty()) continue;
-    if (block.kind == Kind::kRaw && block.raw.empty()) continue;
+    if (block.kind != Kind::kText && block.kind != Kind::kThinking && block.raw.size() < 2) continue;
     if (!first) sink.write(",");
     first = false;
     switch (block.kind) {
       case Kind::kText:
         sink.write("{\"type\":\"text\",\"text\":");
         sink.jsonString(block.text.data(), block.text.size());
+        if (!block.citations.empty()) {
+          sink.write(",\"citations\":[");
+          sink.write(block.citations.data(), block.citations.size());
+          sink.write("]");
+        }
         sink.write("}");
         break;
+      case Kind::kCall:
+      case Kind::kServerCall: {
+        sink.write(block.raw.data(), block.raw.size() - 1);  // without the last brace
+        sink.write(",\"input\":");
+        writeInput(sink, block.input);
+        sink.write("}");
+        if (block.kind == Kind::kServerCall) break;
+        ToolCall call;
+        call.id = block.id;
+        call.name = block.name;
+        call.input = block.input;
+        reply.calls.push_back(std::move(call));
+        break;
+      }
       case Kind::kThinking:
         sink.write("{\"type\":\"thinking\",\"thinking\":");
         sink.jsonString(block.text.data(), block.text.size());
@@ -311,6 +439,9 @@ void ClaudeProvider::endStream(AiReply& reply) {
   sink.write("]");
   if (first) reply.blocks.clear();
   blocks_.clear();
+  reply.runCalls = reply.stopReason == "tool_use" && !reply.calls.empty();
+  reply.paused = reply.stopReason == "pause_turn" && !reply.blocks.empty();
+  appendSources(reply, sources_);
 }
 
 bool ClaudeProvider::describeError(int status, const String& body,
@@ -359,7 +490,9 @@ bool ClaudeProvider::describeError(int status, const String& body,
          (containsIgnoreCase(message, "thinking") || containsIgnoreCase(message, "signature") ||
           containsIgnoreCase(message, "fallback") || containsIgnoreCase(message, "beta") ||
           containsIgnoreCase(message, "block") || containsIgnoreCase(message, "effort") ||
-          containsIgnoreCase(message, "output_config"));
+          containsIgnoreCase(message, "output_config") || containsIgnoreCase(message, "web search") ||
+          containsIgnoreCase(message, "web_search") || containsIgnoreCase(message, "encrypted") ||
+          containsIgnoreCase(message, "cache_control"));
 }
 
 String ClaudeProvider::modelsPath(const String& pageToken) const {

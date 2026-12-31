@@ -31,6 +31,8 @@ struct AiPreferences {
   uint8_t voice{0};           // index into AiConfig::kVoices
   uint8_t volume{80};         // speech, 0..100
   bool speakDictated{true};   // read aloud the replies to dictated messages
+  bool actions{true};         // the chat may use the functions of the board
+  bool webSearch{true};       // and search the web (charged by the provider)
 };
 
 class AiConfig {

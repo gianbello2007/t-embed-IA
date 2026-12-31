@@ -27,7 +27,7 @@ class WiFiService;
 class AiService {
  public:
   enum class State : uint8_t { kIdle, kConnecting, kWaiting, kStreaming, kDone, kFailed, kCancelled };
-  enum class Job : uint8_t { kNone, kChat, kTranscribe, kModels, kTalk, kSpeak };
+  enum class Job : uint8_t { kNone, kChat, kTranscribe, kModels, kTalk, kSpeak, kSearch };
 
   void begin(AiConfig& config, WiFiService& wifi, SpiBus& bus);
 
@@ -36,6 +36,9 @@ class AiService {
   bool startChat(const Conversation& conversation, const char* system = nullptr);
   bool startTranscription(const uint8_t* wav, size_t length);  // buffer must outlive the job
   bool startModelList(AiProviderId provider);
+  // Asks Gemini, with Google Search, for the function that the AI uses in the
+  // chat (Claude searches by itself).  The answer is reply().text.
+  bool startSearch(const PString& query);
   // Spoken conversation with Gemini.  Runs until cancel() or a failure; the
   // interface exchanges sound and transcripts through live() and speech().
   // `resume` continues the last conversation when Gemini still remembers it.
@@ -96,6 +99,7 @@ class AiService {
   PString incoming_;
   PVector<AiModelInfo> models_;
   const Conversation* conversation_{nullptr};
+  Conversation searchChat_;  // the question of a kSearch job
   const uint8_t* wav_{nullptr};
   size_t wavLength_{0};
   voice::PcmRing speech_;

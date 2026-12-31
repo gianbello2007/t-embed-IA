@@ -23,7 +23,7 @@ class GeminiProvider : public AiProvider {
   void writeChat(BodySink& sink, const Conversation& conversation,
                  const AiRequestSettings& settings) const override;
   void beginStream(const AiRequestSettings& settings) override;
-  bool onEvent(const String& event, const String& data, AiReply& reply,
+  bool onEvent(const PString& event, const PString& data, AiReply& reply,
                const DeltaFn& delta) override;
   void endStream(AiReply& reply) override;
   bool describeError(int status, const String& body, const AiRequestSettings& settings,
@@ -46,6 +46,14 @@ class GeminiProvider : public AiProvider {
   String livePath() const;
 
  private:
+  // Adds `text` to parts_, joined to the previous part when that is plain text.
+  void addText(const char* text, size_t length);
+  void closeText();
+
+  PString parts_;     // of the reply, to replay: JSON objects separated by commas
+  PString openText_;  // plain text not in parts_ yet
+  bool signed_{false};
+  PVector<PString> sources_;
   PString finishReason_;
   PString blockReason_;
 };

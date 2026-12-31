@@ -1,5 +1,6 @@
 #include "ai/GeminiProvider.h"
 
+#include "agent/ToolSpecs.h"
 #include "core/JsonAlloc.h"
 
 namespace {
@@ -13,6 +14,57 @@ void textPart(BodySink& sink, const char* text, size_t length) {
   sink.write("{\"text\":");
   sink.jsonString(text, length);
   sink.write("}");
+}
+
+// Gemini 3 refuses the calls of the current turn without the signature it
+// gave them.  This value, from Google's documentation, stands for a call that
+// came from another model.
+constexpr const char* kForeignSignature = "skip_thought_signature_validator";
+
+// `text`: "args" of a call, always an object.
+void writeArgs(BodySink& sink, const PString& input) {
+  agent::JsonArgs args;
+  if (!input.empty() && args.parse(input)) {
+    sink.write(input.data(), input.size());
+  } else {
+    sink.write("{}");
+  }
+}
+
+void writeCallId(BodySink& sink, const ChatMessage& m, const ToolCall& call) {
+  if (m.provider != "gemini" || call.id.empty()) return;
+  sink.write(",\"id\":");
+  sink.jsonString(call.id.data(), call.id.size());
+}
+
+void writeCalls(BodySink& sink, const ChatMessage& m, bool first) {
+  for (size_t i = 0; i < m.calls.size(); ++i) {
+    if (!first || i > 0) sink.write(",");
+    sink.write("{\"functionCall\":{\"name\":");
+    sink.jsonString(m.calls[i].name.data(), m.calls[i].name.size());
+    writeCallId(sink, m, m.calls[i]);
+    sink.write(",\"args\":");
+    writeArgs(sink, m.calls[i].input);
+    sink.write("}");
+    if (i == 0) {
+      sink.write(",\"thoughtSignature\":");
+      sink.jsonString(kForeignSignature);
+    }
+    sink.write("}");
+  }
+}
+
+void writeResults(BodySink& sink, const ChatMessage& m) {
+  for (size_t i = 0; i < m.calls.size(); ++i) {
+    const ToolCall& call = m.calls[i];
+    if (i > 0) sink.write(",");
+    sink.write("{\"functionResponse\":{\"name\":");
+    sink.jsonString(call.name.data(), call.name.size());
+    writeCallId(sink, m, call);
+    sink.write(call.failed || !call.done ? ",\"response\":{\"error\":" : ",\"response\":{\"result\":");
+    sink.jsonString(toolResult(call));
+    sink.write("}}}");
+  }
 }
 
 size_t writeParts(BodySink& sink, const ChatMessage& m, bool first) {
@@ -45,9 +97,10 @@ size_t writeParts(BodySink& sink, const ChatMessage& m, bool first) {
       ++written;
     }
   }
-  if (!m.text.empty()) {
+  for (const PString* text : {&m.context, &m.text}) {
+    if (text->empty()) continue;
     separator();
-    textPart(sink, m.text.data(), m.text.size());
+    textPart(sink, text->data(), text->size());
     ++written;
   }
   return written;
@@ -63,6 +116,10 @@ const char* finishMessage(const PString& reason) {
   if (reason == "PROHIBITED_CONTENT" || reason == "BLOCKLIST" || reason == "SPII") {
     return "Resposta bloqueada pela política de conteúdo do Google.";
   }
+  if (reason == "MALFORMED_FUNCTION_CALL" || reason == "UNEXPECTED_TOOL_CALL" || reason == "TOO_MANY_TOOL_CALLS") {
+    return "O Gemini se atrapalhou ao usar uma função do aparelho. Tente de novo.";
+  }
+  if (reason == "MISSING_THOUGHT_SIGNATURE") return "O Gemini perdeu o fio do raciocínio. Tente de novo.";
   if (reason == "LANGUAGE") return "Idioma não suportado pelo modelo.";
   return nullptr;
 }
@@ -98,26 +155,58 @@ void GeminiProvider::writeChat(BodySink& sink, const Conversation& conversation,
                                const AiRequestSettings& settings) const {
   sink.write("{\"systemInstruction\":{\"parts\":[");
   textPart(sink, settings.system.data(), settings.system.size());
-  sink.write("]},\"contents\":[");
+  sink.write("]}");
+  if (settings.tools) {
+    PString tools;
+    agent::geminiTools(tools, settings.webSearch);
+    sink.write(",\"tools\":");
+    sink.write(tools.data(), tools.size());
+  } else if (settings.webSearch) {
+    sink.write(",\"tools\":[{\"googleSearch\":{}}]");
+  }
+  sink.write(",\"contents\":[");
   bool open = false;
   bool firstTurn = true;
   ChatRole last = ChatRole::kUser;
   size_t inTurn = 0;
+  auto turn = [&](ChatRole role) {
+    if (open && role == last) return;
+    if (open) sink.write("]}");
+    sink.write(firstTurn ? "" : ",");
+    sink.write(role == ChatRole::kUser ? "{\"role\":\"user\",\"parts\":[" : "{\"role\":\"model\",\"parts\":[");
+    open = true;
+    firstTurn = false;
+    last = role;
+    inTurn = 0;
+  };
   for (size_t index = settings.firstMessage; index < conversation.messages.size(); ++index) {
     const ChatMessage& m = conversation.messages[index];
     if (m.excluded) continue;
-    if (m.text.empty() && (m.role == ChatRole::kAssistant || m.attachments.empty())) continue;
-    if (!open || m.role != last) {
-      if (open) sink.write("]}");
-      sink.write(firstTurn ? "" : ",");
-      sink.write(m.role == ChatRole::kUser ? "{\"role\":\"user\",\"parts\":["
-                                           : "{\"role\":\"model\",\"parts\":[");
-      open = true;
-      firstTurn = false;
-      last = m.role;
-      inTurn = 0;
+    if (m.role == ChatRole::kUser ? m.text.empty() && m.attachments.empty() : m.text.empty() && m.calls.empty()) continue;
+    turn(m.role);
+    if (m.role == ChatRole::kAssistant && !settings.compat && (m.calls.empty() || settings.tools) &&
+        m.provider == "gemini" && m.blocks.size() > 2) {
+      // As it came, with the signatures.
+      if (inTurn > 0) sink.write(",");
+      sink.write(m.blocks.data() + 1, m.blocks.size() - 2);
+      ++inTurn;
+    } else {
+      inTurn += writeParts(sink, m, inTurn == 0);
+      if (!m.calls.empty() && settings.tools) {
+        writeCalls(sink, m, inTurn == 0);
+        inTurn += m.calls.size();
+      } else if (!m.calls.empty()) {
+        if (inTurn > 0) sink.write(",");
+        const PString done = callsAsText(m);
+        textPart(sink, done.data(), done.size());
+        ++inTurn;
+      }
     }
-    inTurn += writeParts(sink, m, inTurn == 0);
+    if (!m.calls.empty() && settings.tools) {
+      turn(ChatRole::kUser);
+      writeResults(sink, m);
+      inTurn += m.calls.size();
+    }
   }
   if (open) sink.write("]}");
   char config[64];
@@ -129,12 +218,30 @@ void GeminiProvider::writeChat(BodySink& sink, const Conversation& conversation,
 void GeminiProvider::beginStream(const AiRequestSettings&) {
   finishReason_.clear();
   blockReason_.clear();
+  parts_.clear();
+  openText_.clear();
+  signed_ = false;
+  sources_.clear();
 }
 
-bool GeminiProvider::onEvent(const String&, const String& data, AiReply& reply,
+void GeminiProvider::addText(const char* text, size_t length) { openText_.append(text, length); }
+
+void GeminiProvider::closeText() {
+  if (openText_.empty()) return;
+  if (!parts_.empty()) parts_ += ',';
+  PStringSink sink(parts_);
+  textPart(sink, openText_.data(), openText_.size());
+  openText_.clear();
+}
+
+bool GeminiProvider::onEvent(const PString&, const PString& data, AiReply& reply,
                              const DeltaFn& delta) {
-  if (data.length() == 0) return true;
+  if (data.empty()) return true;
   JsonDocument filter;
+  filter["candidates"][0]["content"]["parts"][0]["functionCall"] = true;
+  filter["candidates"][0]["content"]["parts"][0]["thoughtSignature"] = true;
+  filter["candidates"][0]["groundingMetadata"]["groundingChunks"][0]["web"]["title"] = true;
+  filter["candidates"][0]["groundingMetadata"]["groundingChunks"][0]["web"]["uri"] = true;
   filter["candidates"][0]["content"]["parts"][0]["text"] = true;
   filter["candidates"][0]["content"]["parts"][0]["thought"] = true;
   filter["candidates"][0]["finishReason"] = true;
@@ -145,7 +252,7 @@ bool GeminiProvider::onEvent(const String&, const String& data, AiReply& reply,
   filter["promptFeedback"]["blockReason"] = true;
   filter["error"]["message"] = true;
   JsonDocument doc(PsramJsonAllocator::instance());
-  if (deserializeJson(doc, data, DeserializationOption::Filter(filter)) != DeserializationError::Ok) {
+  if (deserializeJson(doc, data.data(), data.size(), DeserializationOption::Filter(filter)) != DeserializationError::Ok) {
     return true;
   }
   if (!doc["error"].isNull()) {
@@ -158,9 +265,35 @@ bool GeminiProvider::onEvent(const String&, const String& data, AiReply& reply,
     if (part["thought"] | false) continue;
     const char* text = part["text"] | "";
     const size_t length = strlen(text);
+    JsonObjectConst function = part["functionCall"];
+    if (!function.isNull() || !part["thoughtSignature"].isNull()) {
+      // Goes back exactly as it came (the signature is tied to its part).
+      closeText();
+      if (!parts_.empty()) parts_ += ',';
+      PStringWriter writer(parts_);
+      serializeJson(part, writer);
+      signed_ = signed_ || !part["thoughtSignature"].isNull();
+    } else {
+      addText(text, length);
+    }
+    if (!function.isNull()) {
+      ToolCall call;
+      copy(call.id, function["id"] | "");
+      copy(call.name, function["name"] | "");
+      if (!function["args"].isNull()) {
+        PStringWriter input(call.input);
+        serializeJson(function["args"], input);
+      }
+      reply.calls.push_back(std::move(call));
+    }
     if (length == 0) continue;
     reply.text.append(text, length);
     if (delta) delta(text, length);
+  }
+  for (JsonObjectConst chunk : candidate["groundingMetadata"]["groundingChunks"].as<JsonArrayConst>()) {
+    // The address is a redirect of Google's; the title names the site.
+    const char* title = chunk["web"]["title"] | "";
+    sources_.push_back(title[0] != '\0' ? PString(title) : hostOf(chunk["web"]["uri"] | ""));
   }
   if (!candidate["finishReason"].isNull()) copy(finishReason_, candidate["finishReason"] | "");
   if (!doc["promptFeedback"]["blockReason"].isNull()) {
@@ -177,6 +310,13 @@ bool GeminiProvider::onEvent(const String&, const String& data, AiReply& reply,
 
 void GeminiProvider::endStream(AiReply& reply) {
   reply.stopReason = finishReason_;
+  closeText();
+  if (signed_ || !reply.calls.empty()) {
+    reply.blocks.assign("[");
+    reply.blocks += parts_;
+    reply.blocks += ']';
+  }
+  parts_.clear();
   if (!blockReason_.empty()) {
     reply.refused = true;
     reply.notice.assign("O Google bloqueou o pedido (");
@@ -195,7 +335,10 @@ void GeminiProvider::endStream(AiReply& reply) {
   if (message != nullptr) {
     reply.refused = true;
     reply.notice.assign(message);
+    return;
   }
+  reply.runCalls = !reply.calls.empty();
+  appendSources(reply, sources_);
 }
 
 bool GeminiProvider::describeError(int status, const String& body,
@@ -244,7 +387,8 @@ bool GeminiProvider::describeError(int status, const String& body,
     reply.error += ": ";
     reply.error += message;
   }
-  return false;
+  // A signature that is not accepted any more: once more without them.
+  return status == 400 && !settings.compat && containsIgnoreCase(message, "signature");
 }
 
 String GeminiProvider::modelsPath(const String& pageToken) const {
