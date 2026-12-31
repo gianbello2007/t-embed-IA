@@ -96,6 +96,9 @@ class WiFiService {
   // connection answers at once and does not miss the router's beacons; on
   // while the screen is off.
   void setLowPower(bool lowPower);
+  // With Bluetooth on the power saving stays on: the driver aborts otherwise.
+  // Call it before turning Bluetooth on and after turning it off.
+  void setBluetooth(bool on);
 
   // Status for UI and console.
   State state() const;
@@ -181,6 +184,7 @@ class WiFiService {
   uint16_t drops_{0};
   uint8_t lastReason_{0};
   bool lowPower_{false};
+  bool bluetooth_{false};
 
   char log_[kLogLines][kLogLineMax]{};
   uint8_t logHead_{0};

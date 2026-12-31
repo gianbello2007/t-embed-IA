@@ -1,6 +1,6 @@
 # Plano de teste na placa
 
-Roteiro para a primeira sessão de testes da versão 1.1.0-rc.9 na LILYGO T-Embed CC1101 Plus. Ele segue a ordem que mais economiza tempo: primeiro o que impede o resto (gravar, tela, entrada, cartão), depois rede e IA, depois USB, scripts, Hardware Lab e, por fim, energia e estabilidade, que precisam da placa ligada por mais tempo.
+Roteiro para a primeira sessão de testes da versão 1.1.0-rc.10 na LILYGO T-Embed CC1101 Plus. Ele segue a ordem que mais economiza tempo: primeiro o que impede o resto (gravar, tela, entrada, cartão), depois rede e IA, depois USB, scripts, Hardware Lab e, por fim, energia e estabilidade, que precisam da placa ligada por mais tempo.
 
 Os detalhes de cada teste (procedimento e critério) estão nas tabelas por fase de [VALIDATION.md](VALIDATION.md). Este arquivo diz **o que fazer em que ordem** e **o que anotar**.
 
@@ -23,7 +23,7 @@ Os testes de rádio só recebem. Nenhum teste transmite sem você confirmar na t
 2. Ao terminar, aperte RST (ou desligue e ligue) com o MicroSD inserido.
 3. A tela deve mostrar "T-Embed AI", a versão e "Iniciando: …" trocando de etapa, depois o mascote entrando e a tela inicial. **O mascote é laranja**; se ele aparecer azul, veja a nota sobre cores abaixo.
 4. Siga a tabela da **Fase 1** em VALIDATION.md: boot, display, backlight, encoder, botões, LEDs, MicroSD.
-5. Abra **Sistema** e confira: Firmware v1.1.0-rc.9, Último reinício "ligada", Modo de segurança "não".
+5. Abra **Sistema** e confira: Firmware v1.1.0-rc.10, Último reinício "ligada", Modo de segurança "não".
 
 Se a tela ficar parada em "Iniciando: <etapa>" ou mostrar "Boot anterior parou em: <etapa>", anote a etapa: ela diz onde o boot trava.
 
@@ -71,6 +71,16 @@ Voz no PC (T-Embed PC instalado pelo `Instalar.bat` da página do Web Flasher):
 5. Puxe o cabo durante um pedido e reconecte: a tela volta a pedir o cabo e depois fica pronta.
 
 Agente no computador: tabela "No computador" em [VALIDATION.md](VALIDATION.md). Comece no Chat por "que janelas estão abertas no meu computador?" e depois "que erro é este na minha tela?".
+
+Celular (instale o APK da página do Web Flasher; Android 10 ou mais novo):
+
+1. Na placa, Início → **Celular** e clique para ligar o Bluetooth. Em Sistema, anote a memória interna livre antes e depois.
+2. No aplicativo, **Conectar**, e digite o código que aparece na placa. Anote quanto demorou.
+3. Abra o **Controle remoto**: gire, clique, segure e volte. Anote a resposta em ms mostrada na tela Aparelho e se a imagem acompanha.
+4. Abra uma conversa no Chat pela placa e escreva com o teclado do celular.
+5. Em **Arquivos**, envie uma foto com a placa no Wi-Fi e outra sem Wi-Fi. Anote as duas velocidades.
+6. Afaste-se até cair no meio de um envio e volte: ele continua sozinho.
+7. Com o Bluetooth ligado, faça uma pergunta no Chat (a IA usa a mesma memória). Se falhar, mande o `LOGS/system.log`.
 
 ## Rodada 5: Hardware Lab (20 min)
 

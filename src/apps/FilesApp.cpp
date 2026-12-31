@@ -105,6 +105,12 @@ void FilesApp::onResume() {
   invalidate();
 }
 
+void FilesApp::refresh() {
+  if (page_ != Page::kBrowse || job_.active() || sheet_.isOpen()) return;
+  reload();
+  invalidate();
+}
+
 void FilesApp::onExit() {
   if (job_.active()) job_.cancel();
   while (job_.active()) job_.step(kJobSliceMs);

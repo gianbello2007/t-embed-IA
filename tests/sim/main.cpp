@@ -1,6 +1,8 @@
 // Walks through the interface as a user would, checks every frame and saves
 // pictures of the panel (PPM).  Usage: sim <output folder> <card folder>
 #include <SD.h>
+#include <lwip/sockets.h>
+#include <signal.h>
 #include <sys/stat.h>
 
 #include "agent/Signals.h"
@@ -12,6 +14,7 @@
 #include "apps/FilesApp.h"
 #include "apps/HardwareLabApp.h"
 #include "apps/PcVoiceApp.h"
+#include "apps/PhoneApp.h"
 #include "apps/HomeApp.h"
 #include "apps/RemindersApp.h"
 #include "apps/ScriptsApp.h"
@@ -73,6 +76,8 @@ struct Device {
   SystemApp system;
   HardwareLabApp lab;
   PcVoiceApp pcVoice;
+  PhoneApp phoneApp;
+  phone::PhoneService phone;
   TalkApp talk;
   RemindersApp reminders;
   AlertApp alert;
@@ -133,6 +138,7 @@ void run(uint32_t ms) {
     d->terminal.service();
     d->talk.service();
     d->apps.tick();
+    d->phone.tick();
     checkPanel("run");
     if (film >= 0) {
       char number[8];
@@ -227,6 +233,8 @@ void setUp(const char* card) {
   s.talkApp = &d->talk;
   s.pcVoiceApp = &d->pcVoice;
   s.remindersApp = &d->reminders;
+  s.phone = &d->phone;
+  s.phoneApp = &d->phoneApp;
   s.reminders = &d->agenda;
   s.signals = &d->signals;
   s.toolbox = &d->toolbox;
@@ -285,10 +293,11 @@ void setUp(const char* card) {
   d->alert.attach(&s);
   d->pcVoice.begin(d->mic, d->usb);
   d->talk.begin(d->aiConfig, d->ai, d->chats, d->mic, d->speaker);
-  App* const apps[] = {&d->chat, &d->talk, &d->pcVoice, &d->reminders, &d->terminal, &d->filesApp,
+  App* const apps[] = {&d->chat, &d->talk, &d->pcVoice, &d->phoneApp, &d->reminders, &d->terminal, &d->filesApp,
                        &d->editor, &d->scriptsApp, &d->usbApp, &d->lab, &d->system, &d->settingsApp};
   for (App* app : apps) d->home.add(app);
   d->apps.begin(s, &d->home);
+  d->phone.begin(s, true);
 }
 
 // Opens the app at `index` of the dock from the home screen.
@@ -358,7 +367,7 @@ void walkHome() {
   click(600);
   home();
   stopFilm();
-  turn(11);
+  turn(12);
   shot("04-inicio-fim");
   d->wifi.state_ = WiFiService::State::kIdle;
   run(1100);
@@ -946,7 +955,7 @@ void walkAgentPc() {
 }
 
 void walkTerminal() {
-  openApp(4);
+  openApp(5);
   shot("30-terminal");
   d->terminal.execute("ls");
   d->terminal.execute("help");
@@ -967,7 +976,7 @@ void walkTerminal() {
 }
 
 void walkFiles() {
-  openApp(5);
+  openApp(6);
   shot("40-arquivos");
   turn(2);
   shot("41-arquivos");
@@ -978,10 +987,10 @@ void walkFiles() {
   back();
   back();
   home();
-  openApp(7);
+  openApp(8);
   click();
   shot("45-escolher-arquivo");
-  openApp(5);
+  openApp(6);
   sim::cardReady = false;
   run(1100);
   shot("44-arquivos-sem-cartao");
@@ -990,7 +999,7 @@ void walkFiles() {
 }
 
 void walkEditor() {
-  openApp(6);
+  openApp(7);
   shot("50-editor-inicio");
   home();
   d->editor.openFile("/T-EMBED-AI/SCRIPTS/PYTHON/clima.py", 3);
@@ -1018,7 +1027,7 @@ void walkEditor() {
 }
 
 void walkScripts() {
-  openApp(7);
+  openApp(8);
   shot("60-scripts");
   d->scriptsApp.runFile("/T-EMBED-AI/SCRIPTS/PYTHON/clima.py");
   run(600);
@@ -1035,7 +1044,7 @@ void walkScripts() {
   run(600);
   shot("63-script-erro");
   home();
-  openApp(7);
+  openApp(8);
   turn(9);
   click();
   shot("64-scripts-sobre");
@@ -1043,7 +1052,7 @@ void walkScripts() {
 }
 
 void walkUsb() {
-  openApp(8);
+  openApp(9);
   shot("70-usb");
   d->usb.active_ = true;
   d->usb.leds_ = 2;
@@ -1137,13 +1146,92 @@ void walkPcVoice() {
   home();
 }
 
+void walkPhone() {
+  using phone::PhoneService;
+  openApp(3);
+  shot("88-celular-desligado");
+  click();
+  shot("88-celular-esperando");
+  d->phone.ble_.code_ = 482913;
+  shot("88-celular-codigo");
+  d->phone.ble_.code_ = 0;
+  d->phone.ble_.connections_ = 1;
+  d->phone.greeted("Celular da Gi");
+  run(2600);
+  shot("88-celular-conectado");
+  click();
+  shot("88-celular-menu");
+  back();
+  for (uint32_t done = 0; done <= 1500000; done += 100000) {
+    d->phone.moving("feira-de-ciencias.pdf", false, done, 2400000);
+    run(100);
+  }
+  shot("88-celular-recebendo");
+  d->phone.moving("", false, 0, 0);
+  home();
+  d->phone.connected_ = false;
+  d->phone.turnOff();
+  run(3000);
+}
+
+// The board for the app and its tests (tests/phone): the real screens and the
+// real src/phone, with a TCP port in the place of Bluetooth.
+int serve(int port, const char* ip) {
+  sim::ip = ip;
+  if (const char* rate = getenv("SIM_BLE_RATE")) sim::phoneRate = static_cast<uint32_t>(atol(rate));
+  const int listener = socket(AF_INET, SOCK_STREAM, 0);
+  int on = 1;
+  setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(static_cast<uint16_t>(port));
+  address.sin_addr.s_addr = htonl(INADDR_ANY);
+  if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 || ::listen(listener, 1) != 0) return 2;
+  strcpy(d->settings.data().userName, "Gi");
+  const char* why = "";
+  d->phone.turnOn(why);
+  run(3000);  // the greeting: a press would only skip it
+  printf("Servindo na porta %d\n", port);
+  fflush(stdout);
+  timespec start;
+  clock_gettime(CLOCK_MONOTONIC, &start);
+  const uint32_t base = sim::now;
+  for (;;) {
+    timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    sim::now = base + static_cast<uint32_t>((t.tv_sec - start.tv_sec) * 1000 + (t.tv_nsec - start.tv_nsec) / 1000000);
+    if (sim::phoneSocket < 0) {
+      const int fd = accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);  // waits: nothing happens without a phone
+      if (fd < 0) return 2;
+      setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+      sim::phoneSocket = fd;
+      ++d->phone.ble_.connections_;
+      d->phone.ble_.ready_ = true;
+    }
+    for (InputEventType type : sim::presses) d->apps.handle(InputEvent{type, sim::now});
+    sim::presses.clear();
+    d->agenda.tick();
+    d->signals.tick();
+    d->toolbox.tick();
+    d->alert.service();
+    d->chat.service();
+    d->terminal.service();
+    d->talk.service();
+    d->apps.tick();
+    d->phone.tick();
+    bool busy = false;
+    for (int i = 0; i < 8; ++i) busy = d->phone.serve() && i < 7;
+    if (!busy) usleep(1000);
+  }
+}
+
 void walkLab() {
-  openApp(9);
+  openApp(10);
   shot("80-lab");
   const char* const names[] = {"display", "encoder", "leds", "microfone", "som",     "nfc",
                                "cc1101",  "nrf24",   "ir",   "bateria",   "microsd"};
   for (int i = 0; i < 11; ++i) {
-    openApp(9);
+    openApp(10);
     turn(i);
     click();
     if (i == 1) turn(2);
@@ -1177,15 +1265,15 @@ void walkLab() {
 }
 
 void walkSystem() {
-  openApp(10);
+  openApp(11);
   shot("90-sistema");
   turn(9);
   shot("91-sistema");
-  openApp(11);
+  openApp(12);
   shot("92-configuracoes");
   turn(4);
   shot("93-configuracoes");
-  openApp(11);
+  openApp(12);
   click();
   shot("94-wifi");
   turn(3);
@@ -1213,7 +1301,7 @@ void walkSystem() {
   click();
   shot("96-nome");
   home();
-  openApp(11);
+  openApp(12);
   turn(3);
   click();
   turn(6);
@@ -1225,7 +1313,7 @@ void walkSystem() {
   d->wifi.state_ = WiFiService::State::kIdle;
   d->wifi.diag_.scanned = d->wifi.diag_.scanFinished = true;
   d->wifi.diag_.scanFound = 7;
-  openApp(11);
+  openApp(12);
   click();
   turn(8);
   click();
@@ -1235,7 +1323,7 @@ void walkSystem() {
 // Pixels sent per frame in the situations that repeat the most.
 void measure() {
   d->wifi.state_ = WiFiService::State::kConnected;
-  openApp(11);
+  openApp(12);
   TFT_eSPI& tft = d->display.tft_;
   const uint32_t frames = d->health.frames_;
   tft.pixels = 0;
@@ -1276,6 +1364,12 @@ void checkGlyphs(const char* path) {
 
 int main(int argc, char** argv) {
   if (argc < 3) return 2;
+  if (strcmp(argv[1], "--serve") == 0) {  // --serve <port> <card folder> <address of the board>
+    if (argc < 5) return 2;
+    signal(SIGPIPE, SIG_IGN);
+    setUp(argv[3]);
+    return serve(atoi(argv[2]), argv[4]);
+  }
   outDir = argv[1];
   setUp(argv[2]);
   walkHome();
@@ -1289,6 +1383,7 @@ int main(int argc, char** argv) {
   walkScripts();
   walkUsb();
   walkPcVoice();
+  walkPhone();
   walkAgentPc();
   walkLab();
   walkSystem();

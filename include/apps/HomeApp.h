@@ -8,7 +8,7 @@
 //   rotate move · press open · user button first app
 class HomeApp : public App {
  public:
-  static constexpr uint8_t kMaxApps = 12;
+  static constexpr uint8_t kMaxApps = 13;
 
   void add(App* app);
   const char* name() const override { return "Início"; }

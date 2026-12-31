@@ -5,6 +5,10 @@ class Signals;
 class Toolbox;
 }  // namespace agent
 
+namespace phone {
+class PhoneService;
+}  // namespace phone
+
 class AiConfig;
 class App;
 class AiService;
@@ -64,6 +68,7 @@ struct Services {
   FileOps* files{nullptr};
   Clipboard* clipboard{nullptr};
   UsbService* usb{nullptr};
+  phone::PhoneService* phone{nullptr};
   ScriptRunner* scripts{nullptr};
   HealthMonitor* health{nullptr};
   PowerManager* power{nullptr};
@@ -91,4 +96,5 @@ struct Services {
   App* talkApp{nullptr};
   App* pcVoiceApp{nullptr};
   App* remindersApp{nullptr};
+  App* phoneApp{nullptr};
 };

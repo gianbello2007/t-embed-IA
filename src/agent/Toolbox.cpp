@@ -470,6 +470,7 @@ void Toolbox::openApp() {
   App* app = nullptr;
   if (strcmp(name, "bate-papo") == 0) app = services_->talkApp;
   if (strcmp(name, "voz-no-pc") == 0) app = services_->pcVoiceApp;
+  if (strcmp(name, "celular") == 0) app = services_->phoneApp;
   if (strcmp(name, "terminal") == 0) app = services_->terminalApp;
   if (strcmp(name, "arquivos") == 0) app = services_->filesApp;
   if (strcmp(name, "editor") == 0) app = services_->editorApp;

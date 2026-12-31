@@ -72,6 +72,7 @@ const ICONS = [
   ["Gauge", "gauge"],
   ["Computer", "laptop"],
   ["Scissors", "scissors"],
+  ["Phone", "smartphone"],
 ];
 
 // MicroSD card: Lucide has none.

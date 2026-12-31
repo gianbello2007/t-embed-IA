@@ -141,6 +141,24 @@ void Keyboard::onExit() {
   entry_.wipe();
 }
 
+void Keyboard::insertText(const char* text, bool done) {
+  if (finished_) return;
+  if (text[0] != '\0') {
+    std::string clean(text);
+    for (size_t i = 0; i < clean.size(); ++i) {
+      if (clean[i] == '\n' && options_.multiline) continue;
+      if (static_cast<uint8_t>(clean[i]) < 0x20) clean[i] = ' ';
+    }
+    menu_.close();
+    const bool fits = entry_.insert(clean.c_str());
+    if (!grid_) selected_ = entry_.ringStart();
+    textChanged(fits);
+    std::fill(clean.begin(), clean.end(), '\0');  // it may be a password
+    if (!fits) return;
+  }
+  if (done) finish(true);
+}
+
 void Keyboard::finish(bool accepted) {
   if (finished_) return;
   finished_ = true;

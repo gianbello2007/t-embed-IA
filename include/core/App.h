@@ -37,6 +37,10 @@ class App {
   // True while the screen sets the backlight itself (Hardware Lab brightness
   // test): no dimming, and input does not restore the configured level.
   virtual bool ownsBacklight() const { return false; }
+  // Text written on the phone (Celular app): a screen with an open text field
+  // says so and takes it at the cursor; `done` presses its OK.
+  virtual bool takesText() const { return false; }
+  virtual void insertText(const char*, bool /*done*/) {}
 
   void attach(Services* services) { services_ = services; }
   void invalidate() { dirty_ = true; }

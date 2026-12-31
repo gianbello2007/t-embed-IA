@@ -17,6 +17,9 @@ for src in src/core/HealthPolicy.cpp src/core/PowerPolicy.cpp src/core/DiagRepor
            src/agent/ToolSpecs.cpp src/ai/CodeBlocks.cpp src/ui/RichText.cpp; do
   g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Itests/host/stubs -Iinclude "$src"
 done
+for src in src/phone/Session.cpp src/phone/ScreenCodec.cpp src/phone/PhoneService.cpp src/phone/WifiLink.cpp src/apps/PhoneApp.cpp; do
+  g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Wno-format -Wno-sign-compare -DT_EMBED_AI_VERSION=\"teste\" -Itests/sim/stubs -Iinclude "$src"
+done
 for header in hardware/EncoderLogic.h services/WiFiLogic.h net/TlsError.h; do
   echo "#include \"$header\"" | g++ -std=gnu++11 -fsyntax-only -Wall -Wextra -Werror -Iinclude -x c++ -
 done
@@ -87,6 +90,13 @@ g++ "${FLAGS[@]}" tests/host/test_agent.cpp src/agent/JsonArgs.cpp src/agent/Led
     src/agent/ReminderBook.cpp src/agent/ToolSpecs.cpp src/voice/Codec.cpp src/lab/AudioTools.cpp -o "$OUT/test_agent"
 "$OUT/test_agent"
 python3 tests/host/test_agent.py "$OUT/test_agent"
+
+# The phone app's side of the board: screen compression and a session over a
+# fake connection (files, uploads that go on, damaged requests).
+g++ -std=gnu++17 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Wno-sign-compare \
+    -Wno-format-truncation -Itests/sim/stubs -Iinclude -DT_EMBED_AI_VERSION=\"teste\" tests/host/test_phone.cpp src/phone/Session.cpp \
+    src/phone/ScreenCodec.cpp src/services/FileOps.cpp src/services/Paths.cpp src/usb/TransferProtocol.cpp -o "$OUT/test_phone"
+"$OUT/test_phone"
 
 # Hardware Lab logic: IR frames, PN532 frames, radio math, charger and gauge
 # decoding, test tones, level meter, MicroSD pattern.

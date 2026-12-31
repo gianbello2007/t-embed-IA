@@ -37,7 +37,7 @@ const ToolSpec kSpecs[kToolCount] = {
      R"({"brilho":{"type":"integer","description":"Tela, de 5 a 100 por cento"},"volume":{"type":"integer","description":"Voz e sons, de 0 a 100 por cento"},"brilho_leds":{"type":"integer","description":"LEDs, de 0 a 100 por cento"}})",
      nullptr},
     {ToolId::kOpenApp, "abrir_app", "Abre um app na tela do aparelho.",
-     R"({"app":{"type":"string","enum":["bate-papo","voz-no-pc","terminal","arquivos","editor","scripts","usb","laboratorio","sistema","lembretes","configuracoes"]}})",
+     R"({"app":{"type":"string","enum":["bate-papo","voz-no-pc","celular","terminal","arquivos","editor","scripts","usb","laboratorio","sistema","lembretes","configuracoes"]}})",
      R"(["app"])"},
     {ToolId::kAddReminder, "criar_lembrete",
      "Cria um timer, alarme ou lembrete: na hora marcada o aparelho toca, pisca os LEDs e mostra o texto. Use "

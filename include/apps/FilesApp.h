@@ -21,6 +21,8 @@ class FilesApp : public App {
   void begin(FileOps& ops);
   // Before pushing: start in this folder (default /T-EMBED-AI).
   void openAt(const char* directory);
+  // Someone else (the phone) changed the card.
+  void refresh();
 
   const char* name() const override { return "Arquivos"; }
   const char* summary() const override { return "Seus arquivos no MicroSD"; }

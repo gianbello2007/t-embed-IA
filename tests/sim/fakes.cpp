@@ -2,6 +2,8 @@
 // with canned answers instead of hardware and network.  Compiled with
 // -fno-access-control to fill their private state.
 #include <SD.h>
+#include <errno.h>
+#include <lwip/sockets.h>
 #include <WiFi.h>
 
 #include "services/Paths.h"
@@ -23,6 +25,10 @@ bool usbActive = false;
 std::vector<Conversation> chats;
 std::vector<std::string> scriptOutput;
 std::string pcRequest;
+std::vector<InputEventType> presses;
+int phoneSocket = -1;
+uint32_t phoneRate = 0;
+std::string ip = "192.168.0.24";
 }  // namespace sim
 
 uint32_t millis() { return sim::now; }
@@ -84,6 +90,7 @@ void Display::setBacklight(uint8_t level) { brightness_ = level; }
 uint8_t Display::backlight() const { return brightness_; }
 void Display::applyPanelOptions(bool, bool) {}
 void Input::configure(bool, uint8_t) {}
+void Input::emit(InputEventType type) { sim::presses.push_back(type); }
 
 void Rgb::setActivity(bool active, uint32_t color) {
   activity_ = active;
@@ -242,6 +249,7 @@ void HealthMonitor::noteFrame(uint32_t) {
   averageFrameUs_ = 9000;
   worstFrameUs_ = 21000;
 }
+void HealthMonitor::log(const char*, ...) {}
 PString HealthMonitor::report() { return "T-Embed AI\n"; }
 bool HealthMonitor::saveReport(PString& path) {
   path = "/T-EMBED-AI/LOGS/diag.txt";
@@ -271,11 +279,12 @@ void WiFiService::connectNow() { state_ = State::kConnecting; }
 void WiFiService::disconnect() { state_ = State::kDisabled; }
 int32_t WiFiService::rssi() const { return -54; }
 const char* WiFiService::currentSsid() const { return connected() ? currentSsid_ : ""; }
-String WiFiService::ipAddress() const { return "192.168.0.24"; }
+String WiFiService::ipAddress() const { return sim::ip.c_str(); }
 uint8_t WiFiService::lastReason() const { return lastReason_; }
 uint16_t WiFiService::dropCount() const { return 0; }
 WiFiService::AddResult WiFiService::addNetwork(const char*, const char*) { return AddResult::kAdded; }
 bool WiFiService::forgetNetwork(const char*) { return true; }
+void WiFiService::setBluetooth(bool) {}
 size_t WiFiService::formatDiag(char* out, size_t n, bool) const { return snprintf(out, n, "Wi-Fi: %s\n", stateLabel()); }
 WiFiService::Diag WiFiService::diag() const { return diag_; }
 wifi::Advice WiFiService::advice() const {
@@ -471,6 +480,45 @@ bool UsbService::takeData(voice::DataKind& kind, PString& out) {
 }
 voice::Status UsbService::voiceStatus() const { return voiceStatus_; }
 UsbService::SendStatus UsbService::sendStatus() const { return status_; }
+
+// --------------------------------------------------------------- phone
+// Everything above the radio is the real code (src/phone); Bluetooth itself
+// is a TCP connection made by the app or its tests (sim --serve).
+namespace phone {
+bool BleLink::start(TaskHandle_t, const char*&) { return running_ = true; }
+void BleLink::stop() { running_ = false; }
+const char* BleLink::takeRefusal() { return ""; }
+uint8_t BleLink::phones() const { return connections_ > 0 ? 1 : 0; }
+void BleLink::forgetPhones() { connections_ = 0; }
+void BleLink::serve(uint32_t connection) { serving_ = connection; }
+void BleLink::close() {
+  ready_ = false;
+  code_ = 0;
+  if (sim::phoneSocket >= 0) ::close(sim::phoneSocket);
+  sim::phoneSocket = -1;
+}
+size_t BleLink::chunk() const { return 982; }
+size_t BleLink::read(uint8_t* out, size_t size) {
+  if (!open() || sim::phoneSocket < 0) return 0;
+  const ssize_t n = recv(sim::phoneSocket, out, size, MSG_DONTWAIT);
+  if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) close();
+  return n > 0 ? static_cast<size_t>(n) : 0;
+}
+bool BleLink::write(const uint8_t* data, size_t size) {
+  if (sim::phoneRate > 0) usleep(static_cast<useconds_t>(size * 1000000ULL / sim::phoneRate));
+  while (size > 0) {
+    if (!open() || sim::phoneSocket < 0) return false;
+    const ssize_t n = send(sim::phoneSocket, data, size, MSG_NOSIGNAL);
+    if (n <= 0) {
+      close();
+      return false;
+    }
+    data += n;
+    size -= static_cast<size_t>(n);
+  }
+  return true;
+}
+}  // namespace phone
 
 // --------------------------------------------------------------- scripts
 constexpr uint32_t ScriptRunner::kTimeoutSeconds[];

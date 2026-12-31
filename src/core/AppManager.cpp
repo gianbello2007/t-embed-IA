@@ -7,6 +7,7 @@
 #include "hardware/Display.h"
 #include "hardware/SpiBus.h"
 #include "hardware/Storage.h"
+#include "phone/PhoneService.h"
 #include "services/Settings.h"
 #include "services/TimeService.h"
 #include "services/WiFiService.h"
@@ -160,7 +161,7 @@ void AppManager::tick() {
   app->tick();
 
   // Dim and turn off after inactivity (PowerManager).
-  const bool hold = app->keepAwake() || app->ownsBacklight();
+  const bool hold = app->keepAwake() || app->ownsBacklight() || (services_->phone != nullptr && services_->phone->watched());
   if (hold) lastInput_ = millis();
   if (services_->power != nullptr) {
     services_->power->update(millis() - lastInput_, hold);
@@ -263,6 +264,12 @@ void AppManager::drawStatusBar(Gfx& gfx, App& app) {
     services_->clock->formatTime(clock, sizeof(clock));
     gfx.text(clock, x, 4, Font::kSmall, theme::kText, TR_DATUM);
     x -= gfx.textWidth(clock, Font::kSmall) + 9;
+  }
+
+  if (services_->phone != nullptr && services_->phone->state() == phone::PhoneService::State::kConnected) {
+    x -= 14;
+    gfx.icon(Icon::kPhone, x + 7, 11, 14, theme::kText);
+    x -= 6;
   }
 
   // An answer on its way while another screen is open.

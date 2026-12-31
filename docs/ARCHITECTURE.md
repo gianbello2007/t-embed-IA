@@ -21,12 +21,14 @@ src/
   agent/      o que a IA pode fazer na placa: declaração das funções (ToolSpecs), leitura dos argumentos (JsonArgs), melodias, efeitos dos LEDs, lembretes, memória e permissão de pastas (lógica pura, testada no computador); Toolbox (executa uma função por vez) e Signals (LEDs e sons)
   terminal/   CommandLine (separação de argumentos, resolução de caminhos)
   usb/        KeyLayout (texto → teclas HID por layout), TransferProtocol (quadros, CRC, envio stop-and-wait), UsbService (troca de PHY, tarefas de digitação e de envio)
+  phone/      aplicativo do celular: ScreenCodec (tela compactada) e Session (pedidos, arquivos) sem hardware e testados no computador; BleLink (Bluetooth LE), WifiLink (arquivos pela rede local, cifrados) e PhoneService (tarefa `celular`)
   script/     ScriptApi (interface C dos motores), PythonEngine (MicroPython), JsEngine (QuickJS-ng), ScriptSandbox (caminhos permitidos), ScriptRunner (tarefa do script e host)
   editor/     TextBuffer (documento por linhas sobre o MicroSD), Syntax (destaque), LineDiff (diferenças linha a linha)
   text/       previsão de letras e palavras em português e texto em edição (lógica pura)
   ui/         tema, Canvas (desenho em memória, sem hardware), Gfx (letras, ícones, componentes, envio só do que mudou), Mascot (mascote em pixels), ListView, Keyboard (previsão e grade), RichText (Markdown e TeX), FilePicker, Sheet (folha de ações e cartão de progresso)
-  apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, Scripts (+ ScriptRunApp), USB (+ HidTypeApp, CdcSendApp), Hardware Lab (apps/lab: 11 telas de teste), Sistema, Configurações
+  apps/       Início, Chat, Terminal (+ TerminalCommands), Ditado, IA (configurações), Arquivos, Editor, CodeViewer, CodeActions, Scripts (+ ScriptRunApp), USB (+ HidTypeApp, CdcSendApp), Hardware Lab (apps/lab: 11 telas de teste), Celular, Sistema, Configurações
   main.cpp    ponto de entrada Arduino mínimo
+android/      aplicativo para Android: `protocol` (a outra ponta de `src/phone`, sem Android, testada contra o simulador) e `app` (Bluetooth, telas)
 include/      contratos públicos dos módulos
 data/cert/    pacote de autoridades raiz embutido no firmware
 lib/          configuração dos motores de script (library.json, mpconfigport.h); as fontes vêm de tools/runtimes/fetch.sh
@@ -129,6 +131,10 @@ System::tick (sem bloqueio):
 - O envio roda na tarefa `usb-xfer` (núcleo 1, prioridade 2), que responde ao receptor mesmo sem envio em andamento e executa o `xfer::Sender` (stop-and-wait, reenvio por tempo ou NAK, CRC por bloco e do arquivo). A UI pede envio e cancelamento por variáveis e lê o estado copiado sob `portMUX`; a tarefa nunca espera a UI. A leitura do arquivo trava o `SpiBus` a cada bloco de 4 KB.
 - O protocolo e o receptor estão em [USB.md](USB.md). O mesmo `TransferProtocol.cpp` do firmware é testado no CI contra o receptor Python real (`tests/host/cdc_sim.cpp` + `test_transfer.py`).
 
+### Celular
+
+O aplicativo Android fala com a placa por Bluetooth LE; protocolo, segurança e limites em [PHONE_APP.md](PHONE_APP.md). A tarefa `celular` (núcleo 0) recebe os pedidos, lê e grava o MicroSD sob o `SpiBus` e compacta a tela. O laço principal só faz o que é dele, em `PhoneService::tick`: põe os giros e cliques na mesma fila do encoder, entrega o texto ao teclado aberto, copia a tela quando ela muda e publica o estado. O Bluetooth vem desligado, porque ocupa memória interna, e só liga com pelo menos 110 KB livres.
+
 ### Scripts
 
 - Dois motores reais, compilados como bibliotecas: MicroPython 1.29.0 (porta embed) e QuickJS-ng 0.18.0. A escolha e a comparação estão em [SCRIPTS.md](SCRIPTS.md). Não há interpretador nem compilador de C++.
@@ -182,6 +188,7 @@ Segurar o encoder abre o menu, com enviar primeiro. A lógica fica em `text/Smar
 | captura/reprodução de áudio (implementada na UI) | 1 | DMA do I2S lido/escrito sem bloquear a cada quadro | microfone no I2S0, alto-falante no I2S1, drivers instalados só durante o uso |
 | digitação USB (`usb-type`, implementada) | 1 | notificação + variáveis atômicas | só depois de "Digitar agora"; cancela ao sair da tela |
 | envio USB (`usb-xfer`, implementada) | 1 | pedido/estado sob `portMUX` + `SpiBus` | responde ao receptor; nunca grava sem ele |
+| celular (`celular`, implementada) | 0 | estado e texto sob `portMUX`, quadro da tela por variáveis atômicas, `SpiBus` | só existe com o Bluetooth ligado |
 | script (`script`, implementada) | 0 | saída sob mutex, `input()` por semáforo, parada por variável | só depois de "Executar agora"; para ao sair da tela |
 
 O laço principal (`loopTask`) está no watchdog de tarefas (30 s). As demais tarefas cedem a CPU (`vTaskDelay`) para o IDLE do núcleo 0, que também é vigiado. O relatório de diagnóstico mostra a menor folga de pilha de cada tarefa.
@@ -191,7 +198,7 @@ As demais tarefas só serão criadas quando uma fase precisar delas e depois da 
 ## Dados persistentes
 
 - MicroSD: conversas JSONL, documentos, projetos, scripts, cache, logs (`LOGS/system.log` e relatórios de diagnóstico), temporários e backups dentro de `/T-EMBED-AI`. Recentes do editor em `/T-EMBED-AI/CONFIG/recent.txt`; diário de troca em `/T-EMBED-AI/CONFIG/commit.journal`.
-- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5), configurações da interface (`tembed-cfg`), preferências de IA (`tembed-ai`), chaves de API (`tembed-keys`), preferências do teclado USB (`tembed-usb`: layout, velocidade, quebra de linha, tabulação, recuo) e permissões padrão dos scripts (`tembed-script`: arquivos, LEDs, tempo máximo, memória). A NVS não é criptografada: acesso físico à flash permite extrair senhas e chaves. Ativar criptografia de flash exige queimar eFuses (irreversível): depois disso só imagens criptografadas podem ser gravadas e o Web Flasher atual deixa de servir. Decisão da Fase 9: não ativar enquanto a placa não for validada; fica como escolha do usuário depois dos testes físicos.
+- NVS: redes Wi-Fi conhecidas (namespace `tembed-wifi`, até 5), configurações da interface (`tembed-cfg`), preferências de IA (`tembed-ai`), chaves de API (`tembed-keys`), preferências do teclado USB (`tembed-usb`: layout, velocidade, quebra de linha, tabulação, recuo) e Bluetooth ligado ou não (`tembed-phone`), celulares pareados (guardados pelo NimBLE), permissões padrão dos scripts (`tembed-script`: arquivos, LEDs, tempo máximo, memória). A NVS não é criptografada: acesso físico à flash permite extrair senhas e chaves. Ativar criptografia de flash exige queimar eFuses (irreversível): depois disso só imagens criptografadas podem ser gravadas e o Web Flasher atual deixa de servir. Decisão da Fase 9: não ativar enquanto a placa não for validada; fica como escolha do usuário depois dos testes físicos.
 - Flash interna: apenas NVS e armazenamento técnico do firmware; não contém chats nem chaves em texto simples.
 - Memória RTC: o registro de boot do `HealthMonitor` (sem dados do usuário).
 
@@ -217,4 +224,4 @@ Tema escuro quente (`include/ui/Theme.h`): fundo quase preto, texto creme, um s�
 
 ## Próximo marco
 
-As fases 0 a 9 estão completas no código (1.1.0-rc.9). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.
+As fases 0 a 9 estão completas no código (1.1.0-rc.10). O próximo marco é a validação física: o roteiro está em [TEST_PLAN.md](TEST_PLAN.md) e os critérios em [VALIDATION.md](VALIDATION.md). A versão 1.0.0 só sai depois desses testes, com as correções que eles mostrarem.
