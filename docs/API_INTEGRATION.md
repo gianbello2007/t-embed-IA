@@ -74,6 +74,22 @@ Corpo enviado:
 
 O microfone PDM (SPM1423, dados no GPIO42 e clock no GPIO39) grava em 16 kHz, 16 bits, mono, até 30 s, num buffer da PSRAM. Ao parar, o áudio é normalizado e enviado como WAV `inlineData` ao Gemini com o pedido "transcreva fielmente". O modelo usado é `gemini-3.5-flash-lite`; se a conta não o tiver (404), o pedido é repetido com o modelo de chat do Gemini. O texto transcrito volta para o campo de mensagem, e o usuário revisa antes de enviar. **A transcrição exige a chave do Google**, mesmo quando o chat usa o Claude.
 
+## Bate-papo (Live API)
+
+O app Bate-papo abre um WebSocket com `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`, com a chave no cabeçalho `x-goog-api-key` (conferido no SDK oficial `google-genai` 3.12.0 e no próprio servidor, que aceita a troca de protocolo e recusa uma chave inválida com o código 1007). O código fica em `src/voice/`.
+
+1. **Setup**: modelo (`gemini-3.8-live`; se a conta não o tiver, `gemini-3.1-flash-live-preview`), resposta em `AUDIO`, voz, instrução de sistema, transcrição dos dois lados, `silenceDurationMs` de 700, `contextWindowCompression` e `sessionResumption`.
+2. **Microfone**: PCM de 16 kHz em pedaços de 100 ms (`realtimeInput.audio`). Quem detecta o fim da fala é o servidor; "já falei" manda `audioStreamEnd`.
+3. **Resposta**: PCM de 24 kHz em base64 dentro do JSON, lido em fluxo (`JsonStream`), sem nunca guardar a mensagem inteira, e posto numa fila de até 2 MB na PSRAM (43 s). Com a fila cheia, o firmware para de ler e o TCP segura o servidor.
+4. **Vez de falar**: a placa não tem cancelamento de eco, então o microfone fica fechado enquanto o alto-falante toca. Para interromper, clique.
+5. **Reconexão**: em `goAway`, ou se a conexão cair, abre outra com o último `newHandle`. Desiste depois de três tentativas seguidas sem nenhuma resposta no meio.
+
+A Live API só existe para o Gemini: a API do Claude não recebe nem devolve áudio. Para ouvir o Claude, dite a pergunta no Chat.
+
+## Leitura em voz alta
+
+`POST /v1beta/models/<modelo>:streamGenerateContent?alt=sse` com `responseModalities: ["AUDIO"]` e a voz escolhida. Modelos, em ordem: `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts`, `gemini-3.1-flash-tts-preview`; o próximo é tentado em 404, 429 (cota) e erros 5xx. Antes de enviar, o Markdown vira texto corrido, blocos de código viram "O código está na tela" e o texto é cortado em 1800 bytes, no fim de uma frase. A cota gratuita de TTS é pequena (usuários relatam 10 pedidos por dia por modelo); o Bate-papo não usa TTS.
+
 ## Chaves de API
 
 - Nunca ficam no código-fonte, no MicroSD nem em logs. O `tools/check-project.mjs` falha o build se encontrar algo com formato de chave (`sk-ant-…`, `AIza…`) no repositório.
@@ -135,6 +151,7 @@ Uma observação digitada depois do caminho (`fix a.py faltou import`) é acresc
 ## Dados enviados
 
 - Somente o texto confirmado pelo usuário, o histórico da conversa aberta e os anexos escolhidos explicitamente; no editor, o arquivo aberto, e só quando o usuário pede uma alteração; no terminal, o arquivo, o trecho de log ou a lista de nomes indicados no comando.
-- Áudio somente depois de o usuário iniciar e parar a gravação.
+- Áudio somente depois de o usuário iniciar e parar a gravação. No Bate-papo, o microfone é transmitido continuamente ao Google do clique de começar até encerrar (menos enquanto a placa fala); o anel de LEDs fica aceso o tempo todo.
+- Na leitura em voz alta, o texto da resposta vai ao Google, mesmo quando quem respondeu foi o Claude.
 - Nada é enviado por causa da simples presença de um arquivo no MicroSD.
 - O que é enviado fica sujeito às políticas de retenção do provedor escolhido.

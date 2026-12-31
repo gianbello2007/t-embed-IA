@@ -3,6 +3,7 @@
 #include <SD.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
+#include <esp_random.h>
 
 #include "core/Psram.h"
 #include "core/Version.h"
@@ -319,9 +320,7 @@ void HttpsClient::setError(const char* text) {
   if (error_.length() == 0) error_ = text;
 }
 
-bool HttpsClient::request(const char* method, const char* host, const String& path,
-                          const HttpHeader* headers, size_t headerCount, const BodyWriter& body,
-                          uint32_t idleTimeoutMs) {
+void HttpsClient::begin(uint32_t idleTimeoutMs) {
   close();
   error_ = "";
   status_ = 0;
@@ -334,21 +333,15 @@ bool HttpsClient::request(const char* method, const char* host, const String& pa
   pendingStart_ = pendingEnd_ = 0;
   bodyStart_ = bodyEnd_ = 0;
   idleTimeoutMs_ = idleTimeoutMs;
+}
 
+bool HttpsClient::connect(const char* host) {
   if (gBundle == nullptr) {
     setError("certificados raiz ausentes no firmware");
     return false;
   }
   if (cancelled()) {
     setError("cancelado");
-    return false;
-  }
-
-  CountingSink counter;
-  counter.setBus(bus_);
-  if (body) body(counter);
-  if (counter.failed()) {
-    setError(counter.failure());
     return false;
   }
 
@@ -363,7 +356,7 @@ bool HttpsClient::request(const char* method, const char* host, const String& pa
 
   client_.setCACertBundle(gBundle);
   client_.setHandshakeTimeout(20);
-  client_.setTimeout(max<uint32_t>(5, idleTimeoutMs / 1000));
+  client_.setTimeout(max<uint32_t>(5, idleTimeoutMs_ / 1000));
   if (!client_.connect(host, 443, 15000)) {
     char detail[128] = "";
     const int code = client_.lastError(detail, sizeof(detail));
@@ -383,9 +376,13 @@ bool HttpsClient::request(const char* method, const char* host, const String& pa
     client_.stop();
     return false;
   }
+  return true;
+}
 
+bool HttpsClient::sendHead(const char* method, const char* host, const String& path, const HttpHeader* headers,
+                           size_t headerCount, const String& extra) {
   String head;
-  head.reserve(384 + headerCount * 64);
+  head.reserve(704 + headerCount * 64);
   head += method;
   head += ' ';
   head += path;
@@ -393,18 +390,14 @@ bool HttpsClient::request(const char* method, const char* host, const String& pa
   head += host;
   head += "\r\nUser-Agent: T-Embed-AI/";
   head += kFirmwareVersion;
-  head += "\r\nAccept-Encoding: identity\r\nConnection: close\r\n";
+  head += "\r\n";
   for (size_t i = 0; i < headerCount; ++i) {
     head += headers[i].name;
     head += ": ";
     head += headers[i].value;
     head += "\r\n";
   }
-  if (body) {
-    head += "Content-Length: ";
-    head += String(static_cast<unsigned long>(counter.total));
-    head += "\r\n";
-  }
+  head += extra;
   head += "\r\n";
   const size_t headLength = head.length();
   const size_t written = client_.write(reinterpret_cast<const uint8_t*>(head.c_str()), headLength);
@@ -415,6 +408,28 @@ bool HttpsClient::request(const char* method, const char* host, const String& pa
     close();
     return false;
   }
+  return true;
+}
+
+bool HttpsClient::request(const char* method, const char* host, const String& path,
+                          const HttpHeader* headers, size_t headerCount, const BodyWriter& body,
+                          uint32_t idleTimeoutMs) {
+  begin(idleTimeoutMs);
+  CountingSink counter;
+  counter.setBus(bus_);
+  if (body) body(counter);
+  if (counter.failed()) {
+    setError(counter.failure());
+    return false;
+  }
+  if (!connect(host)) return false;
+  String extra = "Accept-Encoding: identity\r\nConnection: close\r\n";
+  if (body) {
+    extra += "Content-Length: ";
+    extra += String(static_cast<unsigned long>(counter.total));
+    extra += "\r\n";
+  }
+  if (!sendHead(method, host, path, headers, headerCount, extra)) return false;
 
   if (body) {
     SocketSink sink(client_, cancel_);
@@ -436,6 +451,58 @@ bool HttpsClient::request(const char* method, const char* host, const String& pa
   if (!readHeaders()) {
     close();
     return false;
+  }
+  return true;
+}
+
+bool HttpsClient::upgrade(const char* host, const String& path, const HttpHeader* headers, size_t headerCount,
+                          uint32_t idleTimeoutMs) {
+  begin(idleTimeoutMs);
+  if (!connect(host)) return false;
+  // The key only proves that the server speaks WebSocket; TLS already proved
+  // who it is, so the matching Sec-WebSocket-Accept is not checked.
+  uint8_t nonce[16];
+  esp_fill_random(nonce, sizeof(nonce));
+  char key[25];
+  size_t used = 0;
+  for (size_t i = 0; i < sizeof(nonce); i += 3) {
+    const uint32_t v = nonce[i] << 16 | (i + 1 < sizeof(nonce) ? nonce[i + 1] << 8 | nonce[i + 2] : 0);
+    key[used++] = kBase64[v >> 18];
+    key[used++] = kBase64[v >> 12 & 63];
+    key[used++] = i + 1 < sizeof(nonce) ? kBase64[v >> 6 & 63] : '=';
+    key[used++] = i + 1 < sizeof(nonce) ? kBase64[v & 63] : '=';
+  }
+  key[used] = '\0';
+  String extra = "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ";
+  extra += key;
+  extra += "\r\n";
+  if (!sendHead("GET", host, path, headers, headerCount, extra)) return false;
+  if (!readHeaders()) {
+    close();
+    return false;
+  }
+  return status_ == 101;
+}
+
+int HttpsClient::rawRead(uint8_t* buffer, size_t size) {
+  if (pendingStart_ < pendingEnd_) return rawData(buffer, size);
+  const int available = client_.available();
+  if (available > 0) {
+    const int n = client_.read(buffer, min(size, static_cast<size_t>(available)));
+    return n > 0 ? n : 0;
+  }
+  return client_.connected() ? 0 : -1;
+}
+
+bool HttpsClient::rawWrite(const uint8_t* data, size_t length) {
+  size_t offset = 0;
+  while (offset < length) {
+    const size_t written = client_.write(data + offset, length - offset);
+    if (written == 0) {
+      setError("conexão perdida ao enviar");
+      return false;
+    }
+    offset += written;
   }
   return true;
 }
@@ -516,7 +583,7 @@ bool HttpsClient::readHeaders() {
         }
       }
     }
-    if (status_ >= 200) break;
+    if (status_ >= 200 || status_ == 101) break;
   }
   if (status_ == 204 || status_ == 304) bodyDone_ = true;
   return status_ > 0;

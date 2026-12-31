@@ -16,6 +16,7 @@
 #include "apps/ScriptsApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/SystemApp.h"
+#include "apps/TalkApp.h"
 #include "apps/TerminalApp.h"
 #include "apps/UsbApp.h"
 #include "core/AppManager.h"
@@ -103,4 +104,5 @@ class System {
   PsramBox<SystemApp> systemApp_;
   PsramBox<HardwareLabApp> labApp_;
   PsramBox<PcVoiceApp> pcVoiceApp_;
+  PsramBox<TalkApp> talkApp_;
 };

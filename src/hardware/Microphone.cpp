@@ -18,18 +18,7 @@ void put32(uint8_t* p, uint32_t v) {
 }
 }  // namespace
 
-bool Microphone::start() {
-  if (recording_) return true;
-  error_ = "";
-  capacity_ = kSampleRate * kMaxSeconds;
-  if (buffer_ == nullptr) {
-    buffer_ = static_cast<uint8_t*>(psramAlloc(kHeaderBytes + capacity_ * 2));
-  }
-  if (buffer_ == nullptr) {
-    error_ = "sem memória para gravar";
-    return false;
-  }
-
+bool Microphone::install() {
   i2s_config_t config = {};
   config.mode = static_cast<i2s_mode_t>(I2S_MODE_MASTER | I2S_MODE_RX | I2S_MODE_PDM);
   config.sample_rate = kSampleRate;
@@ -59,7 +48,28 @@ bool Microphone::start() {
     return false;
   }
   i2s_zero_dma_buffer(kPort);
+  return true;
+}
 
+void Microphone::uninstall() {
+  if (!installed_) return;
+  i2s_driver_uninstall(kPort);
+  installed_ = false;
+}
+
+bool Microphone::start() {
+  if (recording_) return true;
+  stopStream();
+  error_ = "";
+  capacity_ = kSampleRate * kMaxSeconds;
+  if (buffer_ == nullptr) {
+    buffer_ = static_cast<uint8_t*>(psramAlloc(kHeaderBytes + capacity_ * 2));
+  }
+  if (buffer_ == nullptr) {
+    error_ = "sem memória para gravar";
+    return false;
+  }
+  if (!install()) return false;
   samples_ = 0;
   level_ = 0;
   dc_ = 0;
@@ -67,6 +77,62 @@ bool Microphone::start() {
   startedAt_ = millis();
   recording_ = true;
   return true;
+}
+
+bool Microphone::startStream() {
+  if (streaming_) return true;
+  if (recording_) stop();
+  error_ = "";
+  if (!install()) return false;
+  level_ = 0;
+  dc_ = 0;
+  gain_.reset();
+  settle_ = kSampleRate / 10;
+  streaming_ = true;
+  return true;
+}
+
+size_t Microphone::readStream(int16_t* out, size_t count) {
+  if (!streaming_) return 0;
+  size_t total = 0;
+  while (total < count) {
+    size_t bytesRead = 0;
+    if (i2s_read(kPort, out + total, min<size_t>(count - total, 512) * 2, &bytesRead, 0) != ESP_OK || bytesRead == 0) break;
+    total += bytesRead / 2;
+  }
+  if (total == 0) return 0;
+  const int32_t peak = clean(out, total);
+  if (settle_ > 0) {
+    settle_ -= min(settle_, total);
+    return 0;
+  }
+  follow(peak);
+  gain_.process(out, total);
+  return total;
+}
+
+void Microphone::stopStream() {
+  if (!streaming_) return;
+  streaming_ = false;
+  level_ = 0;
+  uninstall();
+}
+
+int32_t Microphone::clean(int16_t* samples, size_t count) {
+  int32_t peak = 0;
+  for (size_t i = 0; i < count; ++i) {
+    int32_t s = samples[i];
+    dc_ += (s - dc_) / 64;  // slow DC tracker
+    s -= dc_;
+    samples[i] = static_cast<int16_t>(constrain(s, -32768, 32767));
+    peak = max<int32_t>(peak, abs(s));
+  }
+  return peak;
+}
+
+void Microphone::follow(int32_t peak) {
+  const float instant = min(1.0f, peak / 8000.0f);
+  level_ = instant > level_ ? instant : level_ * 0.85f + instant * 0.15f;
 }
 
 bool Microphone::full() const {
@@ -86,18 +152,11 @@ void Microphone::poll() {
     const size_t room = min<size_t>(capacity_ - samples_, 512) * 2;
     if (i2s_read(kPort, pcm + samples_, room, &bytesRead, 0) != ESP_OK || bytesRead == 0) break;
     const size_t count = bytesRead / 2;
-    for (size_t i = 0; i < count; ++i) {
-      int32_t s = pcm[samples_ + i];
-      dc_ += (s - dc_) / 64;  // slow DC tracker
-      s -= dc_;
-      pcm[samples_ + i] = static_cast<int16_t>(constrain(s, -32768, 32767));
-      peak = max<int32_t>(peak, abs(s));
-    }
+    peak = max<int32_t>(peak, clean(pcm + samples_, count));
     meter_.add(pcm + samples_, count);
     samples_ += count;
   }
-  const float instant = min(1.0f, peak / 8000.0f);
-  level_ = instant > level_ ? instant : level_ * 0.85f + instant * 0.15f;
+  follow(peak);
   if (full()) stop();
 }
 
@@ -105,10 +164,7 @@ void Microphone::stop() {
   if (!recording_) return;
   poll();
   recording_ = false;
-  if (installed_) {
-    i2s_driver_uninstall(kPort);
-    installed_ = false;
-  }
+  uninstall();
   // Normalize to ~90% of full scale so quiet speech still transcribes well.
   int16_t* pcm = reinterpret_cast<int16_t*>(buffer_ + kHeaderBytes);
   int32_t peak = 1;

@@ -1,6 +1,9 @@
 #include "ai/AiService.h"
 
+#include <esp_random.h>
+
 #include "ai/AiConfig.h"
+#include "core/Psram.h"
 #include "hardware/SpiBus.h"
 #include "services/WiFiService.h"
 
@@ -28,6 +31,55 @@ const char kSystemDetailed[] =
     "quando for útil, organizando a resposta em seções curtas. Use Markdown simples (títulos "
     "curtos, listas, **negrito**, `código` e blocos ```), sem tabelas largas e sem emojis. "
     "Para matemática, use notação simples ou LaTeX entre $...$.";
+
+// Sound buffers (powers of two): 43 s of speech, less when memory is short,
+// and 4 s of microphone for when the network stalls.
+constexpr size_t kSpeechBytes = 2UL * 1024UL * 1024UL;
+constexpr size_t kMinSpeechBytes = 128UL * 1024UL;
+constexpr size_t kMicBytes = 128UL * 1024UL;
+constexpr uint8_t kMaxReconnects = 3;  // in a row, without a word in between
+
+// The voice protocol over the shared HTTPS connection.
+class HttpTransport : public voice::LiveTransport {
+ public:
+  explicit HttpTransport(HttpsClient& http) : http_(http) {}
+  int read(uint8_t* buffer, size_t size, uint32_t waitMs) override {
+    const uint32_t start = millis();
+    while (true) {
+      const int n = http_.rawRead(buffer, size);
+      if (n != 0 || millis() - start >= waitMs) return n;
+      vTaskDelay(pdMS_TO_TICKS(5));
+    }
+  }
+  bool write(const uint8_t* data, size_t length) override { return http_.rawWrite(data, length); }
+  uint32_t now() override { return millis(); }
+  void sleep(uint32_t ms) override { vTaskDelay(pdMS_TO_TICKS(ms)); }
+  uint32_t random() override { return esp_random(); }
+
+ private:
+  HttpsClient& http_;
+};
+
+// Finds the sound (and an error) in a streamed Gemini reply.
+class SpeechReader : public voice::JsonStream::Handler {
+ public:
+  SpeechReader(voice::SpeechSink& sink, const voice::SpeechSink::Wait& wait, PString& error)
+      : sink_(sink), wait_(wait), error_(error) {}
+  void onString(const char* path, const char* text, size_t length, bool last) override {
+    if (strcmp(path, "candidates.content.parts.inlineData.data") == 0) {
+      sink_.feed(text, length, last, wait_);
+    } else if (strcmp(path, "error.message") == 0) {
+      error_.append(text, length);
+    }
+  }
+  void onLiteral(const char*, const char*) override {}
+  void onObject(const char*) override {}
+
+ private:
+  voice::SpeechSink& sink_;
+  const voice::SpeechSink::Wait& wait_;
+  PString& error_;
+};
 
 // Removes the API key from the header values once the request is out.
 void wipe(HttpHeader* headers, size_t count) {
@@ -163,6 +215,70 @@ bool AiService::startModelList(AiProviderId id) {
   return true;
 }
 
+bool AiService::reserveAudio(bool microphone) {
+  if (speech_.memory() == nullptr) {
+    size_t size = kSpeechBytes;
+    void* memory = nullptr;
+    while (memory == nullptr && size >= kMinSpeechBytes) {
+      memory = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+      if (memory == nullptr) size /= 2;
+    }
+    speech_.attach(static_cast<uint8_t*>(memory), memory != nullptr ? size : 0);
+  }
+  if (microphone && micMemory_ == nullptr) {
+    micMemory_ = static_cast<uint8_t*>(heap_caps_malloc(kMicBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  }
+  if (speech_.memory() == nullptr || (microphone && micMemory_ == nullptr)) {
+    reply_.error.assign("Sem memória para o som.");
+    releaseAudio();
+    state_ = State::kFailed;
+    return false;
+  }
+  speech_.reset();
+  return true;
+}
+
+void AiService::releaseAudio() {
+  if (busy()) return;
+  if (speech_.memory() != nullptr) heap_caps_free(speech_.memory());
+  if (micMemory_ != nullptr) heap_caps_free(micMemory_);
+  speech_.attach(nullptr, 0);
+  micMemory_ = nullptr;
+}
+
+bool AiService::startTalk(const PString& system, bool resume) {
+  if (!prepare(Job::kTalk, AiProviderId::kGemini)) {
+    if (!config_->hasKey(AiProviderId::kGemini) && wifi_->connected()) {
+      reply_.error.assign("O bate-papo usa a voz do Gemini: configure a chave do Google em Configurações → IA.");
+    }
+    return false;
+  }
+  if (!reserveAudio(true)) return false;
+  settings_.system = system;
+  live_.begin(micMemory_, kMicBytes, resume);
+  cancel_ = false;
+  startedAt_ = millis();
+  state_ = State::kConnecting;
+  xTaskNotifyGive(task_);
+  return true;
+}
+
+bool AiService::startSpeech(const PString& text) {
+  if (!prepare(Job::kSpeak, AiProviderId::kGemini)) {
+    if (!config_->hasKey(AiProviderId::kGemini) && wifi_->connected()) {
+      reply_.error.assign("A leitura em voz alta usa o Gemini: configure a chave do Google.");
+    }
+    return false;
+  }
+  if (!reserveAudio(false)) return false;
+  speechText_ = text;
+  cancel_ = false;
+  startedAt_ = millis();
+  state_ = State::kConnecting;
+  xTaskNotifyGive(task_);
+  return true;
+}
+
 void AiService::cancel() {
   if (busy()) cancel_ = true;
 }
@@ -213,6 +329,12 @@ void AiService::run() {
         break;
       case Job::kModels:
         runModels();
+        break;
+      case Job::kTalk:
+        runTalk();
+        break;
+      case Job::kSpeak:
+        runSpeech();
         break;
       case Job::kNone:
         break;
@@ -409,5 +531,130 @@ void AiService::runModels() {
     if (token.length() == 0) break;
   }
   memset(key, 0, sizeof(key));
+  finish(result);
+}
+
+void AiService::runTalk() {
+  char key[AiConfig::kKeyMax + 1];
+  if (!config_->readKey(AiProviderId::kGemini, key, sizeof(key))) {
+    reply_.error.assign("Não foi possível ler a chave da NVS.");
+    finish(State::kFailed);
+    return;
+  }
+  voice::LiveConfig live;
+  live.voice = config_->voice().id;
+  live.system = settings_.system;
+  uint8_t model = 0;
+  uint8_t retries = 0;
+  uint32_t turns = 0;
+  HttpTransport link(http_);
+  while (true) {
+    live.model = GeminiProvider::kLiveModels[model];
+    settings_.model.assign(live.model);
+    state_ = State::kConnecting;
+    HttpHeader headers[AiProvider::kMaxHeaders];
+    const size_t count = gemini_.authHeaders(headers, key);
+    const bool open = http_.upgrade(gemini_.host(), gemini_.livePath(), headers, count, kShortIdleTimeoutMs);
+    wipe(headers, count);
+    if (!open && http_.status() != 0) {
+      gemini_.describeError(http_.status(), http_.readAll(4096), settings_, reply_);
+      break;
+    }
+    voice::LiveSession::End end = voice::LiveSession::End::kLost;
+    const bool resuming = live_.canResume();
+    if (open) {
+      state_ = State::kStreaming;
+      end = live_.run(link, live, cancel_);
+      http_.close();
+    }
+    if (end == voice::LiveSession::End::kCancelled || cancel_.load()) break;
+    if (live_.turns() != turns) {
+      turns = live_.turns();
+      retries = 0;
+    }
+    if (open && live_.modelMissing() && model + 1 < GeminiProvider::kLiveModelCount) {
+      ++model;
+      continue;
+    }
+    if (open && !live_.everReady() && resuming) {
+      live_.forget();  // too old to continue: start afresh
+      continue;
+    }
+    // A connection lasts about 10 minutes; the conversation goes on in the
+    // next one.  Also after the Wi-Fi drops for a moment.
+    const bool worthRetrying = end == voice::LiveSession::End::kReconnect || live_.canResume();
+    if (worthRetrying && retries < kMaxReconnects) {
+      ++retries;
+      Serial.printf("Bate-papo: reconectando (%u)\n", retries);
+      vTaskDelay(pdMS_TO_TICKS(2000UL * (retries - 1)));
+      continue;
+    }
+    if (open) {
+      live_.describe(reply_.error);
+    } else {
+      reply_.error.assign("Falha de rede: ");
+      reply_.error += http_.error().c_str();
+    }
+    break;
+  }
+  memset(key, 0, sizeof(key));
+  finish(State::kFailed);
+}
+
+void AiService::runSpeech() {
+  char key[AiConfig::kKeyMax + 1];
+  if (!config_->readKey(AiProviderId::kGemini, key, sizeof(key))) {
+    reply_.error.assign("Não foi possível ler a chave da NVS.");
+    finish(State::kFailed);
+    return;
+  }
+  voice::SpeechSink sink(speech_);
+  const voice::SpeechSink::Wait wait = [this]() {
+    vTaskDelay(pdMS_TO_TICKS(10));
+    return !cancel_.load();
+  };
+  State result = State::kFailed;
+  for (uint8_t i = 0; i < GeminiProvider::kSpeechModelCount && !cancel_.load(); ++i) {
+    const char* model = GeminiProvider::kSpeechModels[i];
+    settings_.model.assign(model);
+    reply_.error.clear();
+    state_ = State::kConnecting;
+    HttpHeader headers[AiProvider::kMaxHeaders];
+    const size_t count = gemini_.chatHeaders(headers, key, settings_);
+    const bool sent = http_.request(
+        "POST", gemini_.host(), gemini_.speechPath(model), headers, count,
+        [&](BodySink& body) { gemini_.writeSpeech(body, speechText_, config_->voice().id); }, kShortIdleTimeoutMs);
+    wipe(headers, count);
+    if (!sent) {
+      reply_.error.assign("Falha de rede: ");
+      reply_.error += http_.error().c_str();
+      break;
+    }
+    if (http_.status() != 200) {
+      const int status = http_.status();
+      gemini_.describeError(status, http_.readAll(4096), settings_, reply_);
+      http_.close();
+      // No quota left or no such model: the next one has its own.
+      if (status == 429 || status == 404 || status >= 500) continue;
+      break;
+    }
+    state_ = State::kStreaming;
+    sink.begin();
+    PString failure;
+    SpeechReader reader(sink, wait, failure);
+    voice::JsonStream json(reader);
+    uint8_t chunk[512];
+    int n;
+    while ((n = http_.read(chunk, sizeof(chunk))) > 0) json.feed(reinterpret_cast<const char*>(chunk), n);
+    http_.close();
+    if (sink.total() > 0) {
+      // Cut short, what arrived is still worth hearing.
+      result = State::kDone;
+      break;
+    }
+    reply_.error.assign(failure.empty() ? "O Gemini não devolveu áudio." : failure.c_str());
+  }
+  memset(key, 0, sizeof(key));
+  if (result == State::kDone) reply_.error.clear();
   finish(result);
 }

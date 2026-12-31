@@ -15,6 +15,11 @@ struct AiModelPreset {
 // are never printed; the UI shows at most their last four characters.
 // NVS is not encrypted on this firmware: anyone with physical access to the
 // flash can read the keys (documented in docs/API_INTEGRATION.md).
+struct AiVoice {
+  const char* id;     // Gemini's name
+  const char* label;  // what it sounds like, as Google describes it
+};
+
 struct AiPreferences {
   AiProviderId provider{AiProviderId::kClaude};
   char claudeModel[64]{};
@@ -23,6 +28,9 @@ struct AiPreferences {
   uint16_t maxTokens{8192};   // response budget (includes thinking)
   uint8_t style{0};           // 0 concise, 1 detailed
   bool fallback{true};        // Claude server-side fallback on refusals
+  uint8_t voice{0};           // index into AiConfig::kVoices
+  uint8_t volume{80};         // speech, 0..100
+  bool speakDictated{true};   // read aloud the replies to dictated messages
 };
 
 class AiConfig {
@@ -32,6 +40,8 @@ class AiConfig {
   static const uint8_t kClaudePresetCount;
   static const AiModelPreset kGeminiPresets[];
   static const uint8_t kGeminiPresetCount;
+  static const AiVoice kVoices[];
+  static const uint8_t kVoiceCount;
   static const uint16_t kMaxTokenOptions[];
   static const uint8_t kMaxTokenOptionCount;
 
@@ -39,6 +49,9 @@ class AiConfig {
   AiPreferences& prefs() { return prefs_; }
   const AiPreferences& prefs() const { return prefs_; }
   bool save();
+
+  const AiVoice& voice() const { return kVoices[prefs_.voice]; }
+  void nextVoice(int step);  // does not save
 
   const char* model(AiProviderId provider) const;
   void setModel(AiProviderId provider, const char* id);

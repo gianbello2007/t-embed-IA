@@ -9,19 +9,23 @@ constexpr i2s_port_t kPort = I2S_NUM_1;  // I2S0 is the PDM microphone
 constexpr size_t kBlock = 256;           // mono samples per refill step
 constexpr int kDmaBuffers = 6;
 constexpr int kDmaLength = 256;
+// Speech from the network shares the UI task with saves to the MicroSD: a
+// longer queue (128 ms at 24 kHz) keeps the voice whole.
+constexpr int kStreamDmaLength = 512;
 }  // namespace
 
-bool Speaker::install() {
+bool Speaker::install(uint32_t sampleRate) {
   if (installed_) return true;
+  rate_ = sampleRate;
   i2s_config_t config = {};
   config.mode = static_cast<i2s_mode_t>(I2S_MODE_MASTER | I2S_MODE_TX);
-  config.sample_rate = kSampleRate;
+  config.sample_rate = sampleRate;
   config.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
   config.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
   config.communication_format = I2S_COMM_FORMAT_STAND_I2S;
   config.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
   config.dma_buf_count = kDmaBuffers;
-  config.dma_buf_len = kDmaLength;
+  config.dma_buf_len = stream_ != nullptr ? kStreamDmaLength : kDmaLength;
   config.use_apll = false;
   config.tx_desc_auto_clear = true;  // underrun plays silence, not the last block
   if (i2s_driver_install(kPort, &config, 0, nullptr) != ESP_OK) {
@@ -57,7 +61,7 @@ void Speaker::uninstall() {
 bool Speaker::playProgram(audio::Program program, uint32_t frequencyHz, uint32_t durationMs) {
   stop();
   error_ = "";
-  if (!install()) return false;
+  if (!install(kSampleRate)) return false;
   synth_.start(program, kSampleRate, frequencyHz, durationMs, volume_);
   usingSynth_ = true;
   state_ = State::kPlaying;
@@ -72,11 +76,26 @@ bool Speaker::playPcm(const int16_t* samples, size_t count) {
     error_ = "nada para tocar";
     return false;
   }
-  if (!install()) return false;
+  if (!install(kSampleRate)) return false;
   pcm_ = samples;
   pcmCount_ = count;
   pcmPosition_ = 0;
   usingSynth_ = false;
+  state_ = State::kPlaying;
+  tick();
+  return true;
+}
+
+bool Speaker::playStream(voice::PcmRing& ring, uint32_t sampleRate) {
+  stop();
+  error_ = "";
+  stream_ = &ring;
+  streamEnds_ = false;
+  usingSynth_ = false;
+  if (!install(sampleRate)) {
+    stream_ = nullptr;
+    return false;
+  }
   state_ = State::kPlaying;
   tick();
   return true;
@@ -88,6 +107,9 @@ void Speaker::stop() {
   pcm_ = nullptr;
   pcmCount_ = 0;
   pcmPosition_ = 0;
+  stream_ = nullptr;
+  streamEnds_ = false;
+  level_ = 0;
   uninstall();
 }
 
@@ -108,8 +130,18 @@ uint32_t Speaker::frequency() const {
 
 size_t Speaker::fill(int16_t* mono, size_t count) {
   if (usingSynth_) return synth_.render(mono, count);
-  const size_t n = min(count, pcmCount_ - pcmPosition_);
   const int32_t gain = static_cast<int32_t>(32767L * volume_ * volume_ / 10000);  // Q15, perceptual
+  if (stream_ != nullptr) {
+    const size_t n = stream_->read(mono, min(count * 2, stream_->available() & ~static_cast<size_t>(1))) / 2;
+    int32_t peak = 0;
+    for (size_t i = 0; i < n; ++i) {
+      peak = max<int32_t>(peak, abs(static_cast<int32_t>(mono[i])));
+      mono[i] = static_cast<int16_t>((static_cast<int32_t>(mono[i]) * gain) >> 15);
+    }
+    level_ = level_ * 0.7f + 0.3f * min(1.0f, peak / 16000.0f);
+    return n;
+  }
+  const size_t n = min(count, pcmCount_ - pcmPosition_);
   for (size_t i = 0; i < n; ++i) {
     mono[i] = static_cast<int16_t>((static_cast<int32_t>(pcm_[pcmPosition_ + i]) * gain) >> 15);
   }
@@ -138,13 +170,15 @@ void Speaker::tick() {
   }
   // Refill while the DMA has room; writes never block.  A block that did not
   // fit stays in pending_ and goes first next time, so nothing is dropped.
-  for (int guard = 0; guard < kDmaBuffers + 1; ++guard) {
+  const int blocks = kDmaBuffers * (stream_ != nullptr ? kStreamDmaLength / kDmaLength : 1) + 1;
+  for (int guard = 0; guard < blocks; ++guard) {
     if (!flushPending()) return;
     int16_t mono[kBlock];
     const size_t n = fill(mono, kBlock);
     if (n == 0) {
+      if (stream_ != nullptr && !streamEnds_) return;  // the network is late: silence meanwhile
       state_ = State::kDraining;
-      drainUntil_ = millis() + (kDmaBuffers * kDmaLength * 1000UL) / kSampleRate + 20;
+      drainUntil_ = millis() + ((blocks - 1) * kDmaLength * 1000UL) / rate_ + 20;
       return;
     }
     for (size_t i = 0; i < n; ++i) pending_[2 * i] = pending_[2 * i + 1] = mono[i];

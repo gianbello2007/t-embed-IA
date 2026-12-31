@@ -11,6 +11,8 @@
 #include "ai/ClaudeProvider.h"
 #include "ai/GeminiProvider.h"
 #include "net/HttpsClient.h"
+#include "voice/LiveSession.h"
+#include "voice/PcmRing.h"
 
 class AiConfig;
 class SpiBus;
@@ -25,7 +27,7 @@ class WiFiService;
 class AiService {
  public:
   enum class State : uint8_t { kIdle, kConnecting, kWaiting, kStreaming, kDone, kFailed, kCancelled };
-  enum class Job : uint8_t { kNone, kChat, kTranscribe, kModels };
+  enum class Job : uint8_t { kNone, kChat, kTranscribe, kModels, kTalk, kSpeak };
 
   void begin(AiConfig& config, WiFiService& wifi, SpiBus& bus);
 
@@ -34,6 +36,12 @@ class AiService {
   bool startChat(const Conversation& conversation, const char* system = nullptr);
   bool startTranscription(const uint8_t* wav, size_t length);  // buffer must outlive the job
   bool startModelList(AiProviderId provider);
+  // Spoken conversation with Gemini.  Runs until cancel() or a failure; the
+  // interface exchanges sound and transcripts through live() and speech().
+  // `resume` continues the last conversation when Gemini still remembers it.
+  bool startTalk(const PString& system, bool resume);
+  // Reads `text` aloud: the sound arrives in speech() while the job runs.
+  bool startSpeech(const PString& text);
   void cancel();
   void acknowledge();
 
@@ -45,6 +53,10 @@ class AiService {
   size_t takeText(PString& into);
   const AiReply& reply() const { return reply_; }
   const PVector<AiModelInfo>& models() const { return models_; }
+  voice::LiveSession& live() { return live_; }
+  voice::PcmRing& speech() { return speech_; }  // 24 kHz, 16-bit mono
+  // Frees the sound buffers (up to 2 MB); call when nothing plays any more.
+  void releaseAudio();
   AiProviderId jobProvider() const { return settings_.provider; }
   const PString& jobModel() const { return settings_.model; }
   uint32_t startedAt() const { return startedAt_; }
@@ -58,6 +70,9 @@ class AiService {
   size_t fitHistory(AiProvider& provider);
   void runTranscription();
   void runModels();
+  void runTalk();
+  void runSpeech();
+  bool reserveAudio(bool microphone);
   bool prepare(Job job, AiProviderId provider);
   AiProvider& provider(AiProviderId id);
   void finish(State state);
@@ -83,6 +98,10 @@ class AiService {
   const Conversation* conversation_{nullptr};
   const uint8_t* wav_{nullptr};
   size_t wavLength_{0};
+  voice::PcmRing speech_;
+  voice::LiveSession live_{speech_};
+  uint8_t* micMemory_{nullptr};
+  PString speechText_;
   uint32_t startedAt_{0};
   std::atomic<uint32_t> firstTokenAt_{0};
 };

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.1.0-rc.5 — 2026-12-31
+
+Conversar por voz: o aplicativo "Bate-papo" ouve, responde em voz alta e volta a ouvir, e o Chat lê em voz alta a resposta do que foi ditado. Testado no simulador e contra um servidor WebSocket de teste; ainda não na placa nem com uma chave real.
+
+### Adicionado
+
+- **Bate-papo.** Aplicativo novo no Início, ao lado do Chat. Um clique começa, e daí em diante é só falar: o Gemini percebe quando a pessoa termina e responde pelo alto-falante, com a legenda acompanhando a voz. Clique durante a resposta interrompe; clique durante a fala avisa "já falei"; girar muda o volume; o botão encerra. Oito vozes, escolhidas girando antes de começar.
+- A conversa falada é transcrita e fica guardada no Chat, onde dá para continuar por texto com o Claude ou o Gemini.
+- Usa a Live API do Gemini (`gemini-3.8-live`, reserva `gemini-3.1-flash-live-preview`) por WebSocket. Passa sozinha para uma conexão nova quando o Google encerra a atual (cerca de 10 minutos) ou quando o Wi-Fi cai por instantes, sem perder o assunto, e pausa depois de 90 s sem ninguém falar, para não gastar cota à toa.
+- **Chat: resposta falada.** Quando a pergunta foi ditada, a resposta (do Claude ou do Gemini) é lida em voz alta. O menu ganhou "Ouvir a resposta". Vozes do Gemini TTS, com três modelos tentados em ordem porque cada um tem a sua cota diária. Em Configurações → IA: "Voz da IA" e "Ler resposta do ditado".
+- Testes: `tests/host/test_voice_live.cpp` (fila de som, base64, JSON em fluxo, quadros WebSocket, ganho do microfone, sessão inteira com servidor roteirizado), `tests/host/test_live.py` (o mesmo código contra a biblioteca `websockets`, com ThreadSanitizer) e as telas do Bate-papo no simulador.
+
+### Alterado
+
+- `Speaker` toca som que ainda está chegando e `Microphone` ouve sem limite de tempo, com ganho automático. Ditado, Voz no PC e Hardware Lab continuam iguais.
+- `HttpsClient` abre WebSocket; as requisições comuns não mudaram.
+- Versão 1.1.0-rc.5.
+
 ## 1.1.0-rc.4 — 2026-12-31
 
 Escrever com o encoder ficou cerca de cinco vezes mais curto: o teclado prevê a próxima letra e completa palavras em português. Conferido no simulador e nos testes; ainda não na placa.

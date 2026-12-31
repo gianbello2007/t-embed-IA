@@ -85,6 +85,15 @@ class HttpsClient {
                const HttpHeader* headers, size_t headerCount, const BodyWriter& body,
                uint32_t idleTimeoutMs);
 
+  // Opens a WebSocket: true once the server has switched protocols.  False
+  // with status() != 0 when it answered something else (body readable).  From
+  // then on the connection carries raw bytes, both ways.
+  bool upgrade(const char* host, const String& path, const HttpHeader* headers, size_t headerCount,
+               uint32_t idleTimeoutMs);
+  // Bytes already here (0 when none), -1 when the connection is closed.
+  int rawRead(uint8_t* buffer, size_t size);
+  bool rawWrite(const uint8_t* data, size_t length);
+
   int status() const { return status_; }
   const String& error() const { return error_; }
   const String& contentType() const { return contentType_; }
@@ -122,6 +131,10 @@ class HttpsClient {
   int rawData(uint8_t* buffer, size_t size);     // pending bytes first, then socket
   bool rawLine(String& line, size_t maxLength);
   int bodyByte();                                 // buffered de-chunked byte, -1 at end/error
+  void begin(uint32_t idleTimeoutMs);
+  bool connect(const char* host);
+  bool sendHead(const char* method, const char* host, const String& path, const HttpHeader* headers,
+                size_t headerCount, const String& extra);
   bool readHeaders();
   void setError(const char* text);
 

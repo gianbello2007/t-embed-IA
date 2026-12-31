@@ -40,10 +40,12 @@ class ChatApp : public App {
   Icon icon() const override { return Icon::kChat; }
   void onEnter() override;
   void onResume() override;
+  void onExit() override;
   bool handle(const InputEvent& event) override;
   void tick() override;
   void draw(Gfx& gfx) override;
   bool animating() const override;
+  bool keepAwake() const override { return reading_; }
 
  private:
   enum class Page : uint8_t { kList, kChat };
@@ -51,6 +53,7 @@ class ChatApp : public App {
     kWrite,
     kCodeBlocks,
     kDictate,
+    kReadAloud,
     kAttach,
     kClearAttachments,
     kProvider,
@@ -90,9 +93,14 @@ class ChatApp : public App {
   int16_t streamingHeight() const;
   void scrollToEnd(bool animate);
 
-  void compose(const PString& initial);
+  void compose(const PString& initial, bool dictated = false);
   void send(const PString& text);
   void finishReply();
+  // Reads the last reply aloud (Gemini's voice, whoever wrote it).
+  int lastReply() const;  // index of the message, -1 when there is none
+  void startReading();
+  void stopReading();
+  void serviceReading();
   void save();
 
   // Menu.
@@ -124,6 +132,9 @@ class ChatApp : public App {
   PString streamText_;
   RichText streamView_;
   uint32_t lastStreamLayout_{0};
+  bool readNext_{false};     // the question was dictated: read the reply aloud
+  bool reading_{false};
+  bool fetching_{false};     // the sound is still arriving (the AI task is ours)
   float scroll_{0};
   float scrollTarget_{0};
   bool follow_{true};

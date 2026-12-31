@@ -13,6 +13,7 @@
 #include "apps/ScriptsApp.h"
 #include "apps/SettingsApp.h"
 #include "apps/SystemApp.h"
+#include "apps/TalkApp.h"
 #include "apps/TerminalApp.h"
 #include "apps/UsbApp.h"
 #include "core/AppManager.h"
@@ -67,6 +68,7 @@ struct Device {
   SystemApp system;
   HardwareLabApp lab;
   PcVoiceApp pcVoice;
+  TalkApp talk;
   Services services;
 };
 
@@ -115,6 +117,7 @@ void run(uint32_t ms) {
     sim::now += 16;
     d->chat.service();
     d->terminal.service();
+    d->talk.service();
     d->apps.tick();
     checkPanel("run");
     if (film >= 0) {
@@ -256,7 +259,8 @@ void setUp(const char* card) {
   d->scriptsApp.begin(d->scripts);
   d->scriptsApp.attach(&s);
   d->pcVoice.begin(d->mic, d->usb);
-  App* const apps[] = {&d->chat, &d->pcVoice, &d->terminal, &d->filesApp, &d->editor,     &d->scriptsApp,
+  d->talk.begin(d->aiConfig, d->ai, d->chats, d->mic, d->speaker);
+  App* const apps[] = {&d->chat, &d->talk, &d->pcVoice, &d->terminal, &d->filesApp, &d->editor,     &d->scriptsApp,
                        &d->usbApp, &d->lab,      &d->system,   &d->settingsApp};
   for (App* app : apps) d->home.add(app);
   d->apps.begin(s, &d->home);
@@ -329,7 +333,7 @@ void walkHome() {
   click(600);
   home();
   stopFilm();
-  turn(9);
+  turn(10);
   shot("04-inicio-fim");
   d->wifi.state_ = WiFiService::State::kIdle;
   run(1100);
@@ -453,8 +457,115 @@ void walkVoice() {
   back();
 }
 
+// Gemini's side of a spoken conversation, as LiveSession would leave it.
+void geminiSays(const char* text, uint32_t ms) {
+  voice::LiveSession& live = d->ai.live_;
+  live.turnOpen_ = true;
+  live.said_ += text;
+  std::vector<int16_t> sound(24 * ms);
+  for (size_t i = 0; i < sound.size(); ++i) {
+    sound[i] = static_cast<int16_t>(14000 * sinf(i * 0.05f) * fabsf(sinf(i * 0.0004f)));
+  }
+  d->ai.speech_.write(sound.data(), sound.size() * 2);
+}
+
+void hear(uint32_t ms) {
+  for (uint32_t t = 0; t < ms; t += 64) {
+    sim::micLevel = 0.15f + 0.8f * fabsf(sinf(t * 0.011f) * sinf(t * 0.0036f));
+    run(64);
+  }
+  sim::micLevel = 0;
+}
+
+void expect(bool ok, const char* what) {
+  if (ok) return;
+  printf("FALHA: %s\n", what);
+  ++failures;
+}
+
+void walkTalk() {
+  openApp(1);
+  shot("23-bate-papo-sem-chave");
+  d->aiConfig.setKey(AiProviderId::kGemini, "simulador-0000000000000000000000000");
+  turn(2);
+  shot("23-bate-papo");
+  click(300);
+  shot("24-bate-papo-conectando");
+  voice::LiveSession& live = d->ai.live_;
+  live.ready_ = true;
+  run(400);
+  expect(d->mic.streaming(), "bate-papo: deveria estar ouvindo");
+  shot("24-bate-papo-sua-vez");
+  startFilm("film-bate-papo");
+  hear(800);
+  live.heard_ = "Por que o céu fica vermelho no fim da tarde?";
+  hear(900);
+  shot("25-bate-papo-ouvindo");
+  geminiSays("Porque a luz do sol atravessa muito mais ar quando ele está baixo. ", 3000);
+  geminiSays("No caminho, o azul se espalha para os lados e sobra o vermelho e o laranja. Quanto mais poeira no ar, "
+             "mais forte fica a cor. Você já viu um desses hoje?", 6000);
+  run(2500);
+  expect(d->speaker.playing() && !d->mic.streaming(), "bate-papo: deveria estar falando, com o microfone fechado");
+  shot("26-bate-papo-falando");
+  live.closeTurn();
+  run(3500);
+  shot("26-bate-papo-falando-fim");
+  stopFilm();
+  turn(-2, 100);
+  shot("27-bate-papo-volume");
+  run(5000);
+  expect(!d->speaker.playing() && d->mic.streaming(), "bate-papo: deveria voltar a ouvir");
+  expect(d->talk.saved_ && d->talk.conversation_.messages.size() == 2, "bate-papo: conversa não salva");
+  // Interrupting an answer.
+  live.heard_ = "Conte uma história bem comprida.";
+  click(300);
+  expect(!d->mic.streaming(), "bate-papo: o microfone deveria parar no clique");
+  shot("28-bate-papo-pensando");
+  geminiSays("Era uma vez um robô de bolso que morava dentro de uma mochila.", 8000);
+  run(1500);
+  click(300);
+  expect(!d->speaker.playing() && d->mic.streaming() && d->ai.speech_.available() == 0, "bate-papo: não interrompeu");
+  expect(live.skipping(), "bate-papo: o resto da resposta deveria ser ignorado");
+  live.closeTurn();
+  back();
+  shot("29-bate-papo-fim");
+  expect(d->ai.speech_.memory() == nullptr, "bate-papo: memória do som não liberada");
+  click(300);
+  live.ready_ = true;
+  run(400);
+  d->ai.reply_.error = "Cota do Gemini esgotada. Tente de novo mais tarde.";
+  d->ai.state_ = AiService::State::kFailed;
+  run(300);
+  shot("29-bate-papo-caiu");
+  home();
+  run(300);
+  expect(!d->talk.closing_ && d->ai.state() == AiService::State::kIdle, "bate-papo: não encerrou ao sair");
+
+  // The chat reads a dictated question's answer aloud.
+  openApp(0);
+  click();
+  d->chat.readNext_ = true;
+  d->chat.send("Que horas o sol se põe?");
+  run(300);
+  d->ai.reply_.text = "Por volta das **18h50** em São Paulo, no fim de dezembro.";
+  d->ai.state_ = AiService::State::kDone;
+  run(300);
+  expect(d->chat.reading_, "chat: deveria ler a resposta ditada");
+  geminiSays("", 2000);
+  run(500);
+  shot("29-chat-lendo");
+  d->ai.state_ = AiService::State::kDone;
+  run(4000);
+  expect(!d->chat.reading_ && !d->speaker.playing() && d->ai.speech_.memory() == nullptr, "chat: a leitura não terminou");
+  hold();
+  turn(2);
+  shot("29-chat-menu-ouvir");
+  back();
+  home();
+}
+
 void walkTerminal() {
-  openApp(2);
+  openApp(3);
   shot("30-terminal");
   d->terminal.execute("ls");
   d->terminal.execute("help");
@@ -475,7 +586,7 @@ void walkTerminal() {
 }
 
 void walkFiles() {
-  openApp(3);
+  openApp(4);
   shot("40-arquivos");
   turn(2);
   shot("41-arquivos");
@@ -486,10 +597,10 @@ void walkFiles() {
   back();
   back();
   home();
-  openApp(5);
+  openApp(6);
   click();
   shot("45-escolher-arquivo");
-  openApp(3);
+  openApp(4);
   sim::cardReady = false;
   run(1100);
   shot("44-arquivos-sem-cartao");
@@ -498,7 +609,7 @@ void walkFiles() {
 }
 
 void walkEditor() {
-  openApp(4);
+  openApp(5);
   shot("50-editor-inicio");
   home();
   d->editor.openFile("/T-EMBED-AI/SCRIPTS/PYTHON/clima.py", 3);
@@ -526,7 +637,7 @@ void walkEditor() {
 }
 
 void walkScripts() {
-  openApp(5);
+  openApp(6);
   shot("60-scripts");
   d->scriptsApp.runFile("/T-EMBED-AI/SCRIPTS/PYTHON/clima.py");
   run(600);
@@ -543,7 +654,7 @@ void walkScripts() {
   run(600);
   shot("63-script-erro");
   home();
-  openApp(5);
+  openApp(6);
   turn(9);
   click();
   shot("64-scripts-sobre");
@@ -551,7 +662,7 @@ void walkScripts() {
 }
 
 void walkUsb() {
-  openApp(6);
+  openApp(7);
   shot("70-usb");
   d->usb.active_ = true;
   d->usb.leds_ = 2;
@@ -608,7 +719,7 @@ void speak() {
 void walkPcVoice() {
   const char* const heard = "Abra o Chrome e pesquise receita de pão e entre no YouTube";
   d->usb.active_ = d->usb.helloSeen_ = d->usb.assistantSeen_ = false;
-  openApp(1);
+  openApp(2);
   shot("78-voz-pc-ligar");
   d->usb.active_ = true;
   run(1100);
@@ -646,12 +757,12 @@ void walkPcVoice() {
 }
 
 void walkLab() {
-  openApp(7);
+  openApp(8);
   shot("80-lab");
   const char* const names[] = {"display", "encoder", "leds", "microfone", "som",     "nfc",
                                "cc1101",  "nrf24",   "ir",   "bateria",   "microsd"};
   for (int i = 0; i < 11; ++i) {
-    openApp(7);
+    openApp(8);
     turn(i);
     click();
     if (i == 1) turn(2);
@@ -685,15 +796,15 @@ void walkLab() {
 }
 
 void walkSystem() {
-  openApp(8);
+  openApp(9);
   shot("90-sistema");
   turn(9);
   shot("91-sistema");
-  openApp(9);
+  openApp(10);
   shot("92-configuracoes");
   turn(4);
   shot("93-configuracoes");
-  openApp(9);
+  openApp(10);
   click();
   shot("94-wifi");
   turn(3);
@@ -713,12 +824,15 @@ void walkSystem() {
   turn(1);
   click();
   shot("95-ia");
+  turn(9);
+  shot("95-ia-voz");
+  turn(-9);
   back();
   turn(1);
   click();
   shot("96-nome");
   home();
-  openApp(9);
+  openApp(10);
   turn(3);
   click();
   turn(6);
@@ -730,7 +844,7 @@ void walkSystem() {
   d->wifi.state_ = WiFiService::State::kIdle;
   d->wifi.diag_.scanned = d->wifi.diag_.scanFinished = true;
   d->wifi.diag_.scanFound = 7;
-  openApp(9);
+  openApp(10);
   click();
   turn(8);
   click();
@@ -740,7 +854,7 @@ void walkSystem() {
 // Pixels sent per frame in the situations that repeat the most.
 void measure() {
   d->wifi.state_ = WiFiService::State::kConnected;
-  openApp(9);
+  openApp(10);
   TFT_eSPI& tft = d->display.tft_;
   const uint32_t frames = d->health.frames_;
   tft.pixels = 0;
@@ -786,6 +900,7 @@ int main(int argc, char** argv) {
   walkHome();
   walkChat();
   walkVoice();
+  walkTalk();
   walkTerminal();
   walkFiles();
   walkEditor();
