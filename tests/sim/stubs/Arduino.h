@@ -120,6 +120,23 @@ class String {
   std::string s_;
 };
 
+// Only so that ArduinoJson finds the names (tests/host/providers.sh).
+class Print {
+ public:
+  virtual ~Print() = default;
+  virtual size_t write(uint8_t) = 0;
+  virtual size_t write(const uint8_t* data, size_t size) {
+    size_t n = 0;
+    while (n < size && write(data[n]) == 1) ++n;
+    return n;
+  }
+};
+class Printable {
+ public:
+  virtual ~Printable() = default;
+  virtual size_t printTo(Print& out) const = 0;
+};
+
 class Stream {
  public:
   virtual ~Stream() = default;
