@@ -87,10 +87,10 @@ bool parseMelody(const char* text, PVector<Note>& out, PString& bad) {
   while (*text != '\0') {
     const size_t length = strcspn(text, " ,\n\r\t|");
     if (length > 0) {
-      const PString word(text, length);
+      const PString written(text, length);
       Note note;
-      if (out.size() >= kMaxNotes || !parseNote(word.c_str(), note)) {
-        bad = word;
+      if (out.size() >= kMaxNotes || !parseNote(written.c_str(), note)) {
+        bad = written;
         return false;
       }
       out.push_back(note);

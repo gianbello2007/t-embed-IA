@@ -14,6 +14,17 @@
 
 #include <freertos/FreeRTOS.h>
 
+// Names that the real header takes away from everyone.
+typedef unsigned int word;
+#define word(...) makeWord(__VA_ARGS__)
+#define B0 0
+#define B1 1
+#define bit(b) (1UL << (b))
+#define sq(x) ((x) * (x))
+#define lowByte(w) ((uint8_t)((w) & 0xff))
+#define highByte(w) ((uint8_t)((w) >> 8))
+#define _BV(b) (1UL << (b))
+
 using std::max;
 using std::min;
 #define constrain(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
