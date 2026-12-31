@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0-rc.9 — 2026-12-31
+
+### Corrigido
+
+- **O Bate-papo pausava assim que começava a ouvir**, dizendo que ninguém falou por um minuto e meio. Ligar o microfone leva alguns milissegundos, e a conta do silêncio, feita com a hora lida antes disso, dava um número enorme. Agora ele espera os 90 segundos de verdade. No simulador, o microfone passou a levar tempo para ligar, como na placa, o que repete o defeito; e há testes para a espera e para a pausa.
+
+### Alterado
+
+- Versão 1.1.0-rc.9.
+
 ## 1.1.0-rc.8 — 2026-12-31
 
 O agente ganha voz: no Bate-papo, é só pedir e o Gemini faz, na placa e no computador. Testado no simulador e contra um servidor WebSocket de teste; ainda não na placa nem com uma chave real.
